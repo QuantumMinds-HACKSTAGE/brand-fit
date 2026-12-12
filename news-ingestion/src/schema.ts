@@ -323,11 +323,77 @@ export const DeadLetter = z.object({
     'extract', 'neardup', 'match', 'media', 'persist',
   ]),
   error: z.string(),
+  /**
+   * Added (optional, additive): network | timeout | server | rate_limited |
+   * blocked | not_found | client | other. The first four are transient - the
+   * next run retries them, because their discovery cell is not checkpointed.
+   */
+  error_kind: z.enum([
+    'network', 'timeout', 'server', 'rate_limited', 'blocked', 'not_found', 'client', 'other',
+  ]).optional(),
   attempts: z.number().int().positive(),
   failed_at: Iso,
   run_id: z.string(),
 });
 export type DeadLetter = z.infer<typeof DeadLetter>;
+
+/* ------------------------------------------------------------------ *
+ * Article signals - data/analysis/article_signals.jsonl (derived)
+ *
+ * Rebuilt from articles/ by `npm run signals` (and after every backfill), so
+ * it is a separate file, not fields on Article: IDF changes as the corpus
+ * grows, and articles/ is append-only. Join on `article_id`.
+ * Local code only - no API, no model. See src/signals/.
+ * ------------------------------------------------------------------ */
+
+export const SentimentScore = z.object({
+  /** pos / (pos + neg + 2). */
+  positive: z.number().min(0).max(1),
+  /** neg / (pos + neg + 2). */
+  negative: z.number().min(0).max(1),
+  /** positive - negative, in (-1, 1). */
+  score: z.number().min(-1).max(1),
+  label: z.enum(['positive', 'negative', 'neutral', 'mixed']),
+  /** Weighted counts (a negated positive word counts 0.5 negative). */
+  pos_hits: z.number().nonnegative(),
+  neg_hits: z.number().nonnegative(),
+  words: z.number().int().nonnegative(),
+  /** The words that matched, as written after normalisation: the evidence. */
+  terms: z.object({
+    positive: z.record(z.string(), z.number()),
+    negative: z.record(z.string(), z.number()),
+  }),
+});
+export type SentimentScore = z.infer<typeof SentimentScore>;
+
+export const SIGNALS_VERSION = 1 as const;
+
+export const ArticleSignals = z.object({
+  signals_version: z.literal(SIGNALS_VERSION),
+  article_id: z.string().regex(/^[0-9a-f]{64}$/),
+  cluster_id: z.string(),
+  entity_ids: z.array(z.string()).min(1),
+  published_at: Iso,
+  tfidf: z.object({
+    /** Heaviest 10 terms, same vocabulary rules as tools/dataset/build.py. */
+    top_terms: z.array(z.object({ term: z.string(), weight: z.number() })),
+    /** Per creator, 0..1: share of the article's TF-IDF weight on their name. */
+    salience: z.record(z.string(), z.number().min(0).max(1)),
+  }),
+  sentiment: z.object({
+    /** Tone of title + body. */
+    article: SentimentScore,
+    /**
+     * Per creator: tone of the text within 300 characters of their name
+     * (the window README "How the other modules consume it" describes),
+     * plus the title when the name is in the headline. Absent for a
+     * creator whose mentions carry no offsets.
+     */
+    around: z.record(z.string(), SentimentScore),
+  }),
+  computed_at: Iso,
+});
+export type ArticleSignals = z.infer<typeof ArticleSignals>;
 
 /** One line appended to data/index/feed.jsonl. The UI tails this file. */
 export const FeedEvent = z.object({

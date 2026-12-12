@@ -136,8 +136,10 @@ Propun **un criteriu nou**, nu mai multe, ca să nu umflăm `04-criterii.md`:
 
 `value` în forma `flags`: `{"flags": {"controversa": 2, "proces": 1}}`.
 
-**Nu** propun criterii care deduc atribute personale (respectă decizia din `decizii.md`), și
-**nu** propun scor de sentiment pe articol — doar flag-uri cu dovadă și URL.
+**Nu** propun criterii care deduc atribute personale (respectă decizia din `decizii.md`).
+Sentimentul pe articol există (din 2026-12-12), dar **nu ca criteriu de risc**: e în
+`data/analysis/article_signals.jsonl`, separat de articol, cu cuvintele găsite ca dovadă, și
+servește la sortare și la ales ce citește un om primul.
 
 ## 4. Alertă nouă pentru monitorizare (`10-monitorizare.md`)
 
@@ -236,8 +238,9 @@ semnal separat, cu pondere proprie — nu amestecate în același scor.
 - Fără recunoaștere facială în imagini (respectă `decizii.md`).
 - Fără scor de risc calculat în modulul de news — noi producem dovezi cu proveniență,
   judecata rămâne în Data Processing.
-- Fără sentiment la nivel de articol; doar flag-uri cu citat și URL, ca să existe mereu un
-  răspuns la "de ce e semnalat artistul ăsta".
+- Sentimentul pe articol (TF-IDF + listă de cuvinte, local) nu semnalează pe nimeni: e un
+  câmp de sortare cu cuvintele găsite ca dovadă. Flag-urile rămân cu citat și URL, ca să existe
+  mereu un răspuns la "de ce e semnalat artistul ăsta".
 
 ## Întrebări pentru grup
 

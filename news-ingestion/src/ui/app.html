@@ -107,6 +107,15 @@
   .btn:disabled { opacity: .5; cursor: default; }
   .btn.ghost { background: none; color: var(--accent); border: 1px solid var(--accent); font-weight: 500; }
   .err { color: var(--crit); font-size: 12.5px; }
+  .offline { position: fixed; top: 0; left: 0; right: 0; z-index: 9; padding: 7px 16px;
+    background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--warn);
+    font-family: var(--mono); font-size: 12px; }
+  .sent { font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius: 2px; }
+  .sent.positive { background: var(--ok-bg); color: var(--ok); }
+  .sent.negative { background: var(--crit-bg); color: var(--crit); }
+  .sent.mixed { background: var(--warn-bg); color: var(--warn); }
+  .sent.neutral { background: var(--sunk); color: var(--faint); }
+  .terms { color: var(--faint); font-family: var(--mono); font-size: 11px; margin-top: 4px; }
 
   /* ---------- toolbar ---------- */
   .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 16px; }
@@ -262,8 +271,45 @@
   </section>
 </div>
 
+<div class="offline" id="offline" hidden role="status"></div>
 <script>
 const $ = (id) => document.getElementById(id);
+
+/* ---------------- the local server going away ----------------
+   `npm run ui` can be restarted, or crash, while the page stays open. A
+   failed request shows a banner and polls until the server answers, then
+   reloads the current view. Work already stored is never lost. */
+let reconnecting = false;
+async function api(url, opts) {
+  try {
+    return await fetch(url, opts);
+  } catch (e) {
+    serverDown();
+    throw e;
+  }
+}
+async function serverDown() {
+  if (reconnecting) return;
+  reconnecting = true;
+  const banner = $('offline');
+  const t0 = Date.now();
+  let delay = 2000;
+  for (;;) {
+    banner.hidden = false;
+    banner.textContent = `Local server not responding (${Math.round((Date.now() - t0) / 1000)}s) - retrying. `
+      + 'If you stopped it, run: npm run ui';
+    await new Promise((r) => setTimeout(r, delay));
+    try {
+      const r = await fetch('/api/overview', { cache: 'no-store' });
+      if (r.ok) break;
+    } catch { /* still down */ }
+    delay = Math.min(delay * 1.5, 10000);
+  }
+  banner.hidden = true;
+  reconnecting = false;
+  await loadOverview(true);
+  if (state.current) selectEntity(state.current);
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmtDate = (iso) => (iso ? iso.slice(0, 10) : '—');
 
@@ -284,7 +330,7 @@ function writeHash() {
 /* ---------------- overview ---------------- */
 
 async function loadOverview(keep) {
-  const r = await fetch('/api/overview');
+  const r = await api('/api/overview');
   const d = await r.json();
   state.entities = d.entities;
   state.sources = d.sources;
@@ -350,7 +396,7 @@ async function selectEntity(id) {
   for (const btn of document.querySelectorAll('.ent')) {
     btn.setAttribute('aria-current', String(btn.dataset.id === id));
   }
-  const r = await fetch(`/api/clusters?entity=${encodeURIComponent(id)}&days=${state.days || 36500}`);
+  const r = await api(`/api/clusters?entity=${encodeURIComponent(id)}&days=${state.days || 36500}`);
   const d = await r.json();
   if (d.error) { $('cards').innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
   state.entity = d.entity;
@@ -385,7 +431,7 @@ function renderNameFix(entity) {
     </form>`;
   const send = async (name) => {
     $('nfres').textContent = 'saving, then re-checking stored articles against the new name…';
-    const r = await fetch('/api/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: entity.handle, name }) });
+    const r = await api('/api/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: entity.handle, name }) });
     const d = await r.json();
     if (!r.ok) { $('nfres').textContent = `! ${d.error}`; return; }
     const x = d.rematched[0];
@@ -405,7 +451,7 @@ const BAND_LABEL = { go: 'go', caution: 'caution', review: 'review', avoid: 'avo
 async function loadBrief(entityId) {
   const box = $('brief');
   box.innerHTML = '';
-  const r = await fetch(`/api/brief?entity=${encodeURIComponent(entityId)}`);
+  const r = await api(`/api/brief?entity=${encodeURIComponent(entityId)}`);
   if (!r.ok) return;
   const d = await r.json();
   if (state.current !== entityId) return;
@@ -483,7 +529,7 @@ function hookBriefButton(entityId) {
     const t0 = Date.now();
     const tick = setInterval(() => { $('briefst').textContent = `reading the articles… ${Math.round((Date.now() - t0) / 1000)}s`; }, 1000);
     try {
-      const r = await fetch(`/api/brief?entity=${encodeURIComponent(entityId)}`, { method: 'POST' });
+      const r = await api(`/api/brief?entity=${encodeURIComponent(entityId)}`, { method: 'POST' });
       const d = await r.json();
       clearInterval(tick);
       if (!r.ok) { $('briefst').textContent = `! ${d.error}`; btn.disabled = false; return; }
@@ -556,8 +602,12 @@ function renderCards(clusters) {
         ${m ? `<span>${m.count} mention${m.count === 1 ? '' : 's'}, first at ${
           (m.first_offset_ratio * 100).toFixed(0)}%${m.in_headline ? ', in headline' : ''}</span>` : ''}
         <span>${a.word_count} words</span>
+        ${a.signals ? `<span title="TF-IDF: share of this article's weight on the creator's name">salience ${a.signals.salience.toFixed(3)}</span>
+        <span class="sent ${esc(a.signals.tone.label)}" title="Tone of the words ${a.signals.tone.around_name ? 'within 300 characters of the name' : 'in the article'} (local word list, not a verdict)">${esc(a.signals.tone.label)} ${a.signals.tone.score >= 0 ? '+' : ''}${a.signals.tone.score.toFixed(2)}</span>` : ''}
         <span>${esc(c.cluster_id)}</span>
       </div>
+      ${a.signals ? `<div class="terms">${esc(a.signals.top_terms.join(' · '))}${a.signals.evidence.length
+        ? ` &nbsp;[${esc(a.signals.evidence.join(' '))}]` : ''}</div>` : ''}
       ${c.copies > 1 ? `<details class="copies"><summary>+${c.copies - 1} other outlet${
         c.copies === 2 ? '' : 's'} carried this</summary><ul>${c.members
         .map((x) => `<li>${esc(x.source.name)} — <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title.slice(0, 80))}</a></li>`)
@@ -623,10 +673,11 @@ function runSearch(entityId) {
     loadOverview(true).then(() => { if (state.current) selectEntity(state.current); });
   });
   es.onerror = () => {
-    logLine('er', 'connection to the local server dropped');
+    logLine('er', 'connection to the local server dropped - articles stored so far are kept; press Search again once it is back');
     es.close(); state.stream = null;
     const b = $('searchbtn');
     if (b) { b.disabled = false; b.textContent = 'Search the press'; }
+    serverDown();
   };
 }
 
@@ -638,7 +689,7 @@ $('add').addEventListener('submit', async (ev) => {
   errEl.hidden = true; btn.disabled = true; btn.textContent = 'Adding…';
 
   try {
-    const res = await fetch('/api/entities', {
+    const res = await api('/api/entities', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

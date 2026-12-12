@@ -15,7 +15,7 @@
  *   --port <n>   default 4321
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { loadConfig, type LoadedConfig } from '../config.js';
@@ -40,9 +40,16 @@ import { existsSync } from 'node:fs';
 import { loadCategories } from '../brief/categories.js';
 import { BriefError, DEFAULT_OPTIONS, askModel, assemble, prepare, readBrief } from '../brief/generate.js';
 import { applyNameChanges, validateName } from '../names.js';
+import { configureNet } from '../pipeline/net.js';
+import { analysisFile } from '../paths.js';
+import type { ArticleSignals } from '../schema.js';
 
 // ANTHROPIC_API_KEY for the brief may live in news-ingestion/.env (git-ignored).
 if (existsSync('.env')) process.loadEnvFile('.env');
+
+// Someone is watching the screen: wait briefly for a dropped connection,
+// then report it, instead of the backfill's half hour.
+configureNet({ offlineMaxWaitMs: 20_000 });
 
 /** One brief at a time: each is a paid API call of a minute or more. */
 const briefsInFlight = new Set<string>();
@@ -64,6 +71,9 @@ const index = new SeenIndex();
  * ------------------------------------------------------------------ */
 
 const json = (res: ServerResponse, status: number, body: unknown): void => {
+  // After a stream has started (or the browser has gone) a second response
+  // would throw inside the handler and take the whole server down.
+  if (res.headersSent || res.writableEnded || res.destroyed) return;
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -203,11 +213,19 @@ async function overview(): Promise<unknown> {
  *      the slug does not show)
  *   3. every RSS feed, for what was published in the last few hours
  */
+/** The browser closed the search (tab closed, reload, server link lost). */
+class ClientGone extends Error {}
+
 async function liveSearch(
   res: ServerResponse,
   entity: EntityT,
   opts: { days: number; rss: boolean },
 ): Promise<void> {
+  // Stop asking publishers for pages nobody is waiting for.
+  let gone = false;
+  res.on('close', () => { gone = true; });
+  const alive = (): void => { if (gone) throw new ClientGone(); };
+
   res.writeHead(200, {
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-store',
@@ -216,6 +234,7 @@ async function liveSearch(
   });
 
   const send = (event: string, data: unknown): void => {
+    if (gone || res.writableEnded) return;
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
 
@@ -225,6 +244,7 @@ async function liveSearch(
   const window = { since: new Date(Date.now() - opts.days * 864e5), until: new Date() };
 
   const ingest = async (url: string, from: string): Promise<void> => {
+    alive();
     const outcome = await ingestOne(url, {
       runId, config, index, skipMedia: true,
       onStage: (stage: Stage, detail: string) => send('stage', { stage, detail, url }),
@@ -272,6 +292,7 @@ async function liveSearch(
         `matching ${needles.map((n) => n.needle).join(', ')}`,
     });
     for (const source of config.sources) {
+      alive();
       try {
         const { entries, fromCache } = await urlIndexFor(source, opts.days, {
           maxAgeMs: 24 * 60 * 60 * 1000,
@@ -287,6 +308,7 @@ async function liveSearch(
         }
         for (const hit of hits) await ingest(hit.url, source.name);
       } catch (error) {
+        if (error instanceof ClientGone) throw error;
         send('error', {
           stage: 'discover',
           message: error instanceof Error ? error.message : String(error),
@@ -309,6 +331,7 @@ async function liveSearch(
           const seenUrls = new Set<string>();
           // Three pages here; `npm run backfill` goes as deep as results last.
           for (let page = 1; page <= 3; page++) {
+            alive();
             const result = await searchPage(source, term, page, seenUrls);
             if (result.urls.length === 0) break;
             total += result.urls.length;
@@ -319,6 +342,7 @@ async function liveSearch(
         }
         if (total > 0) send('log', { text: `${source.name}: ${total} search result(s) checked` });
       } catch (error) {
+        if (error instanceof ClientGone) throw error;
         const message = error instanceof Error ? error.message : String(error);
         // An outlet that forbids crawling its search is not an error to show.
         if (!/robots/i.test(message)) send('error', { stage: 'discover', message, url: source.name });
@@ -334,6 +358,7 @@ async function liveSearch(
 
     for (const source of searchable) {
       for (const term of entity.query_terms) {
+        alive();
         send('log', { text: `searching ${source.name} for ${term}` });
         try {
           const items = await siteSearch(source, entity, term, window);
@@ -341,6 +366,7 @@ async function liveSearch(
           send('log', { text: `  ${items.length} result(s) in the last ${opts.days} days` });
           for (const item of items) await ingest(item.url, source.name);
         } catch (error) {
+          if (error instanceof ClientGone) throw error;
           send('error', {
             stage: 'discover',
             message: error instanceof Error ? error.message : String(error),
@@ -356,6 +382,7 @@ async function liveSearch(
       send('phase', { name: 'feeds', detail: `${jobs.length} live feed(s)` });
 
       for (const job of jobs) {
+        alive();
         send('log', { text: `polling ${job.source.name}` });
         try {
           // A fresh cursor on purpose: the UI should look at everything the
@@ -377,6 +404,7 @@ async function liveSearch(
           }
           for (const item of named) await ingest(item.url, job.source.name);
         } catch (error) {
+          if (error instanceof ClientGone) throw error;
           send('error', {
             stage: 'discover',
             message: error instanceof Error ? error.message : String(error),
@@ -388,6 +416,10 @@ async function liveSearch(
 
     send('done', tally);
   } catch (error) {
+    if (error instanceof ClientGone) {
+      console.log(`  search for ${entity.id} stopped: the browser disconnected (stored articles are kept)`);
+      return;
+    }
     send('error', {
       stage: 'persist',
       message: error instanceof Error ? error.message : String(error),
@@ -397,6 +429,45 @@ async function liveSearch(
   } finally {
     res.end();
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * signals (data/analysis/article_signals.jsonl), re-read when it changes
+ * ------------------------------------------------------------------ */
+
+let signalsCache: { mtime: number; byId: Map<string, ArticleSignals> } | null = null;
+
+async function signalsById(): Promise<Map<string, ArticleSignals>> {
+  try {
+    const { mtimeMs } = await stat(join(STORE_ROOT, analysisFile.signals));
+    if (signalsCache?.mtime !== mtimeMs) {
+      const text = await readFile(join(STORE_ROOT, analysisFile.signals), 'utf8');
+      const byId = new Map<string, ArticleSignals>();
+      for (const line of text.split('\n')) {
+        if (!line) continue;
+        try { const sgl = JSON.parse(line) as ArticleSignals; byId.set(sgl.article_id, sgl); } catch { /* torn line */ }
+      }
+      signalsCache = { mtime: mtimeMs, byId };
+    }
+    return signalsCache!.byId;
+  } catch {
+    return new Map(); // not built yet: `npm run signals`
+  }
+}
+
+/** What a card shows: this creator's salience and the tone around their name. */
+function cardSignals(sgl: ArticleSignals | undefined, entityId: string): unknown {
+  if (!sgl) return null;
+  const tone = sgl.sentiment.around[entityId] ?? sgl.sentiment.article;
+  return {
+    salience: sgl.tfidf.salience[entityId] ?? 0,
+    tone: { label: tone.label, score: tone.score, around_name: Boolean(sgl.sentiment.around[entityId]) },
+    evidence: [
+      ...Object.keys(tone.terms.negative).map((w) => `-${w}`),
+      ...Object.keys(tone.terms.positive).map((w) => `+${w}`),
+    ].slice(0, 6),
+    top_terms: sgl.tfidf.top_terms.slice(0, 5).map((t) => t.term),
+  };
 }
 
 /* ------------------------------------------------------------------ *
@@ -429,6 +500,7 @@ const server = createServer((req, res) => {
           return;
         }
         const clusters = toClusters(await articlesFor(entityId, days));
+        const signals = await signalsById();
         json(res, 200, {
           entity: config.entityById.get(entityId),
           clusters: clusters.map((c) => ({
@@ -452,6 +524,7 @@ const server = createServer((req, res) => {
               ingest_status: c.canonical.ingest_status,
               mentions: c.canonical.mentions.filter((m) => m.entity_id === entityId),
               images: c.canonical.images,
+              signals: cardSignals(signals.get(c.canonical.id), entityId),
             },
             members: c.members.map((m) => ({
               title: m.title, url: m.canonical_url, source: m.source,
@@ -584,6 +657,11 @@ const server = createServer((req, res) => {
       json(res, 500, { error: error instanceof Error ? error.message : String(error) });
     }
   })();
+});
+
+// The inspector must outlive any one bad request.
+process.on('unhandledRejection', (error) => {
+  console.log(`  unhandled: ${error instanceof Error ? error.message : String(error)}`.slice(0, 160));
 });
 
 // A brief can take a couple of minutes; Node's default request timeout is 5.

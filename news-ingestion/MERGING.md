@@ -220,3 +220,17 @@ bug de aici care ajunge în pitch.
 - `data/briefs/` e în `data/`, deci local și ne-comis, ca restul.
 - Cheia API stă doar în `news-ingestion/.env` (ignorat). Nu o pune niciodată
   în cod, în config sau într-un commit.
+
+---
+
+## 6. Semnale (TF-IDF + sentiment) și rețea
+
+- `config/sentiment.txt` se editează de mână, în același format ca
+  `tools/dataset/lexicons.txt`. La conflict, păstrează ambele liste de cuvinte (dar un
+  cuvânt nu poate fi și în `[positive]`, și în `[negative]`: `npm run signals` refuză).
+- `config/stopwords-en.txt` e o copie din scikit-learn. **Nu** o edita. Cuvintele românești
+  vin din `tools/dataset/stopwords.txt`, care e al echipei de date: modificările de acolo
+  schimbă și TF-IDF-ul nostru, intenționat.
+- `data/analysis/` e derivat (se regenerează cu `npm run signals`). Nu se comite.
+- `src/pipeline/net.ts` e singurul loc pentru reguli de eșec/reluare. Dacă un adaptor nou
+  face cereri, trece prin `politeGet` sau folosește `whenOnline()` / `wasOffline()`.

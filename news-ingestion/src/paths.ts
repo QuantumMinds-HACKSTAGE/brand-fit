@@ -24,6 +24,7 @@ export const STORE_DIRS = [
   'state',
   'quarantine',
   'dlq',
+  'analysis',
 ] as const;
 
 export const configFile = {
@@ -111,6 +112,19 @@ export const stateFile = {
   sitemaps: 'state/sitemaps.json',
   /** Which pagination shape each source's search page uses. */
   searchPages: 'state/searchpages.json',
+  /** Sites that failed in the last run: how, when, and when to retry. */
+  hosts: 'state/hosts.json',
+};
+
+/**
+ * Derived analysis, rebuilt from articles/ by `npm run signals`. Same idea as
+ * the team's `dataset/analysis/` layer: deletable, never the source of truth.
+ */
+export const analysisFile = {
+  /** One line per stored article: TF-IDF terms, salience, sentiment. */
+  signals: 'analysis/article_signals.jsonl',
+  /** When it was built, with which parameters and over how many documents. */
+  signalsInfo: 'analysis/signals_info.json',
 };
 
 export const runManifest = (runId: string): string => `state/runs/${runId}.json`;

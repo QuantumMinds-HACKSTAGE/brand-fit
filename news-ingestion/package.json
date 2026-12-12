@@ -21,7 +21,8 @@
     "start": "tsx src/scripts/backfill.ts --days 60 && tsx src/scripts/live.ts",
     "roster": "tsx src/scripts/roster.ts",
     "names": "tsx src/scripts/names.ts",
-    "brief": "tsx src/scripts/brief.ts"
+    "brief": "tsx src/scripts/brief.ts",
+    "signals": "tsx src/scripts/signals.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

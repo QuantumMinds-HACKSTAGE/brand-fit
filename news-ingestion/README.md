@@ -316,6 +316,10 @@ npm run names -- --all           # ...and review names taken from profiles (unve
 npm run names -- --list          # every creator, name status, stored stories
 npm run names -- --set coloab=-  # "no press name": track the handle only
 
+npm run signals                          # TF-IDF + sentiment per article (local, free)
+npm run signals -- --show selly          # ...and list one creator's articles by salience
+npm run signals -- --show selly --sort sentiment
+
 npm run brief -- --entity selly --dry-run   # what the AI would read, and the cost
 npm run brief -- --entity selly             # the press brief (one API call)
 npm run brief -- --all                      # every creator with coverage (≈ $2.40 today)
@@ -499,6 +503,74 @@ words, so confirmed and derived names are matched without it.
 
 > Regenerate with `npm run roster` after `accounts.txt` changes. Hand-edited names,
 > aliases and confidence are preserved; the list of people is not edited here.
+
+---
+
+## Article signals: TF-IDF salience and sentiment (local, no API)
+
+`data/analysis/article_signals.jsonl` holds one line per stored article (schema
+`ArticleSignals` in `src/schema.ts`; join on `article_id`). It is rebuilt at the
+end of every backfill, every 10 minutes by `live` when something new was
+stored, and by `npm run signals`. About 13 s for 3,000 articles, all local code.
+
+```jsonc
+{ "article_id": "…", "cluster_id": "syn-…", "entity_ids": ["selly"], "published_at": "…",
+  "tfidf": { "top_terms": [{ "term": "nibiru", "weight": 0.31 }, …],   // 10 heaviest
+             "salience": { "selly": 0.153 } },                        // 0..1 per creator
+  "sentiment": {
+    "article": { "positive": 0.5, "negative": 0.17, "score": 0.33, "label": "positive",
+                 "pos_hits": 3, "neg_hits": 1, "words": 412,
+                 "terms": { "positive": { "succes": 2 }, "negative": { "acuzat": 1 } } },
+    "around": { "selly": { … same shape, only the text within 300 chars of the name … } } },
+  "computed_at": "…" }
+```
+
+**TF-IDF matches the team's.** Same tokenizer, stop words and parameters as the
+topic labels in `tools/dataset/build.py` (`TOKEN`, `stop_words()`, `tfidf_text()`,
+`ngram_range=(1,2)`, `min_df=3`, `max_df=0.5`, `sublinear_tf`, smooth idf, l2). The
+Romanian list is read straight from `tools/dataset/stopwords.txt`, and the English one is
+a copy of scikit-learn's in `config/stopwords-en.txt`. Checked against scikit-learn on
+the real store: the same weights to 4 decimals. One document per syndication
+cluster, so reprints do not make a story's words look common.
+
+- `top_terms` are the article's heaviest terms (the pruned vocabulary, as in `build.py`).
+- `salience[creator]` is how much of the article's TF-IDF weight sits on that creator's
+  name: all aliases, unigrams and bigrams, over the full vocabulary. Use it to tell a
+  profile from a name-drop. It is not an identity check: a namesake scores just as high.
+
+**Sentiment** is a word list (`config/sentiment.txt`, in the same `[category]` /
+`term*` format as `tools/dataset/lexicons.txt`, Romanian and English). It ignores case
+and diacritics, and negation reaches 4 words within a clause: "nu a fost un succes"
+counts as negative, while "nu a fost condamnat" counts as neither. The formula is
+`positive = pos/(pos+neg+2)`, `negative = neg/(pos+neg+2)` and `score = positive − negative`.
+Fewer than 2 words gives `neutral`; otherwise ±0.25 gives `positive`/`negative`, and two or
+more words on each side gives `mixed`. `around` scores only the text next to the
+creator's name, because a crime report is negative whoever it is about. **It is the tone of the
+words, not a judgment of the person.** It is not a risk input (see `CONTRACT-PROPOSAL.md`).
+Health, religion, orientation, ethnicity and politics words are left out of the lists on
+purpose (`doc/04-criterii.md`).
+
+---
+
+## When a site, or the connection, fails
+
+`src/pipeline/net.ts`, used by every fetcher. A long run keeps going and picks up
+where it stopped.
+
+| What happens | What the pipeline does |
+|---|---|
+| One site times out, 5xx, 429 or 403, **4 attempts in a row** | Skips that site for 2 min (doubling, max 30), logs one line ("other sites continue"), and moves on to the next site or creator. |
+| ...in a backfill | Its unfinished cells are retried **once at the end of the phase**, after the cooldown. Anything still failing stays un-checkpointed, so the next run retries **only that**. |
+| An article fetch fails for a passing reason | Goes to `dlq/` with `error_kind`. Its discovery cell is not checkpointed, so it is retried later. Stored articles are never fetched twice. |
+| **Our connection drops** (every site fails, and a TCP probe of sites that answered recently fails too) | Pauses **all** requests in one place. No site is blamed and no feed backs off. Rechecks every 5 s→60 s, then resumes the same requests. |
+| ...for too long | backfill: stops after 30 min (`OFFLINE_MAX_WAIT_MS`), exit code 3, checkpoints intact, and running the same command continues. live: waits forever, then re-polls every feed at once, and suggests `backfill --days N` if the outage outlasted the feeds. UI: waits 20 s, then reports. |
+| robots.txt unreachable because we are offline | Not cached as "no rules". It is fetched again when the connection is back. |
+| The browser closes a live search | The server stops asking publishers for pages. Stored articles are kept. |
+| `npm run ui` is stopped or restarted | The page shows a banner, retries, and reloads the view when the server is back. |
+
+`data/state/hosts.json` lists the sites that failed, how, when, and when they will be
+retried. Knobs: `HOST_FAILURE_LIMIT`, `HOST_COOLDOWN_MS`, `OFFLINE_MAX_WAIT_MS`,
+`NET_PROBE_HOSTS` (only used before any site has answered; TCP connect only, nothing sent).
 
 ---
 

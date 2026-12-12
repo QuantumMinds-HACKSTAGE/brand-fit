@@ -9,6 +9,13 @@
  * config/entities.yaml.
  */
 import { matchEntry, needlesFor, slugify, spanFromUrl } from '../adapters/sitemap.js';
+import { loadLexicon, sentiment } from '../signals/sentiment.js';
+import { Corpus, nameTerms, salience, terms } from '../signals/tfidf.js';
+import { tokens } from '../signals/text.js';
+import { politeGet } from '../pipeline/fetch.js';
+import {
+  HostUnavailable, NetworkOffline, classifyError, classifyStatus, configureNet, hostReport, wasOffline,
+} from '../pipeline/net.js';
 import { isPrimary, prominence } from '../pipeline/match.js';
 import { normalizeUrl } from '../pipeline/url.js';
 import type { Entity } from '../schema.js';
@@ -139,6 +146,83 @@ console.log('\npress brief: citation check (invented creator "Lira Vescan")');
   eq('finding lowers the score below 100', (enough[1]!.score ?? 100) < 100, true);
   const thin = rate(cats, { findings: [], partnerships: [], articles: [], coverage: { about_creator: 1 } as never });
   eq('too few articles is "insufficient", never a clean 100', thin.map((r) => r.band), ['insufficient', 'insufficient']);
+}
+
+console.log('\nsignals: TF-IDF and sentiment (local, no API)');
+{
+  const lex = loadLexicon();
+  const neg = sentiment('Influencerul a fost acuzat de înșelăciune și reținut. Dosar penal deschis.', lex);
+  eq('crime report reads negative', neg.label, 'negative');
+  eq('diacritics ignored: "înșelăciune" matches "inselaciune"', 'inselaciune' in neg.terms.negative, true);
+  eq('phrase "dosar penal" matches as one term', 'dosar penal' in neg.terms.negative, true);
+  const pos = sentiment('Un succes extraordinar: a fost premiat și felicitat de fani.', lex);
+  eq('praise reads positive', pos.label, 'positive');
+  const notGood = sentiment('Nu a fost un succes. Nu e frumos.', lex);
+  eq('negated positive words count as negative', notGood.score < 0, true);
+  const notBad = sentiment('Nu a fost condamnat.', lex);
+  eq('negated negative is not praise (neutral, score 0)', [notBad.label, notBad.score], ['neutral', 0]);
+  const clause = sentiment('Nu știu. Un succes total, felicitări!', lex);
+  eq('negation stops at the end of a sentence', clause.label, 'positive');
+  const one = sentiment('Seara a fost un succes.', lex);
+  eq('one sentiment word is too little to call (neutral)', one.label, 'neutral');
+  eq('"atacant" (football) is not "atac"', sentiment('Atacantul a marcat, atacantul a jucat.', lex).neg_hits, 0);
+
+  eq('tokenizer = build.py TOKEN (3+ letters, no digits)', tokens('zb1r Selly și-a 12ab abc'), ['Selly', 'abc']);
+  eq('stop words removed before bigrams, as scikit-learn', terms('Selly și Zbîr'), ['selly', 'zbîr', 'selly zbîr']);
+  const docs = [terms('Lira Vescan lansează un album nou'), terms('concert mare în București'), terms('alt concert mare'), terms('meci de fotbal')];
+  const corpus = new Corpus(docs);
+  const v = corpus.vector(docs[0]!);
+  const name = nameTerms(['Lira Vescan', '@liravescan']);
+  eq('salience > 0 when the name is in the text', salience(v, name) > 0, true);
+  eq('salience = 0 when it is not', salience(corpus.vector(docs[1]!), name), 0);
+  eq('vectors are unit length (l2)', Math.abs(Math.hypot(...v.values()) - 1) < 1e-9, true);
+  eq('idf = ln((1+n)/(1+df)) + 1 (scikit-learn smooth_idf)', corpus.idf('concert'), Math.log(5 / 3) + 1);
+}
+
+console.log('\nnetwork: a failing site is skipped, an outage pauses the run (local servers only)');
+{
+  const { createServer } = await import('node:http');
+  const { createServer: tcpServer } = await import('node:net');
+  const listen = (srv: { listen: (p: number, h: string, cb: () => void) => void; address: () => unknown }): Promise<number> =>
+    new Promise((r) => srv.listen(0, '127.0.0.1', () => r((srv.address() as { port: number }).port)));
+
+  const logs: string[] = [];
+  configureNet({ hostFailureLimit: 3, hostCooldownMs: 60_000, log: (l) => logs.push(l) });
+
+  // A site that always answers 503.
+  const bad = createServer((_q, res) => { res.writeHead(503); res.end(); });
+  const badPort = await listen(bad);
+  const first = await politeGet(`http://127.0.0.1:${badPort}/a`).then(() => null, (e: unknown) => e);
+  eq('a 503 site fails after its retries', first instanceof Error && /HTTP 503/.test(first.message), true);
+  const t0 = Date.now();
+  const second = await politeGet(`http://127.0.0.1:${badPort}/b`).then(() => null, (e: unknown) => e);
+  eq('then it is skipped at once (HostUnavailable), not waited on', second instanceof HostUnavailable && Date.now() - t0 < 200, true);
+  eq('the skip is logged once, saying other sites continue', logs.filter((l) => l.includes('other sites continue')).length, 1);
+  eq('state/hosts.json report names it as cooling down', hostReport()[`127.0.0.1:${badPort}`]?.status, 'cooling_down');
+  bad.close();
+
+  // A healthy site is unaffected.
+  const ok = createServer((_q, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<p>ok</p>'); });
+  const okPort = await listen(ok);
+  eq('other sites keep working', (await politeGet(`http://127.0.0.1:${okPort}/x`)).status, 200);
+  ok.close();
+
+  // Our connection drops: the only site that answered recently (the healthy
+  // one, now closed) refuses - so it is us. 400 ms later it is reachable again.
+  configureNet({ offlineProbeMs: 150, offlineMaxWaitMs: 5_000 });
+  const revived = tcpServer();
+  setTimeout(() => revived.listen(okPort, '127.0.0.1'), 400);
+  const gate = wasOffline();
+  eq('with no host answering, it is our outage (wasOffline waits)', await Promise.race([gate.then(() => 'resolved'), new Promise((r) => setTimeout(() => r('waiting'), 200))]), 'waiting');
+  eq('...and resumes when the connection is back', await gate, true);
+  eq('outage logged as lost, then back', [logs.some((l) => l.includes('connection lost')), logs.some((l) => l.includes('connection back'))], [true, true]);
+  revived.close();
+
+  configureNet({ offlineMaxWaitMs: 300, offlineProbeMs: 100 });
+  const gaveUp = await wasOffline().then(() => null, (e: unknown) => e);
+  eq('past OFFLINE_MAX_WAIT_MS it stops with NetworkOffline (checkpoints intact)', gaveUp instanceof NetworkOffline, true);
+  eq('classify: DNS failure is network, 404 is about the URL only',
+    [classifyError(Object.assign(new TypeError('fetch failed'), { cause: { code: 'EAI_AGAIN' } })), classifyStatus(404)], ['network', 'not_found']);
 }
 
 console.log(failures === 0 ? '\nall checks passed\n' : `\n${failures} check(s) FAILED\n`);

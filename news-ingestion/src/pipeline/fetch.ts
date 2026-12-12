@@ -14,6 +14,12 @@
  */
 import PQueue from 'p-queue';
 
+import {
+  HostUnavailable, NetworkOffline,
+  assertHostAvailable, classifyError, classifyStatus, isTransient,
+  recordFailure, recordSuccess, wasOffline, whenOnline,
+} from './net.js';
+
 const USER_AGENT =
   process.env.FETCH_USER_AGENT ??
   'BrandFitBot/0.1 (+https://example.org/brandfit; research prototype)';
@@ -84,7 +90,11 @@ async function robotsFor(origin: string): Promise<Robots> {
         }
       }
     }
-  } catch {
+  } catch (error) {
+    // Our connection dropped: do not cache "no rules" for the whole run -
+    // that would crawl a site we never checked. Let the caller retry.
+    const kind = classifyError(error);
+    if (kind === 'network' || kind === 'timeout') throw error;
     rules = []; // unreachable robots.txt is not a licence, but it is not a block either
   }
 
@@ -162,15 +172,18 @@ export async function politeGet(
   url: string,
   opts: { accept?: string; timeoutMs?: number } = {},
 ): Promise<RawFetchResult> {
-  if (!(await isAllowed(url))) throw new RobotsDisallowed(url);
-
   const host = new URL(url).host;
+  assertHostAvailable(host); // fail fast while a site is cooling down
 
   return queueFor(host).add(async () => {
     let lastError: unknown;
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
+        await whenOnline(); // during an outage every request waits here
+        assertHostAvailable(host);
+        if (!(await isAllowed(url))) throw new RobotsDisallowed(url);
+
         const res = await fetch(url, {
           headers: {
             'user-agent': USER_AGENT,
@@ -182,6 +195,7 @@ export async function politeGet(
         });
 
         if (res.status === 429 || res.status >= 500) {
+          recordFailure(host, classifyStatus(res.status)!, `HTTP ${res.status}`);
           const retryAfter = Number(res.headers.get('retry-after'));
           const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
             ? Math.min(retryAfter * 1000, 30_000)
@@ -192,8 +206,13 @@ export async function politeGet(
           }
         }
 
-        if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+        if (!res.ok) {
+          const kind = classifyStatus(res.status);
+          if (kind && kind !== 'server' && kind !== 'rate_limited') recordFailure(host, kind, `HTTP ${res.status}`);
+          throw new Error(`HTTP ${res.status} for ${url}`);
+        }
 
+        recordSuccess(host);
         return {
           body: Buffer.from(await res.arrayBuffer()),
           status: res.status,
@@ -201,9 +220,17 @@ export async function politeGet(
         };
       } catch (error) {
         lastError = error;
-        // A 4xx will not get better on retry; only transient failures loop.
-        const message = error instanceof Error ? error.message : '';
-        if (/^HTTP 4\d\d/.test(message)) break;
+        if (error instanceof RobotsDisallowed || error instanceof HostUnavailable
+          || error instanceof NetworkOffline) throw error;
+        const kind = classifyError(error);
+        // A 4xx (or a host already cooling down) will not get better on retry.
+        if (!isTransient(kind)) break;
+        if (kind === 'network' || kind === 'timeout') {
+          // Is it the site or us? If it was us, this attempt does not count
+          // and the host is not blamed - the request simply runs again.
+          if (await wasOffline()) { attempt--; continue; }
+          recordFailure(host, kind, error instanceof Error ? error.message : String(error));
+        }
         if (attempt < MAX_ATTEMPTS) {
           await new Promise((r) => setTimeout(r, 2 ** attempt * 500));
         }

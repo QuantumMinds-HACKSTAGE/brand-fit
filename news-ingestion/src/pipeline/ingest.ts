@@ -25,6 +25,7 @@ import { articlesPath } from '../paths.js';
 
 import { normalizeUrl, resolveCanonical } from './url.js';
 import { fetchArticle, RobotsDisallowed } from './fetch.js';
+import { classifyError, isTransient, type FailureKind } from './net.js';
 import { extract } from './extract.js';
 import { assignCluster, encodeSignature } from './neardup.js';
 import { matchEntities, entityIdsOf, relevanceOf } from './match.js';
@@ -48,7 +49,11 @@ export type IngestOutcome =
   | { kind: 'duplicate'; id: string; url: string }
   | { kind: 'no_entity_match'; url: string; wordCount: number }
   | { kind: 'quarantined'; url: string; reason: string }
-  | { kind: 'failed'; url: string; stage: Stage; error: string };
+  | {
+      kind: 'failed'; url: string; stage: Stage; error: string;
+      /** Network, timeout, 5xx, or a site cooling down: worth retrying later. */
+      transient: boolean; errorKind: FailureKind;
+    };
 
 /**
  * Saved HTML standing in for a live fetch.
@@ -284,16 +289,20 @@ export async function ingestOne(
       return { kind: 'quarantined', url: inputUrl, reason: 'robots_disallowed' };
     }
 
+    const errorKind = classifyError(error);
+    const transient = isTransient(errorKind);
+
     // Anything past stage 03 goes to the DLQ. Nothing is lost silently.
     await deadLetter({
       url: inputUrl,
       stage,
       error: message,
+      error_kind: errorKind,
       attempts: 1,
       failed_at: new Date().toISOString(),
       run_id: ctx.runId,
     }).catch(() => undefined);
 
-    return { kind: 'failed', url: inputUrl, stage, error: message };
+    return { kind: 'failed', url: inputUrl, stage, error: message, transient, errorKind };
   }
 }

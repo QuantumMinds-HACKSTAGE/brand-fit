@@ -24,6 +24,7 @@ import Parser from 'rss-parser';
 
 import { TIER_POLL_MS, type SourceConfig } from '../schema.js';
 import type { RawItem } from './types.js';
+import { classifyError, wasOffline, whenOnline } from '../pipeline/net.js';
 
 const USER_AGENT =
   process.env.FETCH_USER_AGENT ??
@@ -95,12 +96,24 @@ export async function pollFeed(
   if (cursor.etag) headers['if-none-match'] = cursor.etag;
   if (cursor.last_modified) headers['if-modified-since'] = cursor.last_modified;
 
+  // During an outage, wait here instead of failing - then spread the
+  // catch-up polls over a few seconds rather than firing all at once.
+  const before = Date.now();
+  await whenOnline();
+  if (Date.now() - before > 1_000) await new Promise((r) => setTimeout(r, Math.random() * 5_000));
+
   const now = new Date().toISOString();
 
   let res: Response;
   try {
     res = await fetch(feedUrl, { headers, signal: AbortSignal.timeout(FEED_TIMEOUT_MS) });
   } catch (error) {
+    // Our connection, not the feed: do not count it against the feed (its
+    // backoff would delay catching up by up to an hour). Wait, then retry.
+    const kind = classifyError(error);
+    if ((kind === 'network' || kind === 'timeout') && (await wasOffline())) {
+      return pollFeed(source, feedUrl, cursor);
+    }
     return {
       status: 0,
       unchanged: false,

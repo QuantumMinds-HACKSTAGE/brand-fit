@@ -31,6 +31,8 @@ import {
   type FeedCursor,
   type FeedJob,
 } from '../adapters/rss.js';
+import { configureNet, hostReport, netEvents } from '../pipeline/net.js';
+import { buildSignals } from '../signals/build.js';
 
 const args = process.argv.slice(2);
 const once = args.includes('--once');
@@ -39,6 +41,24 @@ const skipMedia = args.includes('--skip-media');
 const sourceFilter = args.includes('--source') ? args[args.indexOf('--source') + 1] : null;
 
 const INGEST_CONCURRENCY = Number(process.env.INGEST_CONCURRENCY ?? 3);
+
+// A daemon waits for the network as long as it takes; feeds keep their
+// cursors, so polling resumes exactly where it stopped.
+configureNet({ offlineMaxWaitMs: Number.POSITIVE_INFINITY });
+netEvents.on('back', (downMs: number) => {
+  // RSS feeds hold the last ~20-50 items. A long outage can outrun that;
+  // the backfill's sitemaps and search pages cover the gap.
+  if (downMs > 3 * 60 * 60_000) {
+    const days = Math.ceil(downMs / 864e5) + 1;
+    console.log(`${ts()} offline for ${Math.round(downMs / 36e5)} h - feeds may have rotated past some stories; ` +
+      `run \`npm run backfill -- --days ${days}\` to fill the gap`);
+  }
+});
+
+// Never let one stray rejection stop the poller.
+process.on('unhandledRejection', (error) => {
+  console.log(`unhandled: ${error instanceof Error ? error.message : String(error)}`.slice(0, 160));
+});
 
 await initStore();
 const config = await loadConfig();
@@ -153,6 +173,20 @@ async function runJob(job: FeedJob): Promise<void> {
   }
 }
 
+/** Rebuild TF-IDF / sentiment when something new was stored (local, ~1 s per 1k articles). */
+let signalsAt = 0;
+async function refreshSignals(): Promise<void> {
+  if (dryRun || tally.stored === signalsAt) return;
+  const stored = tally.stored;
+  try {
+    const r = await buildSignals(config);
+    signalsAt = stored;
+    console.log(`${ts()} signals rebuilt (${r.articles} articles, ${r.ms} ms)`);
+  } catch (error) {
+    console.log(`${ts()} signals rebuild failed: ${String(error).slice(0, 100)}`);
+  }
+}
+
 function summary(): void {
   const stats = index.stats();
   console.log('\n' + '─'.repeat(64));
@@ -177,6 +211,7 @@ if (once) {
   for (const job of jobs) await runJob(job);
   await queue.onIdle();
   await writeState(stateFile.cursors, cursors);
+  await refreshSignals();
   summary();
   index.close();
   process.exit(0);
@@ -196,10 +231,13 @@ function schedule(job: FeedJob, delayMs: number): void {
       console.log(`${ts()} ${job.source.id} scheduler error: ${String(error).slice(0, 120)}`);
     }
     await writeState(stateFile.cursors, cursors);
+    await writeState(stateFile.hosts, { updated_at: new Date().toISOString(), run_id: runId, hosts: hostReport() });
     if (!stopping) schedule(job, nextDelay(job, cursors[job.key] ?? emptyCursor()));
   }, delayMs);
   timers.add(timer);
 }
+
+const signalsTimer = setInterval(() => { void refreshSignals(); }, 10 * 60_000);
 
 // Stagger the first poll of each feed across the first interval, so a
 // restart does not fire every request in the same second.
@@ -212,8 +250,10 @@ const shutdown = async (signal: string): Promise<void> => {
   stopping = true;
   console.log(`\n${signal} - draining ${queue.size + queue.pending} queued item(s)...`);
   for (const t of timers) clearTimeout(t);
+  clearInterval(signalsTimer);
   await queue.onIdle();
   await writeState(stateFile.cursors, cursors);
+  await refreshSignals();
   summary();
   index.close();
   process.exit(0);
