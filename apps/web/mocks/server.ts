@@ -559,6 +559,11 @@ export const rootValue = {
   // Query
   criteria: () => db.criteria.map(criterion),
   backgroundFlags: () => BACKGROUND_FLAGS,
+  // știrile vin doar din news-ingestion, prin API; conturile din mock-uri sunt fictive
+  press: () => [],
+  collectPress: () => {
+    throw new Error("Colectarea articolelor de presă este disponibilă doar cu API-ul real.");
+  },
   influencers: ({ inRoster }: { inRoster?: boolean | null }) =>
     db.influencers.filter((i) => inRoster == null || i.in_roster === inRoster).map(influencer),
   influencer: ({ id }: { id: string }) => {

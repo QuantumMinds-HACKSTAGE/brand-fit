@@ -27,6 +27,7 @@ import {
   type ClipSearchRow,
   type CustomCriterionRow,
 } from "./clipSearch";
+import { collectionOf, pressCreators, startCollection } from "./press";
 import { isPenalizing, scoreCampaign, scoreOf, scoresOf, teamOf } from "./scoring";
 import {
   COMPUTED_IDS,
@@ -623,6 +624,11 @@ export const rootValue = {
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, limit)
       .map(alert),
+  press: async () =>
+    (await pressCreators()).map(({ handle, ...p }) => {
+      const i = db.influencers.find((x) => x.handle.toLowerCase() === handle.toLowerCase());
+      return { ...p, influencer: i ? influencer(i) : null, collection: collectionOf(p.id) };
+    }),
 
   // Mutation
   addInfluencer: async ({
@@ -768,6 +774,7 @@ export const rootValue = {
     saveState();
     return ok;
   },
+  collectPress: ({ creatorId }: { creatorId: string }) => startCollection(creatorId),
   runBackgroundCheck: async ({ influencerId }: { influencerId: string }) => {
     const i = influencerById(Number(influencerId));
     if (!i) throw new Error(`Influencerul ${influencerId} nu există.`);

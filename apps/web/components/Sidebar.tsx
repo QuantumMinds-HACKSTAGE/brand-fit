@@ -10,6 +10,7 @@ const NAV = [
   { href: "/", label: "Influenceri", match: (p: string) => p === "/" || p.startsWith("/influencer") },
   { href: "/campaigns", label: "Campanii", match: (p: string) => p.startsWith("/campaigns") },
   { href: "/monitoring", label: "Monitorizare", match: (p: string) => p.startsWith("/monitoring") },
+  { href: "/presa", label: "Presă", match: (p: string) => p.startsWith("/presa") },
 ];
 
 const MODE_BADGE = {
@@ -31,12 +32,12 @@ export function Sidebar() {
         </Link>
         {badge && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>{badge.label}</span>}
       </div>
-      <nav className="flex gap-1 px-3">
+      <nav className="grid grid-cols-2 gap-1 px-3">
         {NAV.map((n) => (
           <Link
             key={n.href}
             href={n.href}
-            className={`flex-1 rounded-full px-2 py-1.5 text-center text-sm font-medium transition ${
+            className={`rounded-full px-2 py-1.5 text-center text-sm font-medium transition ${
               n.match(pathname) ? "bg-ink text-white" : "text-muted hover:bg-canvas hover:text-ink"
             }`}
           >

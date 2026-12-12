@@ -280,6 +280,56 @@ type AddInfluencerResult {
   declined: [DeclinedQuestion!]!   # întrebările refuzate de plan (14), nesalvate
 }
 
+# Presa: știrile din presa română despre creatori, din modulul news-ingestion (fișiere locale, nu Postgres).
+# O știre = un grup de articole care relatează același lucru (sindicalizare), afișată o singură dată.
+# Nota de ton (1–10, 5.5 = neutru) e tonul cuvintelor din jurul numelui, nu verdict și nu risc; nu intră în scor (decizii.md).
+enum PressTone { POSITIVE NEGATIVE MIXED NEUTRAL }
+enum PressToneStatus { SCORED INSUFFICIENT NONE }   # INSUFFICIENT: sub 3 știri despre el
+
+type PressOutlet {
+  id: ID!
+  name: String!
+  tier: Int!                    # 1 = cea mai de încredere
+}
+
+type PressStory {
+  id: ID!                       # id-ul grupului de articole
+  title: String!
+  excerpt: String!              # doar extras: textul integral nu se afișează
+  url: String!
+  publishedAt: DateTime!
+  outlets: [PressOutlet!]!      # după tier
+  copies: Int!                  # câte articole relatează știrea
+  isPrimarySubject: Boolean!    # false = mențiune în treacăt
+  tone: PressTone               # null = neanalizată încă
+  toneScore: Float              # -1..1, din cuvintele de la cel mult 300 de caractere de nume
+  toneWords: [String!]!         # cuvintele care au dat tonul, cu semn: „+succes”, „-scandal”
+  salience: Float               # 0..1, cât din greutatea TF-IDF a articolului cade pe nume
+}
+
+type PressCreator {
+  id: ID!                       # id-ul din news-ingestion
+  displayName: String!          # numele sub care e căutat în presă
+  nameConfirmed: Boolean!       # false: nume luat din profil sau dedus, știrile pot fi despre altcineva
+  influencer: Influencer        # null dacă handle-ul nu e în bază
+  toneStatus: PressToneStatus!
+  toneNote: Float               # doar pentru SCORED
+  stories: [PressStory!]!       # cele mai noi întâi
+  collection: PressCollection   # ultima colectare pornită din site (de la pornirea API-ului)
+}
+
+# O colectare de articole pentru un creator: căutarea live a modulului news-ingestion, pe ultimele 60 de zile
+type PressCollection {
+  creatorId: ID!
+  status: RunStatus!
+  phase: String                 # etapa curentă: archive | site search | search | feeds
+  discovered: Int!              # articole găsite și verificate
+  stored: Int!                  # articole noi salvate
+  startedAt: DateTime!
+  finishedAt: DateTime
+  error: String
+}
+
 input CriterionInput {
   name: String!
   question: String!
@@ -301,6 +351,7 @@ type Query {
   monitoringRuns(limit: Int = 10): [MonitoringRun!]!
   monitoringRun(id: ID!): MonitoringRun
   alerts(unread: Boolean, campaignId: ID, limit: Int = 50): [Alert!]!
+  press: [PressCreator!]!       # toți creatorii urmăriți de news-ingestion, cei cu știri primii
 }
 
 type Mutation {
@@ -318,6 +369,7 @@ type Mutation {
   addCustomCriterion(influencerId: ID!, question: String!): CustomCriterion!   # salvează întrebarea și rulează prima căutare
   removeCustomCriterion(id: ID!): Boolean!
   runBackgroundCheck(influencerId: ID!): BackgroundCheck!                       # reface verificarea de fond pe toate clipurile procesate
+  collectPress(creatorId: ID!): PressCollection!                                # pornește colectarea de articole în fundal; progresul vine din press
 }
 
 type Subscription {

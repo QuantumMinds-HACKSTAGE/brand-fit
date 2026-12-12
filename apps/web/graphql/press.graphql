@@ -1,0 +1,21 @@
+# Pagina „Presă”: știrile din presa română despre creatori (news-ingestion)
+query PressPage {
+  press {
+    id displayName nameConfirmed toneStatus toneNote
+    influencer { id handle displayName isAnalyzed tracked inRoster }
+    collection { ...PressCollectionFields }
+    stories {
+      id title excerpt url publishedAt copies isPrimarySubject tone toneScore toneWords salience
+      outlets { id name tier }
+    }
+  }
+}
+
+fragment PressCollectionFields on PressCollection {
+  creatorId status phase discovered stored startedAt finishedAt error
+}
+
+# Pornește colectarea de articole pentru un creator (căutarea live din news-ingestion)
+mutation CollectPress($creatorId: ID!) {
+  collectPress(creatorId: $creatorId) { ...PressCollectionFields }
+}
