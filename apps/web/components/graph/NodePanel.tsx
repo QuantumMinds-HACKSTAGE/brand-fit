@@ -95,7 +95,7 @@ export function NodePanel({
             {campaignId && inf.score && (
               <div className="rounded-lg border border-slate-200 p-3">
                 <div className="mb-2 flex items-baseline justify-between">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Scor pentru campanie</span>
+                  <span className="text-sm font-medium text-ink">Scor pentru campanie</span>
                   <span className="text-2xl font-semibold tabular-nums text-slate-900">{fmtScore(inf.score.score)}</span>
                 </div>
                 <ScoreExplanation result={inf.score} lambda={lambda} handles={handles} />

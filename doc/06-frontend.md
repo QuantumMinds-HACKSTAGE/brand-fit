@@ -37,6 +37,22 @@ Panouri care se deschid peste graf, fără schimbarea paginii:
 1. Click pe nod: profilul pe scurt, cu clipurile-sursă, scorul pentru campanie și explicația, cu link spre dosarul complet.
 2. Click pe muchie: query-ul `edge(source, target) { interactions { ... } }`, lista de interacțiuni cu tipul, data și link-ul clipului.
 
+## Stilul vizual
+
+Stilul e „casting board”: fundal alb-rece, text bleumarin, accent cobalt. Titlurile și cifrele mari folosesc Bricolage Grotesque, instalat local (`@fontsource-variable`), deci site-ul merge și fără internet. Textul lung (rezumate, explicații, citate) se deschide la click. Implicit se văd graficele și cifrele cheie.
+
+- **Avatare:** generate din handle (inițiale pe un gradient stabil), fără poze reale. Contur punctat albastru = în coadă, gri = extern, steluță = roster.
+- **Culoarea fiecărui flag** al verificării de fond e aceeași peste tot (`components/visual.tsx`, `FLAG_META`): în punctele de pe carduri, în plăcuțele verificării, în banda de clipuri și în filtrul de pe prima pagină.
+- **Prima pagină:** carduri, cu panouri de sumar deasupra (stările conturilor, conturi per flag cu filtru la click, alerte). Tabelul complet rămâne la „Tabel”. „Adaugă influencer” se deschide într-un panou lateral.
+- **Pagina influencerului:**
+  - hero cu avatar și cifre (sparkline de views, indicatorul de anomalii);
+  - banda de clipuri: o coloană per clip, înălțimea dată de views, iar dedesubt flag-urile găsite pe fiecare clip; click pe o coloană arată clipul și citatele;
+  - verificarea de fond ca plăcuțe pe flag-uri;
+  - profilul ca plăcuțe pe teme;
+  - dosarul ca rânduri compacte, cu bara de încredere;
+  - scorul campaniei ca inel, cu explicația la click.
+- **Clasamentul campaniei** începe cu primii trei pe un podium.
+
 ## Codificarea vizuală a grafului
 
 | Element | Codificare |

@@ -28,7 +28,7 @@ export function BriefForm() {
   return (
     <form onSubmit={submit} className="space-y-3">
       <div>
-        <label htmlFor="c-name" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <label htmlFor="c-name" className="mb-1 block text-sm font-medium text-ink">
           Nume
         </label>
         <input
@@ -41,7 +41,7 @@ export function BriefForm() {
         />
       </div>
       <div>
-        <label htmlFor="c-brief" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <label htmlFor="c-brief" className="mb-1 block text-sm font-medium text-ink">
           Brief
         </label>
         <textarea

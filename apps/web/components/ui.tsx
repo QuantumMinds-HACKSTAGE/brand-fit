@@ -8,22 +8,22 @@ import { scoreKey, useActivity } from "./activity/ActivityContext";
 
 export function Card({ title, actions, children, className = "" }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border border-slate-200 bg-white ${className}`}>
+    <section className={`rounded-2xl border border-line bg-white ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-1">
+          <h2 className="text-[17px] font-semibold tracking-tight text-ink">{title}</h2>
           {actions}
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className="px-5 pt-2 pb-5">{children}</div>
     </section>
   );
 }
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-slate-900 text-white hover:bg-slate-700 disabled:bg-slate-400",
-  secondary: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:text-slate-400",
+  primary: "bg-cobalt text-white shadow-sm shadow-cobalt/30 hover:bg-[#1f47e0] disabled:bg-slate-300 disabled:shadow-none",
+  secondary: "border border-line bg-white text-ink hover:border-slate-300 hover:bg-canvas disabled:text-slate-400",
   danger: "bg-rose-600 text-white hover:bg-rose-500 disabled:bg-rose-300",
   ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
 };
@@ -33,7 +33,7 @@ export function Button({ variant = "primary", loading, children, className = "",
     <button
       {...rest}
       disabled={rest.disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
     >
       {loading && <Spinner />}
       {children}
@@ -184,7 +184,7 @@ export function EvidenceBadge({ type }: { type?: string | null }) {
       >
         {t.label}
       </span>
-      {weak && <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">de verificat</span>}
+      {weak && <span className="text-[10px] font-semibold text-amber-700">de verificat</span>}
     </span>
   );
 }

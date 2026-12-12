@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import {
   AddInfluencerDocument,
@@ -17,6 +17,8 @@ import { ScoreExplanation } from "@/components/campaigns/ScoreExplanation";
 import { ClipSearch } from "@/components/dossier/ClipSearch";
 import { DossierView } from "@/components/dossier/DossierView";
 import { BackgroundCheckCard } from "@/components/influencers/BackgroundCheckCard";
+import { ClipStrip } from "@/components/influencers/ClipStrip";
+import { Avatar, Ring, Sparkline, type AvatarState } from "@/components/visual";
 import { Button, Card, ErrorBox, EvidenceBadge, Hint, Loading, Pill, ScoreBar, SeverityBadge, LiveScore, useCriteriaNames } from "@/components/ui";
 import { DATA_MODE } from "@/lib/urql";
 import { ALERT_TYPE_LABEL, INTERACTION_LABEL, PLATFORM_LABEL, accountStatus, fmtAgo, fmtCount, fmtDate, fmtPct, fmtScore } from "@/lib/format";
@@ -115,35 +117,29 @@ function InfluencerPage() {
           <ExternalAccount inf={inf} onTracked={() => refetch({ requestPolicy: "network-only" })} />
         )
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <div className="min-w-0 space-y-5">
-            <BackgroundCheckCard influencerId={inf.id} />
-            <ClipSearch influencerId={inf.id} handle={inf.handle} highlightCriterionId={customId != null ? String(customId) : null} />
-            <DossierView profile={inf.profile} entries={inf.dossier} highlight={highlight} />
+        <>
+          <ClipStrip influencerId={inf.id} videos={inf.videos} />
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="min-w-0 space-y-5">
+              <BackgroundCheckCard influencerId={inf.id} />
+              <DossierView profile={inf.profile} entries={inf.dossier} highlight={highlight} />
+              <ClipSearch influencerId={inf.id} handle={inf.handle} highlightCriterionId={customId != null ? String(customId) : null} />
+            </div>
+            <div className="space-y-5">
+              {campaignId && inf.score && (
+                <ScoreCard
+                  campaignId={campaignId}
+                  campaignName={campaigns.find((c) => c.id === campaignId)?.name}
+                  inf={inf}
+                  handles={handles}
+                  videoUrls={videoUrls}
+                />
+              )}
+              <Neighbors inf={inf} />
+              <Alerts inf={inf} />
+            </div>
           </div>
-          <div className="space-y-5">
-            {campaignId && inf.score && (
-              <Card
-                title={
-                  <span className="flex items-center gap-1.5">
-                    Scor pentru campanie
-                    <Hint text="Riscul vine doar din condițiile excluse în brief-ul campaniei, căutate în clipuri. Dosarul nu conține risc." />
-                  </span>
-                }
-                actions={<span className="text-2xl font-semibold"><LiveScore campaignId={campaignId} influencerId={inf.id} score={inf.score.score} /></span>}
-              >
-                <ScoreExplanation result={inf.score} handles={handles} videoUrls={videoUrls} />
-                <Link href={`/campaigns/${campaignId}/graf`} className="mt-3 inline-block text-sm text-sky-700 hover:underline">
-                  Vezi în graful campaniei →
-                </Link>
-              </Card>
-            )}
-            <Metrics inf={inf} />
-            <Neighbors inf={inf} />
-            <Alerts inf={inf} />
-            <Videos inf={inf} />
-          </div>
-        </div>
+        </>
       )}
     </div>
   );
@@ -158,25 +154,20 @@ function Header({ inf, campaignId, campaigns, onCampaign }: { inf: Inf; campaign
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <Link href="/" className="text-xs text-slate-500 hover:text-slate-900">← Influenceri</Link>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">@{inf.handle}</h1>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
-            {inf.displayName && <span>{inf.displayName}</span>}
-            <span>{PLATFORM_LABEL[inf.platform]}</span>
-            <span>{fmtCount(inf.followers)} followeri</span>
-            {inf.tracked && (
-              <span>
-                {inf.processedCount} din {inf.videoCount} clipuri procesate
-              </span>
-            )}
-            {inf.tracked && <span>urmărit din {fmtDate(inf.addedAt)}</span>}
-            <span className="flex gap-1">
+      <Link href="/" className="text-sm text-muted hover:text-ink">← Influenceri</Link>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <Avatar handle={inf.handle} name={inf.displayName} size={84} state={accountStatus(inf).key as AvatarState} roster={inf.inRoster} />
+          <div>
+            <h1 className="text-4xl font-semibold tracking-tight text-ink">@{inf.handle}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+              {inf.displayName && <span className="text-ink">{inf.displayName}</span>}
+              <span>{PLATFORM_LABEL[inf.platform]}</span>
               <Pill tone={accountStatus(inf).tone}>{accountStatus(inf).label}</Pill>
-              {inf.inRoster && <Pill tone="sky">roster</Pill>}
-            </span>
-          </p>
+              {inf.inRoster && <Pill tone="sky">★ roster</Pill>}
+              {inf.tracked && <span title={`urmărit din ${fmtDate(inf.addedAt)}`}>{inf.processedCount}/{inf.videoCount} clipuri procesate</span>}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {campaigns.length > 0 && inf.isAnalyzed && (
@@ -208,6 +199,7 @@ function Header({ inf, campaignId, campaigns, onCampaign }: { inf: Inf; campaign
           )}
         </div>
       </div>
+      {inf.isAnalyzed && <StatStrip inf={inf} />}
       <ErrorBox error={refreshing.error ?? processing.error} />
       {processing.data && <ProcessDiff result={processing.data.processVideo} handles={handlesOf(inf)} campaigns={campaigns} />}
     </div>
@@ -233,7 +225,7 @@ function ProcessDiff({
     <Card title="Clip procesat: ce s-a schimbat" className="border-amber-200">
       <div className="grid gap-4 text-sm md:grid-cols-3">
         <div>
-          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Dosar</h4>
+          <h4 className="mb-1 text-sm font-medium text-ink">Dosar</h4>
           <ul className="space-y-1">
             {dossier.map((d, i) => (
               <li key={i}>
@@ -246,7 +238,7 @@ function ProcessDiff({
           </ul>
         </div>
         <div>
-          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Graf</h4>
+          <h4 className="mb-1 text-sm font-medium text-ink">Graf</h4>
           <ul className="space-y-1">
             {result.newInteractions.map((x, i) => (
               <li key={i}>
@@ -262,7 +254,7 @@ function ProcessDiff({
           </ul>
         </div>
         <div>
-          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Scoruri</h4>
+          <h4 className="mb-1 text-sm font-medium text-ink">Scoruri</h4>
           <ul className="space-y-1 text-xs">
             {result.scoreChanges.map((s, i) => (
               <li key={i}>
@@ -281,27 +273,115 @@ function ProcessDiff({
   );
 }
 
-function Metrics({ inf }: { inf: Inf }) {
+/** Cifrele contului, fiecare cu un mic grafic: audiența, view-urile, engagement-ul, ritmul și anomaliile. */
+function StatStrip({ inf }: { inf: Inf }) {
   const m = inf.metrics;
-  if (!m) return null;
-  const rows: [string, string, string?][] = [
-    ["Views mediane", fmtCount(m.medianViews)],
-    ["Engagement rate", fmtPct(m.engagementRate)],
-    ["Creștere / săptămână", fmtPct(m.growth)],
-    ["Clipuri / săptămână", m.postsPerWeek?.toFixed(1) ?? "–"],
-    ["Anomalii de engagement", fmtScore(m.anomalyScore), "Scor 0–1 calculat din abaterile față de set. Nu este o acuzație."],
-  ];
+  const series = [...inf.videos].sort((a, b) => a.postedAt.localeCompare(b.postedAt)).map((v) => Number((v.metrics as { views?: number } | null)?.views ?? 0));
+  const growth = m?.growth ?? 0;
+  const anomaly = m?.anomalyScore ?? 0;
+  const tile = "rounded-2xl border border-line bg-white px-4 py-3";
+  const big = "font-display text-2xl font-semibold tabular-nums text-ink";
   return (
-    <Card title="Metrici">
-      <dl className="grid grid-cols-2 gap-3">
-        {rows.map(([k, v, hint]) => (
-          <div key={k} title={hint}>
-            <dt className="text-xs text-slate-500">{k}</dt>
-            <dd className={`text-lg font-semibold tabular-nums ${k.startsWith("Anomalii") && (m.anomalyScore ?? 0) >= 0.4 ? "text-amber-700" : "text-slate-900"}`}>{v}</dd>
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className={tile}>
+        <p className="text-xs text-muted">Followeri</p>
+        <p className={big}>{fmtCount(inf.followers)}</p>
+      </div>
+      <div className={`${tile} flex items-end justify-between gap-2`}>
+        <div>
+          <p className="text-xs text-muted">Views mediane</p>
+          <p className={big}>{fmtCount(m?.medianViews)}</p>
+        </div>
+        <Sparkline values={series} width={80} height={36} />
+      </div>
+      <div className={tile}>
+        <p className="text-xs text-muted">Engagement</p>
+        <p className={big}>{fmtPct(m?.engagementRate)}</p>
+      </div>
+      <div className={tile}>
+        <p className="text-xs text-muted">Ritm și creștere</p>
+        <p className={big}>
+          {m?.postsPerWeek?.toFixed(1) ?? "–"}
+          <span className="ml-1 text-sm font-normal text-muted">clipuri/săpt.</span>
+        </p>
+        <p className={`text-xs font-medium ${growth >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+          {growth >= 0 ? "▲" : "▼"} {fmtPct(Math.abs(growth))} views pe săptămână
+        </p>
+      </div>
+      <div className={tile} title="Anomalii de engagement, scor 0–1 față de set. Un semnal de verificat, nu o acuzație.">
+        <p className="text-xs text-muted">Anomalii de engagement</p>
+        <p className={`${big} ${anomaly >= 0.4 ? "!text-amber-600" : ""}`}>{fmtScore(m?.anomalyScore)}</p>
+        <div className="relative mt-1 h-1.5 rounded-full bg-gradient-to-r from-emerald-200 via-amber-200 to-rose-300">
+          <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-ink" style={{ left: `${Math.min(1, anomaly) * 100}%` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ScoreCard({
+  campaignId,
+  campaignName,
+  inf,
+  handles,
+  videoUrls,
+}: {
+  campaignId: string;
+  campaignName?: string;
+  inf: Inf;
+  handles: Map<string, string>;
+  videoUrls: Map<string, string>;
+}) {
+  const [why, setWhy] = useState(false);
+  const s = inf.score!;
+  return (
+    <section className="rounded-2xl border border-line bg-white p-5">
+      <div className="flex items-center gap-4">
+        {s.score === 0 && s.risk >= 1 ? (
+          <Ring value={1} size={84} stroke={8} color="#ef4444">
+            <span className="text-sm text-rose-600">exclus</span>
+          </Ring>
+        ) : (
+          <Ring value={s.score} size={84} stroke={8}>
+            <span className="text-xl">
+              <LiveScore campaignId={campaignId} influencerId={inf.id} score={s.score} />
+            </span>
+          </Ring>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted">Scor pentru</p>
+          <p className="truncate font-display text-[17px] font-semibold text-ink">{campaignName ?? "campanie"}</p>
+          <div className="mt-2 space-y-1 text-[11px] text-muted">
+            {(
+              [
+                ["Fit", s.fit, "#10b981"],
+                ["Risc", s.risk, "#ef4444"],
+                ["Penalizare", s.penalty, "#f59e0b"],
+              ] as const
+            ).map(([k, v, c]) => (
+              <div key={k} className="grid grid-cols-[4.5rem_1fr_2rem] items-center gap-2">
+                <span>{k}</span>
+                <ScoreBar value={v} color={c} />
+                <span className="text-right tabular-nums text-ink">{fmtScore(v)}</span>
+              </div>
+            ))}
           </div>
-        ))}
-      </dl>
-    </Card>
+        </div>
+      </div>
+      <div className="mt-3 flex items-center gap-4 text-sm">
+        <button onClick={() => setWhy(!why)} className="font-medium text-cobalt hover:underline">
+          {why ? "Ascunde explicația" : "De ce acest scor?"}
+        </button>
+        <Link href={`/campaigns/${campaignId}/graf`} className="text-muted hover:text-ink">
+          Vezi în graf
+        </Link>
+      </div>
+      {why && (
+        <div className="mt-3 border-t border-line pt-3">
+          <ScoreExplanation result={s} handles={handles} videoUrls={videoUrls} />
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -309,21 +389,27 @@ function Neighbors({ inf }: { inf: Inf }) {
   const list = inf.neighbors.map((e) => ({ other: e.source.id === inf.id ? e.target : e.source, e }));
   return (
     <Card title={`Vecini în graf (${list.length})`}>
-      <ul className="space-y-2">
+      <ul className="space-y-3">
         {list.map(({ other, e }) => {
           const breakdown = e.breakdown as Record<string, number>;
           const affinityOnly = e.weight < 0.1 && e.affinity > 0;
           return (
             <li key={other.id}>
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <Link href={`/influencer/${other.id}`} className="font-medium text-slate-900 hover:underline">
-                  @{other.handle}
-                </Link>
-                {!other.isAnalyzed && <span className="text-[11px] text-slate-400">neanalizat</span>}
-                <span className="ml-auto font-mono text-xs text-slate-600">{affinityOnly ? `afinitate ${fmtScore(e.affinity)}` : `w ${fmtScore(e.weight)}`}</span>
+              <div className="flex items-center gap-2.5 text-sm">
+                <Avatar handle={other.handle} name={other.displayName} size={32} state={other.isAnalyzed ? "analyzed" : "external"} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link href={`/influencer/${other.id}`} className="truncate font-medium text-ink hover:underline">
+                      @{other.handle}
+                    </Link>
+                    <span className="text-[11px] tabular-nums text-muted" title={affinityOnly ? "afinitate (sunet sau brand comun)" : "greutatea legăturii"}>
+                      {fmtScore(affinityOnly ? e.affinity : e.weight)}
+                    </span>
+                  </div>
+                  <ScoreBar value={affinityOnly ? e.affinity : e.weight} color={affinityOnly ? "#cbd5e1" : "#2e5bff"} className="mt-1" />
+                </div>
               </div>
-              <ScoreBar value={affinityOnly ? e.affinity : e.weight} color={affinityOnly ? "#cbd5e1" : "#64748b"} className="mt-1" />
-              <p className="mt-0.5 text-[11px] text-slate-500">
+              <p className="mt-1 pl-[42px] text-[11px] text-muted">
                 {Object.entries(breakdown)
                   .map(([k, n]) => `${n} × ${INTERACTION_LABEL[k.toUpperCase()]?.toLowerCase() ?? k}`)
                   .join(", ")}
@@ -357,24 +443,6 @@ function Alerts({ inf }: { inf: Inf }) {
   );
 }
 
-function Videos({ inf }: { inf: Inf }) {
-  return (
-    <Card title={`Clipuri (${inf.videos.length})`}>
-      <ul className="space-y-1.5">
-        {inf.videos.slice(0, 12).map((v) => (
-          <li key={v.id} className="flex items-baseline gap-2 text-xs">
-            <a href={v.url} target="_blank" rel="noreferrer" className="shrink-0 text-sky-700 hover:underline">
-              {fmtDate(v.postedAt)} ↗
-            </a>
-            <span className="truncate text-slate-600">{v.caption}</span>
-            {!v.processed && <Pill tone="amber">neprocesat</Pill>}
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
 const STEPS = [
   { key: "added", label: "Adăugat", hint: "Contul e în lista conturilor urmărite." },
   { key: "download", label: "Descărcare", hint: "Clipurile și metadatele se descarcă (tools/download)." },
@@ -393,7 +461,7 @@ function Pipeline({ inf }: { inf: Inf }) {
           const now = i === current;
           return (
             <li key={s.key} title={s.hint} className={`rounded-lg border px-3 py-2 text-sm ${done ? "border-emerald-200 bg-emerald-50" : now ? "border-amber-300 bg-amber-50" : "border-slate-200 text-slate-400"}`}>
-              <span className="block text-[11px] font-semibold uppercase tracking-wide">{done ? "gata" : now ? "în curs" : "urmează"}</span>
+              <span className="block text-[11px] font-semibold">{done ? "gata" : now ? "în curs" : "urmează"}</span>
               <span className={done || now ? "text-slate-900" : ""}>{s.label}</span>
             </li>
           );

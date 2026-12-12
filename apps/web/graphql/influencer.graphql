@@ -17,7 +17,7 @@ query InfluencerPage($id: ID!, $campaignId: ID!, $hasCampaign: Boolean!) {
       target { id handle displayName isAnalyzed }
       weight affinity breakdown
     }
-    videos(limit: 60) { id url postedAt caption processed }
+    videos(limit: 60) { id url postedAt caption processed metrics }
     alerts { id type severity title details createdAt readAt videos { id url } }
   }
   campaigns(active: true) { id name }

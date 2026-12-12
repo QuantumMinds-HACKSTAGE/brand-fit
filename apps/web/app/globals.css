@@ -1,8 +1,17 @@
 @import "tailwindcss";
+/* fontul de titluri e instalat local (pachet npm), deci site-ul merge și fără internet (06) */
+@import "@fontsource-variable/bricolage-grotesque";
 
 @theme {
-  /* fonturi de sistem: site-ul trebuie să meargă și fără internet (fallback-ul din 06) */
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* „casting board”: fundal rece, cerneală bleumarin, accent cobalt; culorile vii vin din flag-uri */
+  --color-canvas: #f3f5fa;
+  --color-ink: #151a30;
+  --color-muted: #6a7290;
+  --color-line: #e1e6f0;
+  --color-cobalt: #2e5bff;
   --animate-flash: flash 1.2s ease-in-out 3;
 }
 
@@ -22,5 +31,37 @@ body {
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-canvas text-ink antialiased;
+}
+
+h1,
+h2,
+.font-display {
+  font-family: var(--font-display);
+  font-variation-settings: "opsz" 48;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cobalt);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* banda de clipuri: barele cresc o singură dată, la încărcarea paginii */
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.animate-grow {
+  transform-origin: bottom;
+  animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
