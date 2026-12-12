@@ -103,7 +103,7 @@ AD_LABEL_TEXT = "Clip marcat pe TikTok ca reclamă (etichetă de conținut comer
 ORIGINAL_SOUND_RE = re.compile(r"(original sound|sunet original|son original|sonido original|suono originale"
                                r"|som original|originalton|оригинальный звук)", re.I)
 # 200 characters: the quote limit of the prototype server (apps/api/scripts/buildDossiers.ts)
-MIN_QUOTE, MAX_QUOTE, MAX_SUMMARY, MAX_ITEM = 3, 200, 300, 80
+MIN_QUOTE, MAX_QUOTE, MAX_SUMMARY, MAX_ITEM = 3, 200, 300, 160
 KNOWN_PER_CRITERION, KNOWN_BRANDS = 30, 100
 # `reclama_marcata` needs a marker in the clip: TikTok's label, a promo code, or one of these words
 # (matched on text without diacritics; hashtags are words here). Deliberately generous.

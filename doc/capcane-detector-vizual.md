@@ -84,6 +84,12 @@ Detector de obiecte cu vocabular deschis, OCR pe cadre cheie și un model de ver
 6. **Mențiuni doar în comentarii** nu sunt dovezi despre clip; se folosesc numai pentru reacția audienței.
 7. Conținutul despre sănătate, vârstă, religie, orientare sau naționalitate apare des în clipuri; agenții îl lasă deoparte, dar un sistem automat trebuie să aibă aceeași regulă explicită.
 
+8. **Regula „fără etnie” ascunde un caz real.** Într-un clip creatorul face o generalizare jignitoare despre un grup etnic; agentul a lăsat totul deoparte, deci clipul nu are niciun marcaj. E nevoie de o temă de tip „limbaj discriminatoriu”, care notează că s-a spus, fără să numească grupul.
+9. **„Promovat” după regulă, nu după sens:** un brand taguit sau subiect al clipului e marcat promovat chiar când clipul îl critică (Coca-Cola, Alfa Romeo) sau când creatorul spune că nu e colaborare.
+10. **Reclame fără brand numit:** clipuri cu eticheta de reclamă în care brandul apare doar în comentarii sau deloc (un cod promoțional legat de un site) rămân fără brand.
+11. **Titlurile de sunet lungi** erau respinse de limita de 80 de caractere (5 intrări pierdute); limita e acum 160.
+12. **Agenții scriu uneori intrări inventate în ciornă** și le scot singuri înainte de trimitere; validatorul de citate e cel care garantează, nu atenția agentului.
+
 ## 8. Ce ar trebui să facă un detector automat mai bun
 
 1. Detector de obiecte cu dreptunghi, nu clasificator pe tot cadrul, pentru alcool, tutun, gesturi.
