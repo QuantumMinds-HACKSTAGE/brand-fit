@@ -89,6 +89,13 @@ Detector de obiecte cu vocabular deschis, OCR pe cadre cheie și un model de ver
 10. **Reclame fără brand numit:** clipuri cu eticheta de reclamă în care brandul apare doar în comentarii sau deloc (un cod promoțional legat de un site) rămân fără brand.
 11. **Titlurile de sunet lungi** erau respinse de limita de 80 de caractere (5 intrări pierdute); limita e acum 160.
 12. **Agenții scriu uneori intrări inventate în ciornă** și le scot singuri înainte de trimitere; validatorul de citate e cel care garantează, nu atenția agentului.
+13. **Dialect pe care transcrierea nu îl înțelege:** la `valerut_bcb` textul transcris e în mare parte de neînțeles; clipurile lui au puține dovezi, iar cele scoase din vorbire sunt nesigure.
+14. **Branduri scrise în multe feluri de transcriere:** Aga Auto („AgAuto”, „Gauto”, „agaută”), GymBeam auzit ca „Jim Beam” (un supliment devine băutură alcoolică), „No Tag” cunoscut doar din tag („Nota Gromania”). Fără o listă de forme normalizate, același brand apare de mai multe ori în dosar.
+15. **Coduri promoționale fără brand** (`plus-auto.ro`, ENKO30, RVR30, SELIM): codul e sigur, brandul nu; rămân `ambiguu`.
+16. **Teme scoase din versuri:** un vers cu înjurături, droguri sau amenințări e al piesei, nu al creatorului. Agenții le marchează `ambiguu`; aplicația nu trebuie să le folosească la excluderi fără verificare.
+17. **Persoane numite în descriere:** un `@Nume` din descriere poate fi un salon, un prieten sau o persoană privată. Agenții trec doar numele complete scrise în clip sau în descriere; lista de verificat de un om e în `doc/de-verificat-de-om.md`.
+18. **Calea ieftină (`tools/cheap`) nu scrie teme de risc.** Un clip cu `model: "cheap-rules-v1"` și fără teme nu înseamnă „verificat, fără probleme”, ci „nimic sigur găsit de reguli”.
+19. **`batch.py prompt` nu are `--pass`:** un agent pornit pentru trecerea 2 cât timp trecerea 1 nu e gata primește „NOTHING TO PROCESS”. La `fetch` se adaugă `--pass 2` de mână.
 
 ## 8. Ce ar trebui să facă un detector automat mai bun
 
