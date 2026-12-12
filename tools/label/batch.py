@@ -168,7 +168,11 @@ def cmd_fetch(a) -> None:
         more = " [... full text in batch.json]" if len(tr) > 500 else ""
         print(f"     transcript ({it['transcript_note']}): {(tr[:500] + more) if tr else '(none)'}")
         if "frame" not in it["images"]:
-            print("     FRAME MISSING: reject this item and say the frame could not be loaded")
+            if "hires" in it["images"]:
+                # the small detector frame is gone (frames/ is emptied for some clips), the full-size cut is not
+                print("     detector frame missing: judge this item from hires, before and after")
+            else:
+                print("     NO IMAGE AT ALL: do not judge this item; leave it out of verdicts.json")
         for name in ("frame", "crop", "crop_hires", "hires", "before", "after"):
             if name in it["images"]:
                 print(f"     {name + ':':12}{it['images'][name]}")
