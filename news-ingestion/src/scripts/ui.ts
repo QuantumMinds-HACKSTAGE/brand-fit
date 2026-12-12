@@ -133,6 +133,16 @@ async function overview(): Promise<unknown> {
     });
   }
 
+  // Creators with coverage first. At 48 names, roster order buries the only
+  // rows worth looking at under forty empty ones. The empty rows still
+  // matter - they are the module asking for a real press name - so they are
+  // kept, just not in the way.
+  entities.sort((a, b) =>
+    b.subject_clusters - a.subject_clusters ||
+    b.clusters - a.clusters ||
+    a.display_name.localeCompare(b.display_name, 'ro'),
+  );
+
   const [side, size] = await Promise.all([sideChannelCounts(), storeSize()]);
   const stats = index.stats();
 

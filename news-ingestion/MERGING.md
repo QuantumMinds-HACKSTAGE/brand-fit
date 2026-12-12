@@ -53,7 +53,29 @@ Nu e cod, nu se stricăn imic.
 
 ## 2. Rețete pe fișier
 
-### `config/entities.yaml` și `config/sources.yaml` — **păstrează ambele**
+### `config/entities.yaml` — **nu-l edita de mână, regenerează-l**
+
+Fișierul ăsta e **generat** din `tools/download/accounts.txt` — aceleași 48 de
+conturi pe care le descarcă echipa de date. Dacă cele două liste se despart,
+modulul de știri și cel de video construiesc dosare despre oameni diferiți.
+
+La conflict: ia `accounts.txt` de pe `main` (păstrând ambele seturi de conturi
+dacă și acolo e conflict — vezi mai jos) și **regenerează**. Nu împleti manual
+intrările, pentru că vei pierde eticheta de încredere.
+
+Singurul lucru care se editează de mână aici e `display_name` la o intrare
+`derived` sau `handle`, când cineva din echipă știe numele real sub care scrie
+presa. Asta e o îmbunătățire, nu un conflict: păstreaz-o.
+
+Etichetele, ca să știi ce vezi:
+
+| etichetă | ce înseamnă |
+| --- | --- |
+| `confirmed` | numele e stabilit independent |
+| `derived` | handle-ul e vizibil un nume complet, despărțit mecanic — **o deducție** |
+| `handle` | poreclă; nu se poate deduce un nume de presă, deci nu va găsi nimic |
+
+### `tools/download/accounts.txt` și `config/sources.yaml` — **păstrează ambele**
 
 Sunt liste. Două persoane care adaugă fiecare un creator sau o sursă produc un
 conflict fals: ambele intrări sunt bune.
@@ -81,7 +103,13 @@ Două reguli de verificat după:
 
 UI-ul local (`npm run ui`) scrie în `entities.yaml` adăugând la final, păstrând
 comentariile. Dacă două mașini au rulat UI-ul, conflictul e mereu la finalul
-fișierului și mereu se rezolvă păstrând ambele.
+fișierului și mereu se rezolvă păstrând ambele. **Atenție:** o intrare adăugată
+din UI se pierde la următoarea regenerare dacă persoana nu e și în
+`accounts.txt`. Dacă vrei s-o păstrezi, adaug-o acolo.
+
+UI-ul citește `entities.yaml` o singură dată, la pornire, și îl reîncarcă doar
+când adaugi un creator din formular. Dacă editezi fișierul de mână, repornește
+`npm run ui`, altfel vezi lista veche.
 
 ### `src/schema.ts` — **oprește-te și întreabă**
 
