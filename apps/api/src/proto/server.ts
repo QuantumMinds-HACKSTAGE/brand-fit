@@ -139,7 +139,8 @@ function influencer(i: InfluencerRow): Record<string, unknown> {
         .filter((e) => (e.src_id === i.id || e.dst_id === i.id) && (e.weight >= minWeight || e.affinity >= minWeight))
         .sort((a, b) => b.weight - a.weight)
         .map(edge),
-    videos: ({ limit, offset, order }: { limit: number; offset: number; order: "RECENT" | "CONTROVERSY" }) => orderedVideos(i.id, order, limit, offset).map(video),
+    videos: ({ limit, offset, order, category }: { limit: number; offset: number; order: "RECENT" | "CONTROVERSY"; category?: string | null }) =>
+      orderedVideos(i.id, order, limit, offset, category).map(video),
     alerts: ({ unread }: { unread?: boolean | null }) =>
       db.alerts
         .filter((a) => a.influencer_id === i.id && (unread == null || unread === !a.read_at))

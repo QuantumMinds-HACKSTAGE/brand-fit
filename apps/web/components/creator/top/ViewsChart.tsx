@@ -2,6 +2,7 @@
 
 // Un punct pentru fiecare clip, la data lui. Scara e logaritmică: un clip viral nu le turtește pe celelalte.
 // Culoarea arată siguranța semnalului, iar punctul gol pe dinăuntru eticheta de reclamă, ca să nu mai ceară o culoare.
+// Rotița mouse-ului mărește axa timpului în jurul cursorului (axa vizualizărilor rămâne fixă, ca punctele să nu sară).
 
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { fmtCount, fmtDate } from "@/lib/format";
@@ -12,6 +13,23 @@ import { clamp, count, logScale, median, timeTicks, useWidth, type Domain } from
 const ORDER: ClipTone[] = ["unread", "unknown", "none", "marked", "check", "solid"];
 const isSignal = (t: ClipTone) => t === "solid" || t === "check" || t === "marked";
 const open = (id: string) => window.open(`/video/${id}`, "_blank", "noopener");
+
+const DAY = 86_400_000;
+/** Cel mai scurt interval la care se poate mări: două zile. */
+const MIN_SPAN = 2 * DAY;
+const dayFmt = new Intl.DateTimeFormat("ro-RO", { day: "numeric", month: "short" });
+
+/** Gradații de timp pentru un interval mărit: zile, săptămâni sau, peste o lună și jumătate, cele obișnuite. */
+function zoomTicks(view: Domain, full: Domain, wide: boolean) {
+  const span = view.t1 - view.t0;
+  if (span > 45 * DAY && view === full) return timeTicks(view, wide);
+  const step = span <= 8 * DAY ? DAY : span <= 20 * DAY ? 2 * DAY : span <= 45 * DAY ? 7 * DAY : 14 * DAY;
+  const out: { t: number; label: string }[] = [];
+  const d = new Date(view.t0);
+  d.setHours(0, 0, 0, 0);
+  for (let t = d.getTime(); t < view.t1; t += step) if (t >= view.t0) out.push({ t, label: dayFmt.format(t) });
+  return wide ? out : out.filter((_, i) => i % 2 === 0);
+}
 
 type Placed = Clip & { x: number; y: number };
 
@@ -41,22 +59,60 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
   const m = { top: 14, right: compact ? 4 : 68, bottom: 26, left: 42 };
   const [active, setActive] = useState<number | null>(null);
   const touch = useRef(false);
+  // intervalul vizibil; null = tot
+  const [zoom, setZoom] = useState<{ t0: number; t1: number } | null>(null);
+  const view: Domain = useMemo(() => (zoom ? { ...domain, ...zoom } : domain), [zoom, domain]);
+  const area = useRef<HTMLDivElement>(null);
 
   const med = useMemo(() => median(clips.map((c) => c.views)), [clips]);
   const { points, drawn, ticks, yOf, xOf, top } = useMemo(() => {
     const views = clips.map((c) => c.views);
     const s = logScale(Math.min(...views), Math.max(...views));
     const pad = 6;
-    const xOf = (t: number) => m.left + pad + ((t - domain.t0) / (domain.t1 - domain.t0)) * (width - m.left - m.right - pad * 2);
+    const xOf = (t: number) => m.left + pad + ((t - view.t0) / (view.t1 - view.t0)) * (width - m.left - m.right - pad * 2);
     const yOf = (v: number) => H - m.bottom - s.at(v) * (H - m.top - m.bottom);
-    const points: Placed[] = clips.map((c) => ({ ...c, x: xOf(c.t), y: yOf(c.views) }));
+    // mărit, rămân doar clipurile din interval
+    const points: Placed[] = clips.filter((c) => c.t >= view.t0 && c.t <= view.t1).map((c) => ({ ...c, x: xOf(c.t), y: yOf(c.views) }));
     const drawn = [...points].sort((a, b) => ORDER.indexOf(a.tone) - ORDER.indexOf(b.tone));
-    return { points, drawn, ticks: s.ticks, yOf, xOf, top: views.indexOf(Math.max(...views)) };
+    const shown = points.map((p) => p.views);
+    return { points, drawn, ticks: s.ticks, yOf, xOf, top: shown.length ? shown.indexOf(Math.max(...shown)) : -1 };
     // marginile și înălțimea depind doar de lățime
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clips, domain, width]);
+  }, [clips, view, width]);
 
-  useEffect(() => setActive(null), [clips.length]);
+  useEffect(() => setActive(null), [clips.length, view]);
+
+  /** Mărește (factor < 1) sau micșorează intervalul, cu momentul de sub cursor pe loc. */
+  const zoomAt = (factor: number, fraction: number) =>
+    setZoom((z) => {
+      const cur = z ?? domain;
+      const full = domain.t1 - domain.t0;
+      const span = clamp((cur.t1 - cur.t0) * factor, Math.min(MIN_SPAN, full), full);
+      if (span >= full - 1) return null;
+      const at = cur.t0 + fraction * (cur.t1 - cur.t0);
+      const t0 = clamp(at - fraction * span, domain.t0, domain.t1 - span);
+      return { t0, t1: t0 + span };
+    });
+  const zoomRef = useRef(zoomAt);
+  zoomRef.current = zoomAt;
+
+  // rotița: un ascultător nativ, pentru că React îl face pasiv și pagina s-ar derula în loc să mărească
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const box = el.getBoundingClientRect();
+      const plot = width - m.left - m.right;
+      const fraction = clamp((e.clientX - box.left - m.left) / plot, 0, 1);
+      const delta = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+      zoomRef.current(Math.exp(clamp(delta, -300, 300) * 0.0018), fraction);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width]);
 
   const nearest = (e: PointerEvent, reach: number) => {
     const box = e.currentTarget.getBoundingClientRect();
@@ -84,21 +140,35 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
     else if (e.key === "Home") setActive(0);
     else if (e.key === "End") setActive(points.length - 1);
     else if (e.key === "Escape") setActive(null);
+    else if (e.key === "+" || e.key === "=") zoomAt(0.6, 0.5);
+    else if (e.key === "-" || e.key === "_") zoomAt(1 / 0.6, 0.5);
+    else if (e.key === "0") setZoom(null);
     else if (e.key === "Enter" && active != null) open(points[active].id);
     else return;
     e.preventDefault();
   };
 
-  const p = active != null ? points[active] : null;
-  const best = points[top];
+  const p = active != null ? points[active] ?? null : null;
+  const best = points[top] ?? null;
   const medY = yOf(med);
-  const summary = `Vizualizări pe clip, ${count(clips.length, "clip", "clipuri")}. Mediana ${fmtCount(med)}, cel mai văzut ${fmtCount(best.views)}. Săgețile trec de la un clip la altul, Enter îl deschide.`;
+  const summary = `Vizualizări pe clip, ${count(clips.length, "clip", "clipuri")}. Mediana ${fmtCount(med)}${best ? `, cel mai văzut ${fmtCount(best.views)}` : ""}. Săgețile trec de la un clip la altul, Enter îl deschide; rotița mouse-ului sau + și − măresc axa timpului, 0 o readuce întreagă.`;
 
   return (
     <div>
+      {zoom && (
+        <div className="mb-1 flex items-center justify-end gap-3 text-xs text-muted">
+          <span className="tabular-nums">
+            {dayFmt.format(zoom.t0)} – {dayFmt.format(zoom.t1)}, {count(points.length, "clip", "clipuri")}
+          </span>
+          <button onClick={() => setZoom(null)} className="min-h-8 rounded-full bg-wash px-3 font-medium text-ink hover:bg-line">
+            Tot intervalul
+          </button>
+        </div>
+      )}
       <div ref={ref} className="relative" style={{ height: H }}>
         {width > 0 && (
           <div
+            ref={area}
             role="application"
             aria-label={summary}
             tabIndex={0}
@@ -118,13 +188,18 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
                   <text x={m.left - 8} y={yOf(v) + 4} textAnchor="end" className="fill-muted text-[12px] tabular-nums">{fmtCount(v)}</text>
                 </g>
               ))}
-              {timeTicks(domain, !compact).map((t) => {
+              <clipPath id="views-plot">
+                <rect x={m.left} y={0} width={Math.max(0, width - m.left - m.right)} height={H - m.bottom + 6} />
+              </clipPath>
+              {zoomTicks(view, domain, !compact).map((t) => {
                 const x = xOf(t.t);
                 return x > width - m.right - 16 || x < m.left + 8 ? null : (
                   <text key={t.t} x={x} y={H - 6} textAnchor="middle" className="fill-muted text-[12px]">{t.label}</text>
                 );
               })}
-              <Dots points={drawn} />
+              <g clipPath="url(#views-plot)">
+                <Dots points={drawn} />
+              </g>
               {clips.length > 1 && (
                 <>
                   <line x1={m.left} x2={width - m.right} y1={medY} y2={medY} stroke="var(--color-ink)" strokeWidth={1.5} strokeDasharray="6 4" opacity={0.65} />
@@ -136,7 +211,7 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
                   )}
                 </>
               )}
-              {!p && clips.length > 2 && (
+              {!p && best && clips.length > 2 && (
                 <text
                   x={best.x + (best.x > width - m.right - 50 ? -9 : 9)}
                   y={best.y + 4}
@@ -163,9 +238,9 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
       </div>
 
       {/* pe ecran îngust clipul ales stă sub grafic, nu sub deget */}
-      {compact && width > 0 && (
-        <a href={`/video/${(p ?? best).id}`} target="_blank" rel="noreferrer" className="mt-2 flex min-h-[84px] items-center gap-3 border-y border-line py-2">
-          <ClipInfo p={p ?? best} title={p ? undefined : clips.length > 1 ? "cel mai văzut" : undefined} />
+      {compact && width > 0 && (p ?? best) && (
+        <a href={`/video/${(p ?? best)!.id}`} target="_blank" rel="noreferrer" className="mt-2 flex min-h-[84px] items-center gap-3 border-y border-line py-2">
+          <ClipInfo p={(p ?? best)!} title={p ? undefined : clips.length > 1 ? "cel mai văzut" : undefined} />
         </a>
       )}
       <span className="sr-only" aria-live="polite">{p ? `${fmtDate(new Date(p.t).toISOString())}, ${fmtCount(p.views)} vizualizări, ${TONE_TEXT[p.tone]}` : ""}</span>

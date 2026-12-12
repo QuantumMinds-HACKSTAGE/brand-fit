@@ -1,16 +1,16 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { setSignalFilter } from "@/components/creator/signalFilter";
 import { categoryLabel, TONE_HEX } from "@/lib/flags";
-import { SignalClips } from "./SignalClips";
 import { plural } from "./model";
 
 type Count = { category: string; clips: number; toCheck: number };
 
 /** Semnalele pe categorii: ce e confirmat și ce e de verificat stau pe coloane separate, ca să nu se adune. */
-export function FlagStats({ counts, reviewed, total, influencerId }: { counts: Count[]; reviewed: number; total: number; influencerId: string }) {
-  // categoria deschisă: lista clipurilor ei apare sub rând, doar după click pe nume
-  const [open, setOpen] = useState<string | null>(null);
+export function FlagStats({ counts, reviewed, total }: { counts: Count[]; reviewed: number; total: number }) {
+  // click pe numele unei categorii: grila de clipuri arată doar clipurile cu ea
+  const active = useSearchParams().get("semnal");
   const rows = [...counts].sort((a, b) => b.clips - a.clips || b.toCheck - a.toCheck);
   const max = Math.max(1, ...rows.map((r) => r.clips + r.toCheck));
   // un singur clip trebuie să se vadă și lângă o categorie cu zeci
@@ -47,18 +47,14 @@ export function FlagStats({ counts, reviewed, total, influencerId }: { counts: C
           </thead>
           <tbody>
             {rows.map((r) => (
-              <Fragment key={r.category}>
-              <tr className="h-9">
+              <tr key={r.category} className={`h-9 ${active === r.category ? "bg-wash" : ""}`}>
                 <th scope="row" className="pr-2 text-left leading-4 font-normal text-ink">
                   <button
-                    onClick={() => setOpen(open === r.category ? null : r.category)}
-                    aria-expanded={open === r.category}
-                    title="Arată clipurile cu acest semnal"
-                    className="-ml-1 flex min-h-9 w-full items-center gap-1 rounded px-1 text-left hover:bg-wash"
+                    onClick={() => setSignalFilter(active === r.category ? null : r.category)}
+                    aria-pressed={active === r.category}
+                    title={active === r.category ? "Arată din nou toate clipurile" : "Arată în grilă doar clipurile cu acest semnal"}
+                    className={`-ml-1 flex min-h-11 w-full items-center rounded px-1 text-left md:min-h-9 ${active === r.category ? "font-medium text-cobalt" : "hover:bg-wash"}`}
                   >
-                    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden className={`shrink-0 text-muted transition-transform ${open === r.category ? "rotate-90" : ""}`}>
-                      <path d="M3 1.5 7 5l-4 3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
                     <span className="min-w-0 underline decoration-line decoration-dotted underline-offset-4">{categoryLabel(r.category)}</span>
                   </button>
                 </th>
@@ -71,18 +67,11 @@ export function FlagStats({ counts, reviewed, total, influencerId }: { counts: C
                 <td className={`text-right tabular-nums ${r.clips ? "font-medium text-ink" : "text-muted"}`}>{r.clips}</td>
                 <td className={`text-right tabular-nums ${r.toCheck ? "text-ink" : "text-muted"}`}>{r.toCheck}</td>
               </tr>
-              {open === r.category && (
-                <tr>
-                  <td colSpan={4}>
-                    <SignalClips influencerId={influencerId} category={r.category} />
-                  </td>
-                </tr>
-              )}
-              </Fragment>
             ))}
           </tbody>
         </table>
       )}
+      {rows.length > 0 && <p className="mt-2 text-xs text-muted">Apasă pe un semnal ca să vezi în grilă doar clipurile cu el.</p>}
       {rows.some((r) => r.toCheck > 0) && <p className="mt-2 text-xs text-muted">„De verificat” înseamnă o potrivire automată, nu un fapt confirmat.</p>}
     </section>
   );

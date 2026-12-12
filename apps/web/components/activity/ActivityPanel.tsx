@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ALERT_TYPE_LABEL, TRIGGER_LABEL, fmtAgo } from "@/lib/format";
 import { useActivity, type AlertItem } from "./ActivityContext";
@@ -30,10 +29,7 @@ export function ActivityPanel() {
       <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain border-t border-line pb-[env(safe-area-inset-bottom)]">
         {alerts.length === 0 && (
           <li className="px-4 py-10 text-sm leading-relaxed text-muted">
-            Nicio alertă încă. Apar aici când monitorizarea găsește ceva nou în clipuri.{" "}
-            <Link href="/monitoring" className="font-medium text-cobalt hover:underline">
-              Vezi monitorizarea
-            </Link>
+            Nicio alertă încă. Apar aici când monitorizarea găsește ceva nou în clipuri.
           </li>
         )}
         {alerts.map((a) => (

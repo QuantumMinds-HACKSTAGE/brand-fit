@@ -11,14 +11,13 @@ import { fmtCount } from "@/lib/format";
 import { DATA_MODE } from "@/lib/urql";
 import { useActivity } from "./activity/ActivityContext";
 import { ActivityPanel } from "./activity/ActivityPanel";
-import { BellIcon, CampaignIcon, CloseIcon, MonitorIcon, PeopleIcon, PlusIcon, PressIcon, SearchIcon } from "./icons";
+import { BellIcon, CampaignIcon, CloseIcon, PeopleIcon, PlusIcon, PressIcon, SearchIcon } from "./icons";
 import { Avatar } from "./visual";
 
 const NAV = [
   { href: "/", label: "Influenceri", match: (p: string) => p === "/" || p.startsWith("/influencer") || p.startsWith("/video"), Icon: PeopleIcon },
   { href: "/campaigns", label: "Campanii", match: (p: string) => p.startsWith("/campaigns"), Icon: CampaignIcon },
   { href: "/presa", label: "Presă", match: (p: string) => p.startsWith("/presa"), Icon: PressIcon },
-  { href: "/monitoring", label: "Monitorizare", match: (p: string) => p.startsWith("/monitoring"), Icon: MonitorIcon },
 ];
 
 const MODE_LABEL = { mocks: "date fictive", demo_cache: "răspunsuri salvate", api: null } as const;
@@ -181,7 +180,7 @@ export function TopBar() {
 
       {/* pe telefon, navigarea stă jos, la îndemâna degetului mare */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
-        <div className="grid h-16 grid-cols-4">
+        <div className="grid h-16 grid-cols-3">
           {NAV.map(({ href, label, match, Icon }) => {
             const on = match(pathname);
             return (

@@ -579,7 +579,8 @@ type Influencer {
   profile: [ProfileSentence!]!  # ProfileDescription din 05, propoziție cu propoziție
   dossierSummary: String        # propozițiile din profile, una după alta
   neighbors(minWeight: Float = 0.1): [Edge!]!
-  videos(limit: Int = 30, offset: Int = 0, order: VideoOrder = RECENT): [Video!]!
+  videos(limit: Int = 30, offset: Int = 0, order: VideoOrder = RECENT, category: String): [Video!]!
+                                # category: doar clipurile cu un semnal din categoria asta (fără cele doar informative)
   alerts(unread: Boolean): [Alert!]!
   score(campaignId: ID!): ScoreResult
   customCriteria: [CustomCriterion!]!   # criteriile urmărite pentru acest influencer (14)

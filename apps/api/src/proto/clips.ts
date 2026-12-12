@@ -354,8 +354,8 @@ export function clipFields(v: VideoRow): Record<string, unknown> {
 }
 
 /** Clipurile unui cont, cele mai noi întâi sau cele mai controversate întâi (la egalitate, cele mai noi). */
-export function orderedVideos(influencerId: number, order: "RECENT" | "CONTROVERSY", limit: number, offset: number) {
-  const list = videosOf(influencerId);
+export function orderedVideos(influencerId: number, order: "RECENT" | "CONTROVERSY", limit: number, offset: number, category?: string | null) {
+  const list = category ? videosOf(influencerId).filter((v) => signalsOf(v.id).flags.some((f) => f.category === category && f.weight > 0)) : videosOf(influencerId);
   if (order === "CONTROVERSY") list.sort((a, b) => signalsOf(b.id).controversy - signalsOf(a.id).controversy || b.posted_at.localeCompare(a.posted_at));
   return list.slice(offset, offset + limit);
 }

@@ -136,9 +136,9 @@ function InfluencersPage() {
             {alerts.length > 0 && (
               <>
                 ,{" "}
-                <Link href="/monitoring" className={`font-medium underline-offset-2 hover:underline ${alerts.some((a) => a.severity === "MARE") ? "text-flag" : "text-check"}`}>
+                <span className={`font-medium ${alerts.some((a) => a.severity === "MARE") ? "text-flag" : "text-check"}`}>
                   {count(alerts.length, "alertă necitită", "alerte necitite")}
-                </Link>
+                </span>
               </>
             )}
           </p>

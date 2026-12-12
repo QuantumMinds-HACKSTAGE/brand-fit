@@ -42,7 +42,7 @@ export default async function Page({ params, searchParams }: Props) {
   const data = await seedOf([
     req(InfluencerPageDocument, { id, campaignId: campaign, hasCampaign: !!campaign }, base),
     req(CreatorTopDocument, { id }, await top(id)),
-    req(CreatorVideosDocument, { id, offset: 0, order: "CONTROVERSY" }),
+    req(CreatorVideosDocument, { id, offset: 0, order: "CONTROVERSY", category: typeof sp.semnal === "string" ? sp.semnal : null }),
     req(CreatorNetworkDocument, { id, limit: 50, campaignId }),
     req(BackgroundCheckDocument, { id }),
     req(CustomCriteriaDocument, { id }),

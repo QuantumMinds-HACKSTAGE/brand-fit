@@ -2,13 +2,15 @@
 
 // Clipurile unui influencer, 30 pe pagină, cele mai controversate întâi. Steagul din colț spune treapta semnalului, nu un scor.
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useClient, useQuery } from "urql";
 import { ArrowIcon } from "@/components/icons";
 import { ErrorBox } from "@/components/ui";
 import { FlagMark } from "@/components/video/icons";
 import { metric } from "@/components/video/lib";
-import { CreatorVideosDocument, type CreatorVideosQuery, type VideoOrder } from "@/gql/graphql";
+import { CreatorTopDocument, CreatorVideosDocument, type CreatorVideosQuery, type VideoOrder } from "@/gql/graphql";
+import { setSignalFilter } from "./signalFilter";
 import { categoryLabel, flagTone, fmtTime } from "@/lib/flags";
 import { fmtCount, fmtDate } from "@/lib/format";
 import { mediaUrl } from "@/lib/media";
@@ -25,9 +27,19 @@ const GRID = "grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-4 md:grid-cols-5 xl:
 export function VideoGrid({ influencerId }: { influencerId: string }) {
   const [order, setOrder] = useState<VideoOrder>("CONTROVERSY");
   const [page, setPage] = useState(0);
+  // semnalul ales din coloana laterală („Semnale în clipuri”): grila arată doar clipurile cu el
+  const category = useSearchParams().get("semnal");
+  const [seen, setSeen] = useState(category);
+  if (seen !== category) {
+    setSeen(category);
+    setPage(0);
+  }
   const top = useRef<HTMLElement>(null);
   const client = useClient();
-  const [{ data, fetching, error }, refetch] = useQuery({ query: CreatorVideosDocument, variables: { id: influencerId, offset: page * PAGE, order } });
+  const [{ data, fetching, error }, refetch] = useQuery({ query: CreatorVideosDocument, variables: { id: influencerId, offset: page * PAGE, order, category } });
+  // câte clipuri are categoria: aceeași numărătoare ca în coloana laterală (din cache)
+  const [{ data: topData }] = useQuery({ query: CreatorTopDocument, variables: { id: influencerId }, pause: !category });
+  const counted = topData?.influencer?.flagCounts.find((c) => c.category === category);
 
   // pagina veche rămâne pe ecran, stinsă, până vine cea nouă: grila nu sare
   const [shown, setShown] = useState<CreatorVideosQuery["influencer"]>(null);
@@ -35,14 +47,14 @@ export function VideoGrid({ influencerId }: { influencerId: string }) {
     if (data?.influencer) setShown(data.influencer);
   }, [data]);
   const inf = shown?.id === influencerId ? shown : null;
-  const total = inf?.videoCount ?? 0;
+  const total = category ? (counted ? counted.clips + counted.toCheck : (inf?.videos.length ?? 0)) : (inf?.videoCount ?? 0);
   const pages = Math.max(1, Math.ceil(total / PAGE));
 
   // pagina următoare se cere din timp; pozele ei, abia când se vede
   useEffect(() => {
     if (fetching || page + 1 >= pages) return;
-    void client.query(CreatorVideosDocument, { id: influencerId, offset: (page + 1) * PAGE, order }, { requestPolicy: "cache-first" }).toPromise();
-  }, [client, fetching, influencerId, order, page, pages]);
+    void client.query(CreatorVideosDocument, { id: influencerId, offset: (page + 1) * PAGE, order, category }, { requestPolicy: "cache-first" }).toPromise();
+  }, [client, fetching, influencerId, order, page, pages, category]);
 
   const go = (n: number) => {
     setPage(n);
@@ -53,12 +65,20 @@ export function VideoGrid({ influencerId }: { influencerId: string }) {
   const pager = <Pager page={page} pages={pages} total={total} onPage={go} />;
 
   return (
-    <section ref={top} aria-label="Clipuri" className="min-w-0 scroll-mt-20">
+    <section ref={top} id="clipuri" aria-label="Clipuri" className="min-w-0 scroll-mt-20">
       <header className="mb-4 space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div>
             <h2 className="text-lg font-semibold">Clipuri</h2>
-            {inf && (
+            {category ? (
+              <p className="text-sm text-muted tabular-nums">
+                Doar clipurile cu <span className="font-medium text-ink">{categoryLabel(category)}</span>
+                {counted ? `: ${counted.clips} confirmate sau citate, ${counted.toCheck} de verificat` : ""}.{" "}
+                <button onClick={() => setSignalFilter(null)} className="min-h-11 font-medium text-cobalt hover:underline md:min-h-0">
+                  Arată toate clipurile
+                </button>
+              </p>
+            ) : inf && (
               <p className="text-sm text-muted tabular-nums">
                 {inf.reviewedClips} din {total} {total === 1 ? "clip citit" : "clipuri citite"} integral
                 {inf.reviewedClips < total && ". Un clip necitit și fără steag poate avea semnale"}
@@ -117,7 +137,7 @@ export function VideoGrid({ influencerId }: { influencerId: string }) {
           ))}
         </ul>
       )}
-      {inf && !inf.videos.length && <p className="text-sm text-muted">Niciun clip descărcat încă.</p>}
+      {inf && !inf.videos.length && <p className="text-sm text-muted">{category ? "Niciun clip cu acest semnal." : "Niciun clip descărcat încă."}</p>}
       {total > PAGE && <div className="mt-5 border-t border-line pt-3">{pager}</div>}
     </section>
   );

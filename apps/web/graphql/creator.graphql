@@ -20,10 +20,10 @@ mutation SetLegalName($influencerId: ID!, $legalName: String) {
 }
 
 # Grila de clipuri, 30 pe pagină, cele mai controversate întâi
-query CreatorVideos($id: ID!, $offset: Int!, $order: VideoOrder!) {
+query CreatorVideos($id: ID!, $offset: Int!, $order: VideoOrder!, $category: String) {
   influencer(id: $id) {
     id videoCount flaggedClips reviewedClips
-    videos(limit: 30, offset: $offset, order: $order) {
+    videos(limit: 30, offset: $offset, order: $order, category: $category) {
       id postedAt caption about metrics durationSeconds coverUrl videoUrl controversy adLabel reviewed
       flags { id category status weight }
     }
@@ -54,16 +54,5 @@ query VideoPage($id: ID!) {
     flags { id category source status start end timeEstimated text summary terms weight box boxApproximate frameUrl }
     transcript { start end timeEstimated text marks { start end strong flagId } }
     comments { text likes }
-  }
-}
-
-# Clipurile cu semnale, pentru lista de sub fiecare categorie din coloana laterală (se cere doar la primul click)
-query CreatorSignalClips($id: ID!) {
-  influencer(id: $id) {
-    id
-    videos(limit: 5000, order: CONTROVERSY) {
-      id postedAt about caption coverUrl metrics
-      flags { id category status weight }
-    }
   }
 }

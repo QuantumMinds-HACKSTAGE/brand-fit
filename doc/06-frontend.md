@@ -17,7 +17,6 @@ Utilizatorii sunt profesioniști (brand partnerships), deci ecranele arată toat
 | Campanii | `/campaigns` | `campaigns`, `createCampaign` | Lista și formularul de brief nou |
 | Brief și clasament | `/campaigns/[id]` | `campaign { scores team }`, `updateCampaignParsed`, `scoreCampaign`, `setCampaignActive` | Brief-ul parsat editabil, condițiile excluse și la cine au fost găsite, echipa propusă, clasamentul cu fit, risc, penalizare și scor |
 | Graful campaniei | `/campaigns/[id]/graf` | `GraphPage`, `CampaignPanel`, `scoreCampaign` | Graful colorat după scorul campaniei, clasamentul alături, filtrul „doar candidații și vecinii lor” |
-| Monitorizare | `/monitoring` | `monitoringRuns`, `monitoringRun { reportMd }`, `runMonitoring` | Istoricul rulărilor, raportul săptămânal, butonul „Rulează monitorizarea acum” |
 
 Graful nu are pagină proprie: se deschide doar dintr-o campanie, pentru că fără scor și fără condiții excluse nu are ce arăta (culoarea, conturul roșu și muchiile care penalizează țin toate de campanie).
 
@@ -43,7 +42,7 @@ Panouri care se deschid peste graf, fără schimbarea paginii:
 
 Fundal alb, text aproape negru, mult spațiu; imaginile (pozele de profil și coperțile clipurilor) aduc culoarea. Secțiunile se despart prin spațiu și linii subțiri, nu prin carduri. Fontul e Poppins, din fișiere locale (`apps/web/app/fonts`, licență OFL), deci site-ul merge și fără internet.
 
-- **Navigarea:** bară sus (logo, pagini, căutare de influenceri, clopoțelul „Activitate”). Nu există bară laterală. Pe telefon paginile stau într-o bară jos, iar căutarea și activitatea se deschid pe tot ecranul.
+- **Navigarea:** bară sus (logo, Influenceri, Campanii, Presă, căutare de influenceri, clopoțelul „Activitate”). Pagina „Monitorizare” a fost scoasă: alertele și rularea se văd în panoul „Activitate”. Nu există bară laterală. Pe telefon paginile stau într-o bară jos, iar căutarea și activitatea se deschid pe tot ecranul.
 - **Telefon:** sub 768 px layout-ul se schimbă, nu se micșorează: o coloană, tabelele devin liste, ferestrele devin foi pe tot ecranul, ținte de atingere de minimum 44 px.
 - **Logo:** textul din `logo.png` e alb, deci pe bara deschisă se folosește litera B (`apps/web/public/icon.png`) lângă numele scris cu Poppins.
 - **Poze:** pozele de profil publice și coperțile clipurilor sunt copiate pe computebox (`avatars/`, `covers/`, cu `tools/media/fetch_images.py`) și servite de API sub `/media/` (`02`). Fără poză: inițiale pe gri. Nu se face recunoaștere facială.
