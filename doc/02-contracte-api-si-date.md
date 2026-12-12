@@ -242,7 +242,7 @@ Pe computebox: `/srv/brandfit/detections/{platform}/{handle}/{video_id}.json`. P
 }
 ```
 
-`category` este unul dintre flag-urile `brand_safety` din `04-criterii.md`. `frame` este relativ la `/srv/brandfit/`. `status` este `candidate` (găsit de model, neverificat), `confirmed` sau `rejected` (după etichetare). La etichetare se completează `label` (ce se vede, pe scurt, de exemplu „deget mijlociu”), `description` (o propoziție) și `labeled_by`.
+`category` este unul dintre flag-urile `brand_safety` din `04-criterii.md`, sau `logo_brand`. `logo_brand` nu e un flag de risc: marchează un logo sau un produs de marcă vizibil în cadru; la etichetare, `label` primește numele mărcii. Servește criteriului `colaborari_comerciale` (ce mărci apar la un influencer, inclusiv concurenți ai brandului din brief). Pentru `logo_brand`, detecția poate avea și câmpul opțional `text`, cu textul citit din cadru. `frame` este relativ la `/srv/brandfit/`. `status` este `candidate` (găsit de model, neverificat), `confirmed` sau `rejected` (după etichetare). La etichetare se completează `label` (ce se vede, pe scurt, de exemplu „deget mijlociu”), `description` (o propoziție) și `labeled_by`.
 
 Reguli:
 
