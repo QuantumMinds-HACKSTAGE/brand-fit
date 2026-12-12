@@ -1,0 +1,20 @@
+# Jurnalul deciziilor
+
+O linie per decizie. Cea mai nouă sus. Înainte să redeschideți o discuție, citiți aici dacă a fost deja tranșată.
+
+| Data | Decizie | Motiv | Cine |
+| --- | --- | --- | --- |
+| 2026-12-12 | API GraphQL (Mercurius peste Fastify, schema SDL în `packages/shared`, graphql-codegen, urql); Postgres rămâne baza de date; graful tot în memorie | Site-ul cere dintr-o interogare datele legate; alerte live prin subscription | Andrei |
+| 2026-12-12 | Monitorizare automată o dată pe săptămână (luni 06:00), plus actualizare la cerere per influencer sau pentru toate conturile | Cost mic pe date publice; la cerere acoperă nevoile urgente | Andrei |
+| 2026-12-12 | Demo-ul de monitorizare rulează în DEMO_MODE pe clipurile rezervate, nu pe Apify | Nu putem aștepta o săptămână și nu depindem de internet | |
+| 2026-12-12 | Stack TypeScript: monorepo pnpm, Next.js, Fastify, zod comun, Postgres + Drizzle, graphology, Cytoscape.js; server Hetzner cu Docker Compose | Un singur limbaj pentru toată echipa; contractele validate la fel în site și API | Andrei |
+| 2026-12-12 | Prompturile v1 stau în `doc/prompts/`; când intră în cod se copiază în `apps/api/src/prompts/`, care devine sursa | Documentația nu trebuie să fie dependență la rulare | |
+| 2026-12-12 | Fără recunoaștere facială; o persoană se leagă de un nod doar prin tag, mențiune sau nume rostit | Date biometrice, risc legal și de imagine | |
+| 2026-12-12 | Fără criterii care deduc atribute personale sensibile | Legal și etic, contează în fața juriului | |
+| 2026-12-12 | Dosarul e stocat structurat pe criterii; textul se generează la afișare | Rescrierea textului liber pierde informație și nu păstrează dovezile | |
+| 2026-12-12 | „Nu sunt informații despre X” se aplică în cod, pe baza lipsei dovezilor | Modelul nu poate inventa informații fără sursă | |
+| 2026-12-12 | Doar riscul se propagă prin graf, nu lipsa de potrivire | Un vecin din altă nișă nu face pe nimeni mai puțin potrivit | |
+| 2026-12-12 | Penalizare noisy-OR, un singur hop, prag w ≥ 0.2 și risk ≥ 0.3 | Mărginită în [0,1], explicabilă, nu pedepsește sociabilitatea | |
+| 2026-12-12 | Ponderile muchiilor se calculează din interacțiuni, nu le pune modelul | Reproductibil și ajustabil fără reprocesare | |
+| 2026-12-12 | Date publice prin Apify pentru TikTok și Instagram, API oficial pentru YouTube și Spotify | Accesul oficial TikTok/Meta nu se obține în timp util | |
+| 2026-12-12 | Cifrele vin din cod, LLM-ul scrie doar text din JSON-uri calculate | Evităm cifre halucinate în demo | |
