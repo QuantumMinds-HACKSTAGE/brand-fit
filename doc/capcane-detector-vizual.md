@@ -65,6 +65,15 @@ Detector de obiecte cu vocabular deschis, OCR pe cadre cheie și un model de ver
 4. **Cazuri-limită confirmate:** sigle tăiate de marginea cadrului, embleme văzute doar în cadrul mărit, modelul unei mașini fără marcă.
 5. **Categorii sensibile.** Un simbol religios confirmat descrie cadrul (o biserică, o icoană, o moschee pe stradă), nu persoana. Am citit toate cele 12 descrieri dintr-un lot și niciuna nu atribuie ceva creatorului; regula trebuie păstrată în orice automatizare.
 
+Adăugat pe 13 decembrie, după evaluarea tuturor candidaților v1 (1.763 de verdicte, 416 confirmați):
+
+- **Două procese `detect.py` pe aceleași clipuri își șterg reciproc folderul de lucru.** Al doilea a dat 45 de `FAILED FileNotFoundError` (clipurile au totuși fișier de detecții, de la primul), iar la unele clipuri folderul `frames/` a rămas gol. Se pornește un singur detector.
+- **`detect.py` fără `--limit` nu se oprește singur** (așteaptă descărcări noi). Într-un lanț de comenzi blochează tot ce urmează.
+- **„Cadru lipsă” nu înseamnă „respins”.** Clientul le spunea evaluatorilor să respingă un candidat fără cadrul mic al detectorului, deși cadrul mare tăiat din video exista. 41 de candidați au fost respinși nevăzuți; verdictele au fost anulate (`tools/label/reset_unseen.py`) și, la a doua evaluare, cel puțin 9 din ei au fost confirmați.
+- **26 de evaluatori porniți odată au dus încărcarea serverului la 133**, iar `fetch` (taie cadre mari din video) a depășit limita de 120 de secunde a agenților. Unii agenți au raportat greșit „nimic de etichetat” sau „lot expirat”. Se pornesc cel mult 6 odată, cu timp de așteptare de 10 minute la `fetch`.
+- **Numele lotului are ora în UTC**, nu ora locală; un agent a crezut că lotul lui a expirat cu două ore în urmă.
+- **Precizia v1 pe categorii, la final:** `logo_brand` 249 din 400, `simbol_religios` 98 din 112 (inclusiv exterioare de biserici), `alcool` 51 din 296, `gest_obscen` 8 din 233, `tutun_vape` 4 din 130, `violenta` 2 din 149 (ambele cadre de film), `continut_politic` 2 din 43, `continut_sexual` 0 din 227, `droguri` 0 din 127.
+
 ## 6. Transcrieri și momentele din vorbire
 
 1. **Whisper dă timpi pe segment (adesea 20–30 s).** Timpul unei propoziții e estimat din poziția ei în segment; eroare de câteva secunde. Pentru timpi exacți trebuie timpi pe cuvânt.
