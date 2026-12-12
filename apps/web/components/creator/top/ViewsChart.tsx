@@ -133,6 +133,8 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
   };
   const onDown = (e: PointerEvent) => {
     if (e.pointerType !== "touch" && e.button === 0 && zoom) {
+      // altfel browserul începe o selecție de text (datele de pe axă) odată cu tragerea
+      e.preventDefault();
       drag.current = { x: e.clientX, t0: zoom.t0, t1: zoom.t1, moved: false };
       e.currentTarget.setPointerCapture(e.pointerId);
     }
@@ -202,7 +204,7 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
           </button>
         </div>
       )}
-      <div ref={ref} className="relative" style={{ height: H }}>
+      <div ref={ref} className="relative select-none" style={{ height: H }}>
         {width > 0 && (
           <div
             ref={area}
