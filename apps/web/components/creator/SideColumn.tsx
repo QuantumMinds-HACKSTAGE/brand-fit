@@ -68,7 +68,7 @@ export function SideColumn({ influencerId, campaignId }: { influencerId: string;
             <NetworkPreview net={net} onOpen={() => show(null)} />
           ) : (
             <p className="text-sm text-muted">
-              {inf && inf.videoCount === 0 ? "Nu avem clipuri de la acest cont, deci nu știm cu cine colaborează." : "Nicio colaborare, mențiune sau sunet comun cu alte conturi în clipurile pe care le avem."}
+              {inf && inf.videoCount === 0 ? "Nu avem clipuri de la acest cont, deci nu știm cu cine colaborează." : "Nicio colaborare sau mențiune cu alte conturi în clipurile pe care le avem."}
             </p>
           ))}
       </section>

@@ -76,3 +76,38 @@ export function Initials({ name, size }: { name: string; size: number }) {
     </div>
   );
 }
+
+/** Un semnal în banner: roșu = confirmat sau citat, galben = de verificat (scris, nu doar colorat). */
+export function SignalChip({ label, count, check }: { label: string; count?: number; check: boolean }) {
+  return (
+    <span
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        fontSize: 22,
+        fontWeight: 600,
+        lineHeight: 1,
+        padding: "9px 16px",
+        borderRadius: 999,
+        color: check ? "#96620a" : FLAG,
+        background: check ? "#fdf4e3" : "#fdecee",
+        border: check ? "2px dashed #e9a23b" : "2px solid #fdecee",
+      }}
+    >
+      {label}
+      {count != null && <span style={{ fontWeight: 700 }}>{count}</span>}
+      {check && <span style={{ fontSize: 17, fontWeight: 500 }}>de verificat</span>}
+    </span>
+  );
+}
+
+/** O cifră cu eticheta ei, strânse. */
+export function Stat({ value, label, big = 40 }: { value: string; label: string; big?: number }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      <span style={{ fontSize: big, fontWeight: 700, lineHeight: 1.05, letterSpacing: -0.5 }}>{value}</span>
+      <span style={{ fontSize: 19, color: MUTED, lineHeight: 1.2 }}>{label}</span>
+    </div>
+  );
+}

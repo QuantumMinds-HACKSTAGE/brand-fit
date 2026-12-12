@@ -341,7 +341,8 @@ export function recomputeEdge(a: number, b: number) {
 
 export function addInteraction(row: Omit<InteractionRow, "id">) {
   const i = { ...row, id: db.seq.interaction++ };
-  db.interactions.push(i);
+  // sunetul comun nu se mai înregistrează ca interacțiune (vezi init)
+  if (row.type !== "shared_sound") db.interactions.push(i);
   return i;
 }
 
@@ -596,7 +597,8 @@ function init() {
   db.videos.sort((a, b) => b.posted_at.localeCompare(a.posted_at));
 
   for (const x of readJson<SnapInteraction[]>("interactions.json", [])) {
-    if (x.dst_id == null || gone.has(x.dst_id) || gone.has(x.src_id) || !videoById(x.video_id)) continue;
+    // același sunet folosit nu e o legătură între oameni (decizii.md): nu intră nici în muchii, nici în rețea
+    if (x.type === "shared_sound" || x.dst_id == null || gone.has(x.dst_id) || gone.has(x.src_id) || !videoById(x.video_id)) continue;
     db.interactions.push({ id: x.id, video_id: x.video_id, src_id: x.src_id, dst_id: x.dst_id, type: x.type, source: x.source, ts: x.ts, evidence_text: x.evidence_text });
     db.seq.interaction = Math.max(db.seq.interaction, x.id + 1);
   }

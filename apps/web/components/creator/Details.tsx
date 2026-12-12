@@ -183,7 +183,7 @@ export function Neighbors({ inf }: { inf: Inf }) {
       const affinityOnly = e.weight < 0.1 && e.affinity > 0;
       return { other: e.source.id === inf.id ? e.target : e.source, e, affinityOnly, value: affinityOnly ? e.affinity : e.weight };
     })
-    // întâi legăturile directe, apoi cele care au doar un sunet sau un brand comun
+    // întâi legăturile directe, apoi cele care au doar un brand comun
     .sort((a, b) => Number(a.affinityOnly) - Number(b.affinityOnly) || b.value - a.value);
   return (
     <FoldSection
@@ -191,7 +191,7 @@ export function Neighbors({ inf }: { inf: Inf }) {
       lead={
         list.length ? (
           <>
-            <span className="max-md:hidden">{plural(list.length, "cont legat", "conturi legate")} prin clipuri, sunete sau branduri</span>
+            <span className="max-md:hidden">{plural(list.length, "cont legat", "conturi legate")} prin clipuri</span>
             <span className="flex items-center gap-2 pt-1 md:hidden">
               <AvatarStack people={list.map((x) => x.other)} size={28} max={5} /> {plural(list.length, "cont", "conturi")}
             </span>
@@ -222,7 +222,7 @@ export function Neighbors({ inf }: { inf: Inf }) {
           </li>
         ))}
       </ul>
-      {list.some((x) => x.affinityOnly) && <p className="mt-2 text-xs text-muted">Bara gri: doar afinitate, adică un sunet sau un brand comun.</p>}
+      {list.some((x) => x.affinityOnly) && <p className="mt-2 text-xs text-muted">Bara gri: doar afinitate, adică un brand comun.</p>}
       {list.length > NEIGHBORS_SHOWN && (
         <button type="button" onClick={() => setAll(!all)} className="min-h-11 text-sm font-medium text-cobalt hover:underline md:min-h-8">
           {all ? "Arată mai puțini" : `Arată toți cei ${list.length}`}

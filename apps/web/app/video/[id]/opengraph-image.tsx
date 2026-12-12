@@ -1,10 +1,10 @@
-// Bannerul unui clip: coperta, creatorul, despre ce e clipul și cifrele lui. Semnalele numite sunt doar cele confirmate
-// sau citate exact; cele „de verificat” nu apar în previzualizare.
+// Bannerul unui clip: coperta, creatorul, despre ce e clipul, semnalele și cifrele lui. Semnalele neverificate apar
+// galbene, cu „de verificat” scris; logo-urile și simbolurile religioase (doar informative) nu apar.
 
 import { VideoPageDocument } from "@/gql/graphql";
-import { categoryLabel, flagTone } from "@/lib/flags";
+import { categoryLabel, flagTone, fmtTime } from "@/lib/flags";
 import { fmtCount, fmtDate } from "@/lib/format";
-import { FLAG, MUTED, OG_SIZE, OG_TYPE, banner, cut, mediaData } from "@/lib/og";
+import { MUTED, OG_SIZE, OG_TYPE, SignalChip, Stat, banner, cut, mediaData } from "@/lib/og";
 import { serverQuery } from "@/lib/ssr";
 
 export const alt = "Analiza unui clip pe Brand-Fit";
@@ -15,51 +15,60 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const { id } = await params;
   const v = (await serverQuery(VideoPageDocument, { id }))?.video;
   const [cover, avatar] = await Promise.all([mediaData(v?.coverUrl), v ? mediaData(`/media/avatar/${encodeURIComponent(v.influencer.handle)}`) : null]);
-  const m = (v?.metrics ?? {}) as { views?: number; likes?: number; comments?: number };
-  const found = v ? [...new Set(v.flags.filter((f) => flagTone(f) === "solid").map((f) => categoryLabel(f.category)))].slice(0, 3) : [];
-  const stats = [m.views && [fmtCount(m.views), "vizualizări"], m.likes && [fmtCount(m.likes), "aprecieri"], m.comments && [fmtCount(m.comments), "comentarii"]].filter((x): x is [string, string] => !!x);
+  const m = (v?.metrics ?? {}) as { views?: number; likes?: number; comments?: number; shares?: number; saves?: number };
+  // o categorie e „confirmată” dacă are măcar un semnal confirmat sau citat
+  const cats = new Map<string, boolean>();
+  for (const f of v?.flags ?? []) {
+    const t = flagTone(f);
+    if (t === "info") continue;
+    cats.set(f.category, (cats.get(f.category) ?? false) || t === "solid");
+  }
+  const chips = [...cats].sort((a, b) => Number(b[1]) - Number(a[1])).slice(0, 5);
+  const stats = [
+    m.views && [fmtCount(m.views), "vizualizări"],
+    m.likes && [fmtCount(m.likes), "aprecieri"],
+    m.comments && [fmtCount(m.comments), "comentarii"],
+    m.shares && [fmtCount(m.shares), "distribuiri"],
+    m.saves && [fmtCount(m.saves), "salvări"],
+    v?.durationSeconds && [fmtTime(v.durationSeconds), "durată"],
+  ].filter(Boolean) as [string, string][];
   return banner(
-    <div style={{ flex: 1, display: "flex", gap: 44, padding: "36px 56px 32px" }}>
+    <div style={{ flex: 1, display: "flex", gap: 36, padding: "30px 52px 26px" }}>
       {cover ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={cover} width={224} height={398} style={{ borderRadius: 18, objectFit: "cover" }} alt="" />
+        <img src={cover} width={240} height={426} style={{ borderRadius: 16, objectFit: "cover" }} alt="" />
       ) : (
-        <div style={{ width: 224, height: 398, borderRadius: 18, background: "#f5f6f8" }} />
+        <div style={{ width: 240, height: 426, borderRadius: 16, background: "#f5f6f8" }} />
       )}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", minWidth: 0 }}>
         {v && (
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             {avatar && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={avatar} width={64} height={64} style={{ borderRadius: 64, objectFit: "cover" }} alt="" />
+              <img src={avatar} width={56} height={56} style={{ borderRadius: 56, objectFit: "cover" }} alt="" />
             )}
             <div style={{ display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: 30, fontWeight: 600 }}>{cut(v.influencer.displayName || v.influencer.handle, 28)}</span>
-              <span style={{ fontSize: 22, color: MUTED }}>
+              <span style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>{cut(v.influencer.displayName || v.influencer.handle, 28)}</span>
+              <span style={{ fontSize: 21, color: MUTED }}>
                 @{v.influencer.handle}, {fmtDate(v.postedAt)}
               </span>
             </div>
           </div>
         )}
-        <span style={{ marginTop: 24, fontSize: 42, fontWeight: 700, lineHeight: 1.16, letterSpacing: -0.5 }}>{cut(v?.about ?? v?.caption ?? "Clip TikTok", 110)}</span>
-        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 18 }}>
-          {found.length > 0 && (
-            <div style={{ display: "flex", gap: 12 }}>
-              {found.map((f) => (
-                <span key={f} style={{ fontSize: 22, fontWeight: 600, color: FLAG, background: "#fdecee", borderRadius: 999, padding: "6px 18px" }}>
-                  {f}
-                </span>
-              ))}
-            </div>
-          )}
-          <div style={{ display: "flex", gap: 40 }}>
-            {stats.map(([n, l]) => (
-              <div key={l} style={{ display: "flex", flexDirection: "column" }}>
-                <span style={{ fontSize: 36, fontWeight: 600 }}>{n}</span>
-                <span style={{ fontSize: 20, color: MUTED }}>{l}</span>
-              </div>
+        <span style={{ marginTop: 14, fontSize: 36, fontWeight: 700, lineHeight: 1.15, letterSpacing: -0.5 }}>{cut(v?.about ?? v?.caption ?? "Clip TikTok", 105)}</span>
+        {chips.length > 0 && (
+          <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 10 }}>
+            {chips.map(([c, solid]) => (
+              <SignalChip key={c} label={categoryLabel(c)} check={!solid} />
             ))}
           </div>
+        )}
+        <div style={{ marginTop: 22, display: "flex", flexWrap: "wrap", rowGap: 10 }}>
+          {stats.map(([n, l]) => (
+            <div key={l} style={{ width: "33%", display: "flex" }}>
+              <Stat value={n} label={l} big={34} />
+            </div>
+          ))}
         </div>
       </div>
     </div>,

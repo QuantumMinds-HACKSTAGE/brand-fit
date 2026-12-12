@@ -245,7 +245,7 @@ function Legend() {
           <span className="h-1 w-6 rounded bg-flag" /> penalizează
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-6 border-t-2 border-dashed border-[#c9cdd6]" /> doar afinitate
+          <span className="w-6 border-t-2 border-dashed border-[#c9cdd6]" /> doar brand comun
         </span>
         <span>mărime = urmăritori</span>
         <span>numele conturilor neurmărite apare la atingere</span>
