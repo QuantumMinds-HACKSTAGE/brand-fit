@@ -22,6 +22,7 @@ Fiecare influencer are un dosar în limbaj natural, actualizat de un LLM după f
 | [10-monitorizare.md](10-monitorizare.md) | Rularea săptămânală și la cerere, alerte, raport, stream live | Date, Frontend |
 | [11-infrastructura.md](11-infrastructura.md) | Serverele, specificații, chei SSH, ce era deja pe mașini, site-ul de probă | Toți cei cu acces SSH |
 | [12-analiza-farmos.md](12-analiza-farmos.md) | Ce refolosim din proiectul farmos pentru descărcare și transcriere, și ce nu se potrivește la volum mare | Date |
+| [13-cercetare-descarcare-transcriere.md](13-cercetare-descarcare-transcriere.md) | Teste și recomandări: descărcare TikTok în volum, alegerea modelului de transcriere | Date, AI |
 | [decizii.md](decizii.md) | Jurnalul deciziilor | Toți, înainte să redeschideți o discuție |
 | [prompts/](prompts/) | Prompturile v1, fiecare cu schema de output | AI |
 
