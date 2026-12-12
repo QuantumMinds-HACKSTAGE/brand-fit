@@ -8,7 +8,7 @@
  *
  * Flags:
  *   --entity <id>   creator id from config/entities.yaml
- *   --days <n>      window, counted back from now (default 60)
+ *   --days <n>      window, counted back from now (default: everything)
  *   --since <date>  only stories published on or after YYYY-MM-DD
  *   --tier <n>      only stories carried by a source of this tier or better
  *   --all           include stories that merely mention the creator
@@ -28,7 +28,7 @@ const flag = (name: string): string | null => {
   return i === -1 ? null : args[i + 1] ?? null;
 };
 const entityId = flag('--entity');
-const days = Number(flag('--days') ?? 60);
+const days = Number(flag('--days') ?? 36_500); // default: everything stored
 const since = flag('--since');
 const maxTier = flag('--tier') ? Number(flag('--tier')) : null;
 const includePassing = args.includes('--all');
@@ -62,7 +62,7 @@ if (!entityId) {
     for (const row of rows) console.log(JSON.stringify(row));
   } else {
     const covered = rows.filter((r) => r.stories > 0);
-    console.log(`\n${covered.length} of ${rows.length} creator(s) have coverage in the last ${days} days\n`);
+    console.log(`\n${covered.length} of ${rows.length} creator(s) have coverage${days < 36_500 ? ` in the last ${days} days` : ""}\n`);
     console.log('  subject  stories  latest      creator');
     for (const r of covered) {
       console.log(

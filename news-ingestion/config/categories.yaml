@@ -1,0 +1,86 @@
+# Product categories for the press brief (`npm run brief`), from
+# adults-only to all-ages. EDIT FREELY - the scores are recomputed from these
+# numbers in code (src/brief/score.ts) without calling the AI again.
+#
+# How a score is made, so the numbers below mean something:
+#   The AI only READS the articles and lists findings, each with a type,
+#   severity, status and verbatim quotes (validated). Code then computes,
+#   per category:
+#       risk  = sum over findings of
+#               weight[type] x severity x status x recency x source strength
+#       score = 100 x exp(-risk / 2.5)          100 = nothing found
+#   severity  low 0.4 · medium 1.0 · high 2.0
+#   status    alleged 0.6 · confirmed 1.0 · resolved/cleared 0.3
+#   recency   halves every 365 days (brands remember scandals for years)
+#   source    noisy-OR of the citing outlets' tiers (t1 .9, t2 .7, t3 .45)
+#   bands     >=80 go · 60-79 caution · 40-59 review · <40 avoid
+#
+# `weights` override the defaults in src/brief/issues.ts (scale 0-4).
+# `hard_stops`: any such finding that is medium/high and not resolved forces
+# "avoid", whatever the arithmetic says.
+# `adults_only`: the category is legally age-restricted for advertising.
+# The brief then ALWAYS says that age must be verified by a person - this
+# tool never guesses anyone's age (doc/04-criterii.md: no inferring age).
+
+categories:
+  - id: gambling
+    name: Gambling & betting
+    adults_only: true
+    note: Licensed operators only. Advertising to minors is restricted; check current ONJN rules before any talk.
+    weights: { youth_audience_reported: 4, minors_safety: 4, scams_misleading: 3, undisclosed_advertising: 2, gambling_promotion: 0.3, regulatory_sanction: 2.5 }
+    hard_stops: [minors_safety, youth_audience_reported]
+
+  - id: alcohol
+    name: Alcohol
+    adults_only: true
+    note: Alcohol advertising is restricted around minors; check current CNA/ANPC rules.
+    weights: { youth_audience_reported: 4, minors_safety: 4, alcohol_misuse: 3, traffic_safety: 3, drugs: 3 }
+    hard_stops: [minors_safety, youth_audience_reported]
+
+  - id: nicotine
+    name: Tobacco, vapes & nicotine
+    adults_only: true
+    note: Heavily restricted category; most platforms ban paid promotion outright.
+    weights: { youth_audience_reported: 4, minors_safety: 4, drugs: 3 }
+    hard_stops: [minors_safety, youth_audience_reported]
+
+  - id: energy_drinks
+    name: Energy drinks
+    adults_only: false
+    note: Sale to minors is restricted in Romania (team note, doc/problems.md) - verify the current law and the creator's audience.
+    weights: { youth_audience_reported: 2, dangerous_stunts: 2, drugs: 2.5 }
+
+  - id: crypto_finance
+    name: Crypto, trading & personal finance
+    adults_only: true
+    note: Financial promotions are regulated (ASF); misleading-investment history is disqualifying.
+    weights: { scams_misleading: 4, regulatory_sanction: 3, gambling_promotion: 1.5, undisclosed_advertising: 2.5, youth_audience_reported: 2 }
+    hard_stops: [scams_misleading]
+
+  - id: automotive
+    name: Cars & mobility
+    adults_only: false
+    weights: { traffic_safety: 4, dangerous_stunts: 2.5, alcohol_misuse: 2.5, drugs: 2.5 }
+    hard_stops: [traffic_safety]
+
+  - id: tech_gaming
+    name: Tech, gaming & electronics
+    adults_only: false
+    weights: { gambling_promotion: 1.5, harassment_bullying: 2.5, scams_misleading: 3 }
+
+  - id: fashion_beauty
+    name: Fashion, beauty & lifestyle
+    adults_only: false
+    weights: { explicit_content: 1, public_feud: 0.7 }
+
+  - id: food_fmcg
+    name: Food, drinks & everyday products
+    adults_only: false
+    weights: { explicit_content: 2, alcohol_misuse: 1.5, political_involvement: 1.2, drugs: 2.5 }
+
+  - id: family_kids
+    name: Family, kids & education
+    adults_only: false
+    note: The strictest category - parents are the buyers, and the press is the first thing they search.
+    weights: { explicit_content: 3.5, drugs: 3.5, alcohol_misuse: 2.5, gambling_promotion: 3, violence_aggression: 3.5, public_feud: 1.5, political_involvement: 1.5, dangerous_stunts: 2.5, traffic_safety: 2, harassment_bullying: 3 }
+    hard_stops: [minors_safety, sexual_misconduct, explicit_content, drugs]

@@ -56,6 +56,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.digi24.ro/rss]
+    search_page: 'https://www.digi24.ro/cautare?q={{q}}'
 
   - id: hotnews
     name: HotNews
@@ -64,6 +65,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://hotnews.ro/feed]
+    search_page: 'https://hotnews.ro/?s={{q}}'
 
   - id: agerpres
     name: Agerpres
@@ -82,6 +84,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.mediafax.ro/rss]
+    search_page: 'https://www.mediafax.ro/?s={{q}}'
     # VERIFIED to actually filter: ?s=selly -> 30 items, ?s=tzanca -> 12,
     # ?s=xyzzqqnonsense -> 0. Of every source here it is the only one whose
     # search endpoint both responds and filters, which is why the key-free
@@ -103,6 +106,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.g4media.ro/feed]
+    search_page: 'https://www.g4media.ro/?s={{q}}'
 
   # ---------------- tier 2: trade and entertainment press ----------------
   - id: billboard
@@ -136,6 +140,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://economedia.ro/feed]
+    search_page: 'https://economedia.ro/?s={{q}}'
 
   - id: gandul
     name: Gandul
@@ -144,6 +149,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.gandul.ro/feed]
+    search_page: 'https://www.gandul.ro/?s={{q}}'
 
   - id: adevarul
     name: Adevarul
@@ -178,6 +184,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.cancan.ro/feed]
+    search_page: 'https://www.cancan.ro/?s={{q}}'
 
   - id: viva
     name: Viva
@@ -186,6 +193,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.viva.ro/feed]
+    search_page: 'https://www.viva.ro/?s={{q}}'
 
   - id: playtech
     name: Playtech
@@ -202,6 +210,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://zilesinopti.ro/feed]
+    search_page: 'https://zilesinopti.ro/?s={{q}}'
 
   # Manele-focused radio. Relevant precisely because the mainstream press
   # covers these artists only when something goes wrong, which would bias
@@ -225,6 +234,7 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.libertatea.ro/feed]
+    search_page: 'https://www.libertatea.ro/?s={{q}}'
 
   - id: musicbusiness
     name: Music Business Worldwide
@@ -256,3 +266,187 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.infomusic.ro/feed/]
+
+  # --- added 2026-12-12: "scrape as much as possible" --------------------
+  # The first sweep showed where these creators are written about: not the
+  # wires, the entertainment press. Each entry below answered 200 and had a
+  # working feed, sitemap or search page when added (see `--probe`).
+  #
+  # Tiering, so nobody has to guess later:
+  #   3  tabloid, lifestyle and TV-channel sites. This is where the coverage
+  #      is, and also where a headline outruns its facts - weight 0.40, and
+  #      the tier travels with every article so a consumer can discount it.
+  #      The partisan TV-news sites (Antena 3, B1, România TV) sit here too:
+  #      a deliberate default, for the team to revisit, not a verdict.
+  #   2  trade press and general news portals.
+  # `search_page` is the outlet's own search - the full-text path.
+  - id: spynews
+    name: 'Spynews'
+    domains: [spynews.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://spynews.ro/rss]
+
+  - id: wowbiz
+    name: 'WOWbiz'
+    domains: [wowbiz.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.wowbiz.ro/feed/]
+    search_page: 'https://www.wowbiz.ro/?s={{q}}'
+
+  - id: click
+    name: 'Click!'
+    domains: [click.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://click.ro/rss.xml]
+    search_page: 'https://click.ro/search?q={{q}}'
+
+  - id: unica
+    name: 'Unica'
+    domains: [unica.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.unica.ro/feed/]
+    search_page: 'https://www.unica.ro/?s={{q}}'
+
+  - id: elle
+    name: 'Elle România'
+    domains: [elle.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.elle.ro/feed/]
+    search_page: 'https://www.elle.ro/?s={{q}}'
+
+  - id: ciao
+    name: 'Ciao.ro'
+    domains: [ciao.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://ciao.ro/feed/]
+    search_page: 'https://ciao.ro/?s={{q}}'
+
+  - id: okmagazine
+    name: 'OK! Magazine România'
+    domains: [okmagazine.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://okmagazine.ro/rss.xml]
+
+  - id: kfetele
+    name: 'Kfetele'
+    domains: [kfetele.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.kfetele.ro/feed/]
+
+  - id: a1
+    name: 'A1.ro'
+    domains: [a1.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://a1.ro/rss]
+
+  - id: kanald
+    name: 'Kanal D'
+    domains: [kanald.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.kanald.ro/feed/]
+
+  - id: protv
+    name: 'Pro TV'
+    domains: [protv.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: []
+
+  - id: life
+    name: 'Life.ro'
+    domains: [life.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://life.ro/feed/]
+    search_page: 'https://life.ro/?s={{q}}'
+
+  - id: fanatik
+    name: 'Fanatik'
+    domains: [fanatik.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.fanatik.ro/feed/]
+    search_page: 'https://www.fanatik.ro/?s={{q}}'
+
+  - id: antena3
+    name: 'Antena 3 CNN'
+    domains: [antena3.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.antena3.ro/feed/]
+    search_page: 'https://www.antena3.ro/cautare?q={{q}}'
+
+  - id: b1tv
+    name: 'B1 TV'
+    domains: [b1tv.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.b1tv.ro/feed/]
+    search_page: 'https://www.b1tv.ro/?s={{q}}'
+
+  - id: romaniatv
+    name: 'România TV'
+    domains: [romaniatv.net]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.romaniatv.net/feed/]
+    search_page: 'https://www.romaniatv.net/?s={{q}}'
+
+  - id: observatornews
+    name: 'Observator News'
+    domains: [observatornews.ro]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: [https://observatornews.ro/rss]
+
+  - id: ziare
+    name: 'Ziare.com'
+    domains: [ziare.com]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: []
+
+  - id: paginademedia
+    name: 'Pagina de Media'
+    domains: [paginademedia.ro]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: [https://www.paginademedia.ro/feed/]
+
+  - id: iqads
+    name: 'IQads'
+    domains: [iqads.ro]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: []
+    search_page: 'https://www.iqads.ro/cautare?q={{q}}'

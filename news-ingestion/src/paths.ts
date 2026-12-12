@@ -109,6 +109,8 @@ export const stateFile = {
   backfill: 'state/backfill.json',
   /** When each source's sitemaps were last walked, and what the walk found. */
   sitemaps: 'state/sitemaps.json',
+  /** Which pagination shape each source's search page uses. */
+  searchPages: 'state/searchpages.json',
 };
 
 export const runManifest = (runId: string): string => `state/runs/${runId}.json`;

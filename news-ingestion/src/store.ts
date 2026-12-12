@@ -15,7 +15,7 @@
  */
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
-import { appendFile, mkdir, rename, writeFile, open, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, rename, writeFile, open, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import {
@@ -236,6 +236,25 @@ export async function writeState(relative: string, value: unknown): Promise<void
  */
 export async function writeCache(relative: string, contents: string): Promise<void> {
   await atomic(relative, contents);
+}
+
+/**
+ * Rewrite an article partition after a NAME CORRECTION - the one sanctioned
+ * exception to "articles are append-only". Every record it drops has
+ * already been appended to `unmatched/` (see rematch.ts), so nothing is
+ * lost: the store moves records, it never deletes them.
+ */
+export async function rewriteArticlePartition(relative: string, lines: string[]): Promise<void> {
+  if (!relative.startsWith('articles/')) throw new Error(`not an article partition: ${relative}`);
+  if (lines.length === 0) {
+    await rm(abs(relative), { force: true });
+    return;
+  }
+  await atomic(relative, lines.join('\n') + '\n');
+}
+
+export async function appendUnmatched(entityId: string, record: unknown): Promise<void> {
+  await append(`unmatched/${entityId}.jsonl`, JSON.stringify(record));
 }
 
 export async function readCache(relative: string): Promise<string | null> {

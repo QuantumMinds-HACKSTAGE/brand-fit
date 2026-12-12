@@ -70,6 +70,14 @@ export const SourceConfig = z.object({
    * backfill would ingest unrelated news as if it matched.
    */
   search_feed: z.string().optional(),
+  /**
+   * The outlet's own HTML search page, with {{q}} for the query. This is the
+   * full-text path: the site's search engine finds a creator named anywhere
+   * in a body, which a sitemap slug cannot. Results are not dated, so it
+   * also reaches back past any window. `npm run backfill -- --probe`
+   * checks that it filters (a real query against a nonsense one).
+   */
+  search_page: z.string().optional(),
   enabled: z.boolean().default(true),
 });
 export type SourceConfig = z.infer<typeof SourceConfig>;
@@ -114,6 +122,8 @@ export const Entity = z.object({
    * How much the PRESS NAME can be trusted - not the person, the name.
    *
    *   confirmed  established independently of the handle
+   *   profile    the display name on the creator's own public profile -
+   *              what they call themselves, which the press usually copies
    *   derived    the handle is plainly a full name, split mechanically
    *   handle     a nickname; no press name could be inferred, so coverage
    *              is expected to be empty until someone supplies one
@@ -121,7 +131,7 @@ export const Entity = z.object({
    * Consumers should show this next to an empty result: "no coverage" for a
    * `confirmed` name is a finding; for a `handle` name it is a missing input.
    */
-  confidence: z.enum(['confirmed', 'derived', 'handle']).optional(),
+  confidence: z.enum(['confirmed', 'profile', 'derived', 'handle']).optional(),
   enabled: z.boolean().default(true),
 });
 export type Entity = z.infer<typeof Entity>;

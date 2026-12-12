@@ -1,0 +1,52 @@
+# Numele de afișare de pe profilul public TikTok al fiecărui cont urmărit.
+# handle<TAB>nume. Sursa: câmpul `channel` din metadatele clipurilor descărcate
+# de tools/download (pe computebox, /srv/brandfit/meta/tiktok/<handle>/*.json).
+# Nu se editează de mână: e ce scrie creatorul despre sine. `npm run roster`
+# îl curăță (emoji, majuscule lipite) și îl folosește ca nume de presă.
+1bisouuuh	Bisoù
+adrianelicopterdelupta	adrianelicopterdelupta
+antonia.nuckle	Antonia Nuckle
+azaleea.necula	azaleea.necula
+azteca	Azteca
+cezaracristescu	cezara
+codrinelulz	Codrin Bradea
+coloab	Alexandru Bălan
+costeajean92	Jean Gaoaza ❌❌❌
+costimax23	Costi Max
+creativemonkeyz	CreativeMonkeyz
+cristianchifoi	Cristian Chifoi
+deni.elenaa	Deni Elena
+dianacondurache	Diana C
+dizoandrei	Dizo
+dragosneacsa7	Dragos Neacsa
+edivasile_	Edi Vasile
+evani.baby	evani🪽
+fabiansoare	Fabiansoare
+faiarsilviu	Faiăr Silviu
+giocondaferentari	Gioconda
+granded91	🌯Granded ‼️🌯
+iorgaxk	bigbankiorga ⭐️
+irinadeaco	Irina Manea 𝜗𝜚˚⋆
+itsbetobih444	ItsBetoBih
+iunixx	iguana
+iustinchiroiu	Iustin Chiroiu
+kariiinul	karinul
+l9uiza	L9UIZA
+lindz.rya	lindz.rya
+marius.mlly	Marius🔥
+melekminca	melekminca
+mirceabravo	Mircea Bravo
+mmary555	Marymar Mari Mar
+patriciahonciu	PATRICIA Honciu
+radunittu	RaduNițu
+radutibulca	Radu Țibulcă
+rares.lica	Lica Rareş
+s1ke	S1KE
+scsiulia	iulia
+selly	selly
+seminedut	Semined
+shondy	Shondy
+stephdclxvi1	Stefan Liviul
+tonysaik	TonySaik
+vroomvroomvlog	Mihai Beldie
+zb1r	Zbir

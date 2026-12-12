@@ -81,6 +81,11 @@ numele sub care scrie presa despre o intrare `handle`, îl pune acolo și trece
 | `derived` | handle-ul e vizibil un nume complet, despărțit mecanic — **o deducție** |
 | `handle` | poreclă; nu se poate deduce un nume de presă, deci nu va găsi nimic |
 
+Numele verificate de oameni stau în `config/press-names.tsv` (scris de
+`npm run names` sau din UI). La conflict pe fișierul ăsta **păstrează ambele
+linii** pentru handle-uri diferite; pentru același handle, întreabă omul care
+l-a scris - e o decizie despre identitatea unei persoane reale.
+
 `requires_context` e completat **doar** la `handle`. Nu-l „uniformiza" pe toate
 intrările: aplicat la nume reale a aruncat în tăcere articole corecte despre Selly.
 
@@ -204,3 +209,14 @@ dă o eroare, dă un articol atribuit persoanei greșite. Ăsta e singurul fel d
 bug de aici care ajunge în pitch.
 
 Întrebările deschise pentru echipă sunt la finalul `CONTRACT-PROPOSAL.md`.
+
+---
+
+## 5. Brief-ul de presă (AI)
+
+- `config/categories.yaml` - ponderi pe categorii de produse. La conflict,
+  păstrează ambele modificări de ponderi dacă ating categorii diferite; apoi
+  `npm run brief -- --rescore` (gratis, fără API).
+- `data/briefs/` e în `data/`, deci local și ne-comis, ca restul.
+- Cheia API stă doar în `news-ingestion/.env` (ignorat). Nu o pune niciodată
+  în cod, în config sau într-un commit.

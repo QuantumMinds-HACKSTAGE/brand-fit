@@ -102,7 +102,29 @@ export async function isAllowed(url: string): Promise<boolean> {
   const u = new URL(url);
   const { rules } = await robotsFor(u.origin);
   const path = u.pathname + u.search;
-  return !rules.some((prefix) => prefix === '/' || path.startsWith(prefix));
+  return !rules.some((rule) => robotsRuleMatches(rule, path));
+}
+
+/**
+ * Does a robots.txt Disallow value cover this path?
+ *
+ * Plain values are prefixes. `*` matches any run of characters and a
+ * trailing `$` anchors the end - the two extensions every major crawler
+ * honours, and the ones outlets use to fence off their search
+ * (`Disallow: /*?s=`). Treating those as literal prefixes made them match
+ * nothing, which read as permission.
+ */
+export function robotsRuleMatches(rule: string, path: string): boolean {
+  const value = rule.trim();
+  if (value === '') return false;
+  if (!value.includes('*') && !value.endsWith('$')) return path.startsWith(value);
+  const anchored = value.endsWith('$');
+  const body = anchored ? value.slice(0, -1) : value;
+  const pattern = body
+    .split('*')
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  return new RegExp(`^${pattern}${anchored ? '$' : ''}`).test(path);
 }
 
 /* ------------------------------------------------------------------ *

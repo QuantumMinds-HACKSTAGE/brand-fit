@@ -85,6 +85,8 @@
   .ent .nm { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
   .conf { font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; font-weight: 400; padding: 1px 5px; border: 1px solid currentColor; border-radius: 2px; }
   .conf.derived { color: var(--faint); }
+  .bar .win { width: auto; flex: 0 0 auto; }
+  .win { font: inherit; font-size: 12px; background: var(--sunk); color: inherit; border: 1px solid var(--rule); border-radius: 3px; padding: 4px 6px; }
   .conf.handle { color: var(--warn); }
   .note { font-size: 12.5px; line-height: 1.5; color: var(--soft); background: var(--warn-bg); border-left: 2px solid var(--warn); padding: 9px 12px; margin: 0 0 14px; max-width: 70ch; }
   .note.derived { background: var(--sunk); border-left-color: var(--rule); }
@@ -156,6 +158,51 @@
   #log .ar.pass { color: var(--warn); }
   #log .er { color: var(--crit); }
   #log .sk { color: var(--faint); opacity: .75; }
+
+  /* ---------- name fix ---------- */
+  .namefix { flex-direction: row; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--rule); border-left: 2px solid var(--warn); max-width: 900px; font-size: 13px; }
+  .namefix input { width: auto; flex: 1 1 220px; min-width: 0; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 3px; background: var(--ground); }
+  .namefix .lbl { flex: 1 1 100%; color: var(--soft); }
+  .namefix .res { flex: 1 1 100%; font-family: var(--mono); font-size: 11.5px; color: var(--soft); }
+
+  /* ---------- press brief ---------- */
+  .brief { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 16px 18px; margin: 0 0 18px; max-width: 900px; }
+  .brief h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+  .brief .meta { font-family: var(--mono); font-size: 11px; color: var(--faint); margin: 3px 0 12px; }
+  .brief .cov { font-size: 13px; color: var(--soft); margin: 0 0 12px; }
+  .brief .cov b.bad { color: var(--crit); }
+  .brief h4 { font-size: 11px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 500; margin: 16px 0 8px; }
+  .brief ul.ov { margin: 0; padding-left: 18px; }
+  .brief ul.ov li { margin: 0 0 4px; }
+  .brief sup a { color: var(--accent); text-decoration: none; font-family: var(--mono); font-size: 10px; margin-left: 1px; }
+  .ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .rt { border: 1px solid var(--rule); border-radius: 3px; padding: 8px 10px; background: var(--ground); }
+  .rt .nm { font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+  .rt .nm span { font-weight: 400; color: var(--faint); font-family: var(--mono); font-size: 10.5px; }
+  .rt .sc { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 2px; }
+  .rt .sc b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chip { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 2px; }
+  .chip.go { background: var(--ok-bg); color: var(--ok); }
+  .chip.caution { background: var(--warn-bg); color: var(--warn); }
+  .chip.review { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+  .chip.avoid { background: var(--crit-bg); color: var(--crit); }
+  .chip.insufficient { background: var(--sunk); color: var(--faint); }
+  .rt details { font-size: 11.5px; color: var(--soft); }
+  .rt summary { cursor: pointer; color: var(--faint); font-family: var(--mono); font-size: 10.5px; }
+  .rt details p { margin: 4px 0 0; }
+  .fd { border-top: 1px solid var(--rule-soft); padding: 9px 0; }
+  .fd .hd { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+  .fd .hd b { font-size: 13.5px; }
+  .sev { font-family: var(--mono); font-size: 10px; text-transform: uppercase; padding: 1px 5px; border-radius: 2px; }
+  .sev.high { background: var(--crit-bg); color: var(--crit); }
+  .sev.medium { background: var(--warn-bg); color: var(--warn); }
+  .sev.low { background: var(--sunk); color: var(--faint); }
+  .fd .ty { font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+  .fd p { margin: 3px 0; font-size: 13px; color: var(--soft); }
+  .fd blockquote { margin: 5px 0 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--rule); font-size: 12.5px; color: var(--soft); font-style: italic; }
+  .fd blockquote a { font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--accent); text-decoration: none; margin-left: 6px; }
+  .brief .foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+  .brief .empty { color: var(--soft); font-size: 13px; margin: 6px 0 10px; }
 </style>
 </head>
 <body>
@@ -201,6 +248,8 @@
 
   <main>
     <div class="bar" id="bar"></div>
+    <div id="namefix"></div>
+    <div id="brief"></div>
     <div class="cards" id="cards"></div>
   </main>
 
@@ -256,6 +305,7 @@ async function loadOverview(keep) {
     <button class="ent" data-id="${esc(e.id)}" aria-current="${e.id === state.current}">
       <div class="nm">${esc(e.display_name)}${
         e.confidence === 'handle' ? '<span class="conf handle" title="Only a TikTok handle is known - no press name to search for">handle only</span>'
+        : e.confidence === 'profile' ? '<span class="conf derived" title="Name taken from their public TikTok profile">profile name</span>'
         : e.confidence === 'derived' ? '<span class="conf derived" title="Name inferred from the handle, not verified">name inferred</span>' : ''}</div>
       <div class="meta">
         <span>${e.kind}</span>
@@ -300,18 +350,151 @@ async function selectEntity(id) {
   for (const btn of document.querySelectorAll('.ent')) {
     btn.setAttribute('aria-current', String(btn.dataset.id === id));
   }
-  const r = await fetch(`/api/clusters?entity=${encodeURIComponent(id)}&days=60`);
+  const r = await fetch(`/api/clusters?entity=${encodeURIComponent(id)}&days=${state.days || 36500}`);
   const d = await r.json();
   if (d.error) { $('cards').innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
   state.entity = d.entity;
   renderBar(d.entity, d.clusters);
+  renderNameFix(d.entity);
+  loadBrief(id);
   renderCards(d.clusters);
 }
 
 const CONF_NOTE = {
   handle: (e) => `<p class="note"><b>Only the TikTok handle is known for this creator.</b> The press writes people's names, not “@${esc(e.handle || e.id)}”, so an empty result here is a missing input, not a finding. Put the name the press uses in <code>config/entities.yaml</code> (display_name + aliases, confidence: confirmed) and search again.</p>`,
+  profile: () => `<p class="note derived"><b>This name comes from the creator's own TikTok profile.</b> It is what they call themselves; the press may spell it differently. If the articles below are about someone else with the same name, tell the team.</p>`,
   derived: () => `<p class="note derived"><b>This name was inferred from the handle</b> and has not been verified. If the articles below are clearly about someone else, the name is wrong, not the pipeline.</p>`,
 };
+
+
+/* ---------------- press name fix ---------------- */
+
+function renderNameFix(entity) {
+  const box = $('namefix');
+  if (!entity.handle || entity.confidence === 'confirmed') { box.innerHTML = ''; return; }
+  const label = entity.confidence === 'handle'
+    ? `No press name for <b>@${esc(entity.handle)}</b> yet. The press writes names, not handles - what name do articles use?`
+    : `Is <b>“${esc(entity.display_name)}”</b> how the press writes <b>@${esc(entity.handle)}</b>? This name is ${entity.confidence === 'profile' ? 'taken from their profile' : 'guessed from the handle'} and has not been checked. If the stories below are about somebody else, fix it here.`;
+  box.innerHTML = `<form class="namefix" id="nf">
+      <span class="lbl">${label}</span>
+      <input id="nfname" value="${entity.confidence === 'handle' ? '' : esc(entity.display_name)}" placeholder="Name as the press writes it" autocomplete="off">
+      <button class="btn" type="submit">Save name</button>
+      ${entity.confidence !== 'handle' ? '<button class="btn ghost" type="button" id="nfok">Name is right</button>' : ''}
+      <button class="btn ghost" type="button" id="nfnone" title="Track the handle only; stop searching under this name">No press name</button>
+      <span class="res" id="nfres"></span>
+    </form>`;
+  const send = async (name) => {
+    $('nfres').textContent = 'saving, then re-checking stored articles against the new name…';
+    const r = await fetch('/api/names', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: entity.handle, name }) });
+    const d = await r.json();
+    if (!r.ok) { $('nfres').textContent = `! ${d.error}`; return; }
+    const x = d.rematched[0];
+    await loadOverview(true);
+    await selectEntity(state.current);
+    if (x) $('namefix').insertAdjacentHTML('afterbegin', `<p class="note derived">Saved “${esc(x.to)}”. ${x.kept} stored record(s) still match; ${x.moved} moved to <code>data/unmatched/</code> (kept, not deleted). Press <b>Search the press</b> to look under the new name.</p>`);
+  };
+  $('nf').addEventListener('submit', (ev) => { ev.preventDefault(); send($('nfname').value.trim()); });
+  $('nfnone').addEventListener('click', () => send('-'));
+  $('nfok')?.addEventListener('click', () => send(entity.display_name));
+}
+
+/* ---------------- press brief ---------------- */
+
+const BAND_LABEL = { go: 'go', caution: 'caution', review: 'review', avoid: 'avoid', insufficient: 'not enough press' };
+
+async function loadBrief(entityId) {
+  const box = $('brief');
+  box.innerHTML = '';
+  const r = await fetch(`/api/brief?entity=${encodeURIComponent(entityId)}`);
+  if (!r.ok) return;
+  const d = await r.json();
+  if (state.current !== entityId) return;
+  renderBrief(entityId, d);
+}
+
+function renderBrief(entityId, d) {
+  const box = $('brief');
+  const b = d.brief;
+  const next = d.next;
+  const cost = next && next.stories_sent ? `≈ $${next.dollars.toFixed(2)}, 1-3 min` : '';
+  const button = (label) => next && next.stories_sent
+    ? `<button class="btn ${b ? 'ghost' : ''}" id="briefbtn">${label} (${cost})</button>` : '';
+
+  if (!b) {
+    box.innerHTML = `<div class="brief"><h3>Press brief</h3>
+      <p class="empty">${next && next.stories_sent
+        ? `An AI reads the ${next.stories_sent} stored stor${next.stories_sent === 1 ? 'y' : 'ies'}, checks each is really about this creator, and lists issues a sponsor should know - every claim backed by a verbatim quote that code verifies. Ratings per product category are then computed in code, not by the AI.`
+        : 'Nothing stored for this creator yet - search the press first.'}</p>
+      ${button('Generate brief')}<span class="meta" id="briefst"></span></div>`;
+    hookBriefButton(entityId);
+    return;
+  }
+
+  const art = new Map(b.articles.map((a, i) => [a.id, { ...a, n: i + 1 }]));
+  const cite = (ids) => ids.map((id) => art.get(id)).filter(Boolean)
+    .map((a) => `<sup><a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.source)} · ${fmtDate(a.published_at)} · ${esc(a.title)}">[${a.n}]</a></sup>`).join('');
+  const c = b.coverage;
+  const quotes = (qs) => qs.map((q) => { const a = art.get(q.article_id); return `<blockquote>“${esc(q.text)}”${a ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.source)} · ${fmtDate(a.published_at)}</a>` : ''}</blockquote>`; }).join('');
+
+  const unverified = b.name_confidence !== 'confirmed'
+    ? `<p class="note">The name “${esc(b.display_name)}” was not checked by a person. The AI was told to be strict about identity, but confirm the name above before relying on this brief.</p>` : '';
+
+  box.innerHTML = `<div class="brief">
+    <h3>Press brief</h3>
+    <div class="meta">${fmtDate(b.generated_at)} · ${esc(b.served_by)} · ${esc(b.prompt_version)}${next && !next.up_to_date ? ' · new articles since - regenerate to include them' : ''}</div>
+    ${unverified}
+    <p class="cov">Read ${c.stories_sent} of ${c.stories_available} stored stories:
+      <b>${c.about_creator}</b> about this creator${c.not_about_creator ? `, <b class="bad">${c.not_about_creator} about somebody else</b> (excluded)` : ''}${c.unclear ? `, ${c.unclear} unclear (excluded)` : ''}${c.first ? ` · ${fmtDate(c.first)} to ${fmtDate(c.last)}` : ''}.</p>
+
+    ${b.overview.length ? `<h4>Overview</h4><ul class="ov">${b.overview.map((o) => `<li>${esc(o.sentence)}${cite(o.article_ids)}</li>`).join('')}</ul>` : ''}
+
+    <h4>Fit by product category <span style="text-transform:none;letter-spacing:0">- computed from the findings below; 100 = nothing found</span></h4>
+    <div class="ratings">${b.ratings.map((r) => `
+      <div class="rt">
+        <div class="nm">${esc(r.name)}${r.adults_only ? ' <span>18+</span>' : ''}</div>
+        <div class="sc"><b>${r.score ?? '–'}</b><span class="chip ${r.band}">${BAND_LABEL[r.band]}</span></div>
+        ${(r.drivers.length || r.notes.length) ? `<details><summary>why</summary>
+          ${r.drivers.map((x) => `<p>− ${esc(x.finding)} <span class="ty">(${x.contribution})</span></p>`).join('')}
+          ${r.notes.map((n) => `<p>${esc(n)}</p>`).join('')}</details>` : ''}
+      </div>`).join('')}</div>
+
+    <h4>Findings (${b.findings.length})</h4>
+    ${b.findings.length ? b.findings.map((f) => `
+      <div class="fd">
+        <div class="hd"><span class="sev ${f.severity}">${f.severity}</span><span class="ty">${esc(f.label)} · ${f.status}</span><b>${esc(f.title)}</b>${cite(f.article_ids)}</div>
+        <p>${esc(f.summary)}</p>${quotes(f.quotes)}
+      </div>`).join('') : `<p class="empty">No issues found in ${c.about_creator} article(s) about this creator. ${c.about_creator < 3 ? 'That is too little coverage to call it a clean record.' : ''}</p>`}
+
+    ${b.positives.length ? `<h4>Positive signals</h4>${b.positives.map((p) => `<div class="fd"><div class="hd"><b>${esc(p.title)}</b>${cite(p.article_ids)}</div><p>${esc(p.summary)}</p></div>`).join('')}` : ''}
+    ${b.partnerships.length ? `<h4>Reported brand partnerships</h4><p class="cov">${b.partnerships.map((p) => `${esc(p.brand)} <span class="ty">(${esc(p.category_id)})</span>${cite(p.article_ids)}`).join(' · ')}</p>` : ''}
+    ${b.notes_for_reviewer.length ? `<h4>For the reviewer</h4><ul class="ov">${b.notes_for_reviewer.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+
+    <div class="foot">${button('Regenerate')}<span id="briefst"></span>
+      <span>${b.rejected.length} AI claim(s) failed the citation check and were dropped · ${b.usage.input_tokens + b.usage.output_tokens} tokens</span></div>
+  </div>`;
+  hookBriefButton(entityId);
+}
+
+function hookBriefButton(entityId) {
+  const btn = $('briefbtn');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    const t0 = Date.now();
+    const tick = setInterval(() => { $('briefst').textContent = `reading the articles… ${Math.round((Date.now() - t0) / 1000)}s`; }, 1000);
+    try {
+      const r = await fetch(`/api/brief?entity=${encodeURIComponent(entityId)}`, { method: 'POST' });
+      const d = await r.json();
+      clearInterval(tick);
+      if (!r.ok) { $('briefst').textContent = `! ${d.error}`; btn.disabled = false; return; }
+      await loadBrief(entityId);
+    } catch (e) {
+      clearInterval(tick);
+      $('briefst').textContent = `! ${e.message}`;
+      btn.disabled = false;
+    }
+  });
+}
 
 function renderBar(entity, clusters) {
   const subj = clusters.filter((c) => c.is_primary_subject).length;
@@ -320,7 +503,12 @@ function renderBar(entity, clusters) {
     <span class="aka">${esc(entity.aliases.join(' · '))}</span>
     <label class="toggle"><input type="checkbox" id="so" ${state.subjectOnly ? 'checked' : ''}>
       subject only <span class="date">(${subj} of ${clusters.length})</span></label>
-    <button class="btn ghost" id="searchbtn">Search last 60 days</button>`;
+    <select id="win" class="win" title="Show coverage from">
+      <option value="36500">all time</option><option value="365">last year</option><option value="60">last 60 days</option>
+    </select>
+    <button class="btn ghost" id="searchbtn">Search the press</button>`;
+  $('win').value = String(state.days || 36500);
+  $('win').addEventListener('change', (ev) => { state.days = Number(ev.target.value); selectEntity(entity.id); });
   $('so').addEventListener('change', (ev) => {
     state.subjectOnly = ev.target.checked;
     writeHash();
@@ -331,14 +519,16 @@ function renderBar(entity, clusters) {
 
 function renderCards(clusters) {
   const shown = state.subjectOnly ? clusters.filter((c) => c.is_primary_subject) : clusters;
-  const note = state.entity && CONF_NOTE[state.entity.confidence]
+  // Creators from the roster get the name form above instead; this note is
+  // left for entries added by hand without a handle.
+  const note = state.entity && !state.entity.handle && CONF_NOTE[state.entity.confidence]
     ? CONF_NOTE[state.entity.confidence](state.entity) : '';
 
   if (!shown.length) {
     $('cards').innerHTML = note + `<p class="empty">${clusters.length
       ? 'Nothing where this creator is the subject of the story. Untick <b>subject only</b> to see the '
         + clusters.length + ' article(s) that merely mention them.'
-      : 'No coverage stored yet for the last 60 days. Press <b>Search last 60 days</b>.'}</p>`;
+      : 'No coverage stored for this period. Press <b>Search the press</b>.'}</p>`;
     return;
   }
 
@@ -429,14 +619,14 @@ function runSearch(entityId) {
     logLine('ph', `done · ${t.stored} stored (${t.subject} subject, ${t.passing} passing)`);
     es.close(); state.stream = null;
     const b = $('searchbtn');
-    if (b) { b.disabled = false; b.textContent = 'Search last 60 days'; }
+    if (b) { b.disabled = false; b.textContent = 'Search the press'; }
     loadOverview(true).then(() => { if (state.current) selectEntity(state.current); });
   });
   es.onerror = () => {
     logLine('er', 'connection to the local server dropped');
     es.close(); state.stream = null;
     const b = $('searchbtn');
-    if (b) { b.disabled = false; b.textContent = 'Search last 60 days'; }
+    if (b) { b.disabled = false; b.textContent = 'Search the press'; }
   };
 }
 

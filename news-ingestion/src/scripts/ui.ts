@@ -22,7 +22,8 @@ import { loadConfig, type LoadedConfig } from '../config.js';
 import { SeenIndex } from '../index/seen.js';
 import { ingestOne, type Stage } from '../pipeline/ingest.js';
 import { initStore } from '../store.js';
-import { configFile } from '../paths.js';
+import { join } from 'node:path';
+import { configFile, STORE_ROOT } from '../paths.js';
 import { Entity, TIER_WEIGHT, type Entity as EntityT } from '../schema.js';
 import {
   articlesFor,
@@ -34,6 +35,20 @@ import {
 import { siteSearch } from '../adapters/search.js';
 import { pollFeed, emptyCursor } from '../adapters/rss.js';
 import { matchEntry, needlesFor, urlIndexFor, urlIndexSummary } from '../adapters/sitemap.js';
+import { searchPage, searchTermsFor } from '../adapters/sitepage.js';
+import { existsSync } from 'node:fs';
+import { loadCategories } from '../brief/categories.js';
+import { BriefError, DEFAULT_OPTIONS, askModel, assemble, prepare, readBrief } from '../brief/generate.js';
+import { applyNameChanges, validateName } from '../names.js';
+
+// ANTHROPIC_API_KEY for the brief may live in news-ingestion/.env (git-ignored).
+if (existsSync('.env')) process.loadEnvFile('.env');
+
+/** One brief at a time: each is a paid API call of a minute or more. */
+const briefsInFlight = new Set<string>();
+
+/** "No window": far enough back to cover anything a search page returns. */
+const ALL_TIME_DAYS = 36_500;
 
 const args = process.argv.slice(2);
 const port = Number(args[args.indexOf('--port') + 1] ?? process.env.UI_PORT ?? 4321);
@@ -121,13 +136,15 @@ async function appendEntity(entity: EntityT): Promise<void> {
 async function overview(): Promise<unknown> {
   const entities = [];
   for (const entity of config.entities) {
-    const articles = await articlesFor(entity.id, 60);
+    // The whole store, not a window: search pages bring in older coverage.
+    const articles = await articlesFor(entity.id, ALL_TIME_DAYS);
     const clusters = toClusters(articles);
     entities.push({
       id: entity.id,
       display_name: entity.display_name,
       kind: entity.kind,
       handle: entity.handle ?? null,
+      has_brief: existsSync(join(STORE_ROOT, 'briefs', `${entity.id}.json`)),
       confidence: entity.confidence ?? null,
       aliases: entity.aliases,
       articles: articles.length,
@@ -278,6 +295,36 @@ async function liveSearch(
       }
     }
 
+    // --- pass 1b: each outlet's own search (full text, any date) --------
+    const pageSources = config.sources.filter((src) => src.search_page);
+    const terms = searchTermsFor(entity);
+    send('phase', {
+      name: 'site search',
+      detail: `${pageSources.length} outlet(s) asked for ${terms.join(', ')}`,
+    });
+    await Promise.all(pageSources.map(async (source) => {
+      try {
+        let total = 0;
+        for (const term of terms) {
+          const seenUrls = new Set<string>();
+          // Three pages here; `npm run backfill` goes as deep as results last.
+          for (let page = 1; page <= 3; page++) {
+            const result = await searchPage(source, term, page, seenUrls);
+            if (result.urls.length === 0) break;
+            total += result.urls.length;
+            tally.discovered += result.urls.length;
+            for (const found of result.urls) { seenUrls.add(found); await ingest(found, source.name); }
+            if (!result.hasMore) break;
+          }
+        }
+        if (total > 0) send('log', { text: `${source.name}: ${total} search result(s) checked` });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        // An outlet that forbids crawling its search is not an error to show.
+        if (!/robots/i.test(message)) send('error', { stage: 'discover', message, url: source.name });
+      }
+    }));
+
     // --- pass 2: search feeds -------------------------------------------
     const searchable = config.sources.filter((s) => s.search_feed);
     send('phase', {
@@ -376,7 +423,7 @@ const server = createServer((req, res) => {
 
       if (req.method === 'GET' && path === '/api/clusters') {
         const entityId = url.searchParams.get('entity');
-        const days = Number(url.searchParams.get('days') ?? 60);
+        const days = Number(url.searchParams.get('days') ?? ALL_TIME_DAYS);
         if (!entityId || !config.entityById.has(entityId)) {
           json(res, 400, { error: 'unknown entity' });
           return;
@@ -466,6 +513,61 @@ const server = createServer((req, res) => {
         return;
       }
 
+      if (path === '/api/brief') {
+        const entityId = url.searchParams.get('entity') ?? '';
+        const entity = config.entityById.get(entityId);
+        if (!entity) { json(res, 404, { error: `unknown creator "${entityId}"` }); return; }
+        const categories = await loadCategories();
+
+        if (req.method === 'GET') {
+          const brief = await readBrief(entityId);
+          const prepared = await prepare(entity, categories, DEFAULT_OPTIONS);
+          json(res, 200, {
+            brief,
+            pending: briefsInFlight.has(entityId),
+            // What a (re)build would cost, so the button can say it.
+            next: {
+              stories_sent: prepared.sent.length,
+              stories_available: prepared.storiesAvailable,
+              dollars: Math.round(prepared.estimate.dollars * 100) / 100,
+              up_to_date: brief?.input_hash === prepared.inputHash,
+            },
+          });
+          return;
+        }
+        if (req.method === 'POST') {
+          if (briefsInFlight.has(entityId)) { json(res, 409, { error: 'already generating this brief' }); return; }
+          const prepared = await prepare(entity, categories, DEFAULT_OPTIONS);
+          if (prepared.sent.length === 0) { json(res, 400, { error: 'nothing stored for this creator yet - search the press first' }); return; }
+          briefsInFlight.add(entityId);
+          try {
+            const answer = await askModel(prepared);
+            json(res, 200, { brief: await assemble(prepared, categories, answer, DEFAULT_OPTIONS) });
+          } catch (error) {
+            json(res, error instanceof BriefError ? 502 : 500, { error: error instanceof Error ? error.message : String(error) });
+          } finally {
+            briefsInFlight.delete(entityId);
+          }
+          return;
+        }
+      }
+
+      if (req.method === 'POST' && path === '/api/names') {
+        const body = (await readBody(req)) as Record<string, unknown>;
+        const handle = String(body.handle ?? '').replace(/^@/, '').trim().toLowerCase();
+        if (!config.entities.some((e) => e.handle === handle)) { json(res, 404, { error: `no tracked creator @${handle}` }); return; }
+        const raw = body.name;
+        const name = raw === null || raw === '-' ? null : raw === 'clear' ? 'clear' : String(raw ?? '').trim();
+        if (typeof name === 'string' && name !== 'clear') {
+          const problem = validateName(name);
+          if (problem) { json(res, 400, { error: problem }); return; }
+        }
+        const result = await applyNameChanges([{ handle, name }]);
+        config = result.config;
+        json(res, 200, { rematched: result.rematched });
+        return;
+      }
+
       if (req.method === 'GET' && path === '/api/search') {
         const entityId = url.searchParams.get('entity');
         const entity = entityId ? config.entityById.get(entityId) : undefined;
@@ -483,6 +585,9 @@ const server = createServer((req, res) => {
     }
   })();
 });
+
+// A brief can take a couple of minutes; Node's default request timeout is 5.
+server.requestTimeout = 15 * 60 * 1000;
 
 server.listen(port, '127.0.0.1', () => {
   console.log(`\nBrandFit news inspector\n`);

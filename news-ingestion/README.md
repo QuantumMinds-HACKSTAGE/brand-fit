@@ -311,6 +311,15 @@ npm test             # offline checks: sitemap dates, name matching, relevance g
 npm run typecheck    # tsc --noEmit
 npm run roster       # regenerate config/entities.yaml from tools/download/accounts.txt
 npm run roster -- --check        # exit 1 if the two lists disagree (use after a merge)
+npm run names                    # give handle-only creators their press names, one by one
+npm run names -- --all           # ...and review names taken from profiles (unverified)
+npm run names -- --list          # every creator, name status, stored stories
+npm run names -- --set coloab=-  # "no press name": track the handle only
+
+npm run brief -- --entity selly --dry-run   # what the AI would read, and the cost
+npm run brief -- --entity selly             # the press brief (one API call)
+npm run brief -- --all                      # every creator with coverage (≈ $2.40 today)
+npm run brief -- --rescore                  # re-rate from config/categories.yaml, no API
 
 npm run backfill -- --probe      # what each source exposes: sitemaps, search feeds
 npm run backfill -- --dry-run    # walk + match, report per creator, ingest nothing
@@ -490,6 +499,122 @@ words, so confirmed and derived names are matched without it.
 
 > Regenerate with `npm run roster` after `accounts.txt` changes. Hand-edited names,
 > aliases and confidence are preserved; the list of people is not edited here.
+
+---
+
+## Names: the biggest lever on coverage, and on mistakes
+
+The press writes "Cristian Chifoi", never "@cristianchifoi". So a creator tracked
+only by handle finds nothing - and a creator tracked under the **wrong** name
+finds somebody else. Both happened: the first deep scrape filed 51 articles about
+a Moldovan ex-intelligence chief under @coloab, because "Alexandru Bălan" is the
+name on that TikTok profile *and* his.
+
+Names now come from three files, in rising order of authority:
+
+| file | what | written by |
+|---|---|---|
+| `tools/download/accounts.txt` | who (the handles) | the data team |
+| `config/profile-names.tsv` | what each creator calls themselves on their profile - a first guess | pulled from the video metadata on computebox |
+| `config/press-names.tsv` | the name a **person** checked | `npm run names`, or the form in the UI |
+
+`npm run names` walks you through the creators that need a person's judgement,
+showing what is stored for each ("are these about THIS creator?"). Each answer:
+
+1. is saved to `press-names.tsv` (so stopping halfway loses nothing),
+2. regenerates `entities.yaml` (`confidence: confirmed`),
+3. re-checks that creator's stored articles against the new name and **moves**
+   the ones that no longer mention them to `data/unmatched/<id>.jsonl` - moved,
+   never deleted, with the old name recorded.
+
+Answer `-` when no press name exists, or when the profile name is someone
+else's: the creator is then tracked by handle only. The UI shows the same form
+above every unverified creator. Afterwards, `npm run backfill` searches under
+the new names; only the changed creators cost time.
+
+---
+
+## The press brief (AI): what a brand should know before sponsoring
+
+`npm run brief -- --entity <id>` (or **Generate brief** in the UI) turns a
+creator's stored coverage into a one-page brief: an overview, a list of
+findings (controversies, legal trouble, sanctions...), positive signals,
+reported brand partnerships, and a **rating for each of 10 product
+categories** from adults-only (gambling, alcohol, nicotine, crypto) to
+all-ages (food, family & kids). Output: `data/briefs/<id>.json`, which the UI
+renders and anyone else can read.
+
+### How it works
+
+```
+stored articles ──select──▶ Claude (one call) ──▶ validate in code ──▶ score in code ──▶ data/briefs/<id>.json
+   subject first,            identity check per      every citation and      per category, from
+   then prominence,          article, findings       quote checked;          config/categories.yaml
+   tier, recency             with verbatim quotes    failures dropped
+```
+
+1. **Select.** The creator's stories (one per syndication cluster), subject
+   stories first. Up to 200 stories / ~130k tokens; what is left out is
+   reported, never silently cut.
+2. **Ask.** One call to `claude-opus-5-5` via `@anthropic-ai/sdk` (the team's
+   stack, `doc/01-arhitectura.md`), streaming, with a **structured output**
+   schema (`src/brief/schema.ts`), so the answer always has the right shape.
+   If the model declines, the API's server-side fallback reruns the request.
+3. **Identity first.** The model must judge, for *every* article, whether it
+   is about this creator or a namesake. Only "yes" articles can support
+   anything. On the @coloab data that is the difference between "spy scandal"
+   and "nothing found".
+4. **Validate in code** (`src/brief/validate.ts`). Every finding needs a quote
+   that appears **verbatim** in an article judged to be about the creator;
+   unknown article ids, paraphrased quotes and namesake citations are dropped
+   and listed under `rejected` in the file, with the reason.
+5. **Score in code** (`src/brief/score.ts`), never by the model - the team rule
+   "numbers come from code; the LLM only extracts evidence":
+
+   ```
+   risk(category)  = Σ weight[type] × severity × status × recency × source strength
+   score           = 100 × exp(−risk / 2.5)        100 = nothing found
+   ```
+   severity low .4 / medium 1 / high 2 · status alleged .6 / confirmed 1 /
+   resolved .3 · recency halves per year · source = noisy-OR of outlet tiers.
+   Bands: ≥80 go · 60–79 caution · 40–59 review · <40 avoid. A **hard stop**
+   (e.g. minors' safety for family brands, scams for crypto) forces "avoid".
+   Edit `config/categories.yaml` and `npm run brief -- --rescore` re-rates
+   every stored brief for free.
+
+### Rules it keeps
+
+- **Absence is not a clean record.** Under 3 articles about the creator, every
+  category says "not enough press", never 100.
+- **No inferring who someone is.** The finding types (`src/brief/issues.ts`)
+  are things a creator *did* or that *happened*. Health, religion, sexual
+  orientation, ethnicity, political beliefs and age are never reported
+  (`doc/04-criterii.md`). Adults-only categories always say that age must be
+  verified by a person.
+- **Allegations stay allegations**, and claims only in tier-3 tabloids are
+  marked as such.
+- **Only the articles.** The model is told not to add what it "knows" about the
+  person, so every line is checkable against a source.
+
+### Cost and running it
+
+About $0.10–0.80 per creator at list price (Selly, the largest, ≈ $0.80);
+`--dry-run` prints the estimate without calling anything. A brief is rebuilt
+only when its inputs changed (articles, prompt, model). Credentials:
+`ant auth login`, or `ANTHROPIC_API_KEY=` in `news-ingestion/.env` (git-ignored;
+see `.env.example`).
+
+### For the team
+
+- `doc/05-dosar-influencer.md` says the dossier carries no risk; risk comes from
+  a campaign brief. This is consistent: the press brief is the news module's
+  own artifact, and each product category is effectively a **preset brief**.
+  A real campaign brief can reuse the same findings with its own exclusions.
+- HTTP for other modules: `GET /api/brief?entity=<id>` (stored brief + cost of a
+  rebuild) and `POST /api/brief?entity=<id>` (build) on the local UI server.
+- Open decisions: the category weights are a first proposal - tune them in
+  `categories.yaml`; whether to run briefs through the Batches API (half
+  price, results within hours) once the roster is large.
 
 ---
 

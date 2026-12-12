@@ -5,16 +5,20 @@
  * cell in flight, and a re-run spends requests just on cells that never
  * checkpointed.
  *
- * Three discovery paths, in order of how much they find:
+ * Four discovery paths. None needs a key:
  *
- *   1. SITEMAPS   every source's own dated article list. No key, no quota,
- *                 no result cap - this is the primary path. Matched on URL
- *                 slug and news title, so only articles that name a creator
- *                 are ever fetched. See adapters/sitemap.ts.
- *   2. SEARCH     the few outlets with a search feed that really filters.
- *                 Full-text, so it also finds body-only mentions.
- *   3. NEWS API   only when NEWS_API_KEY is set. Optional; nothing depends
- *                 on it.
+ *   1. SITEMAPS      every source's own dated article list for the window.
+ *                    Matched on URL slug and news title, so only articles
+ *                    that name a creator are fetched. adapters/sitemap.ts.
+ *   2. SEARCH PAGES  each outlet's own search engine, asked for every
+ *                    creator by name. Full-text - it finds a creator named
+ *                    only in a body - and undated, so it reaches back past
+ *                    the window: everything the outlet ever wrote about
+ *                    them. Paged for as long as the pages keep producing
+ *                    articles that really mention the creator.
+ *                    adapters/sitepage.ts.
+ *   3. SEARCH FEEDS  the few outlets with an RSS search that filters.
+ *   4. NEWS API      only when NEWS_API_KEY is set. Optional.
  *
  * Flags:
  *   --days <n>       how far back to go (default 60)
@@ -22,7 +26,10 @@
  *   --source <id>    one source only (sitemap path)
  *   --refresh        re-walk sitemaps even if the cached URL index is fresh
  *   --no-sitemaps    skip path 1
- *   --no-search      skip path 2
+ *   --no-pages       skip path 2
+ *   --pages <n>      most result pages to read per creator and outlet
+ *                    (default 12; the walk stops earlier on its own)
+ *   --no-search      skip path 3
  *   --probe          report what each source exposes (sitemap roots, search
  *                    feeds that actually filter), then exit
  *   --reset          forget checkpoints and start the sweep over
@@ -53,6 +60,7 @@ import {
   urlIndexFor,
 } from '../adapters/sitemap.js';
 import type { RawItem } from '../adapters/types.js';
+import { probeSearchPage, searchPage, searchTermsFor } from '../adapters/sitepage.js';
 
 const args = process.argv.slice(2);
 const flag = (name: string): string | null => {
@@ -69,6 +77,8 @@ const sourceFilter = flag('--source');
 const refresh = args.includes('--refresh');
 const noSitemaps = args.includes('--no-sitemaps');
 const noSearch = args.includes('--no-search');
+const noPages = args.includes('--no-pages');
+const maxPages = Number(flag('--pages') ?? 12);
 
 // Global ceiling across hosts. The per-host limit (2 at a time, 250ms apart)
 // lives in pipeline/fetch.ts and is what actually protects a publisher.
@@ -114,7 +124,18 @@ if (probeOnly) {
     if (r.ok) usable++;
     console.log(`  ${r.ok ? 'OK  ' : 'FAIL'} ${source.id.padEnd(16)} ${r.detail}`);
   }
-  console.log(`\n${usable} of ${withSearch.length} search feed(s) actually filter\n`);
+  console.log(`\n${usable} of ${withSearch.length} search feed(s) actually filter`);
+
+  const withPage = config.sources.filter((s) => s.search_page);
+  const probeName = config.entities[0]?.display_name ?? 'Selly';
+  console.log(`\nsearch pages - ${withPage.length} configured, asked for "${probeName}"\n`);
+  const pageResults = await Promise.all(
+    withPage.map(async (source) => ({ source, r: await probeSearchPage(source, probeName) })),
+  );
+  for (const { source, r } of pageResults) {
+    console.log(`  ${r.works ? 'OK  ' : 'FAIL'} ${source.id.padEnd(16)} ${r.detail}`);
+  }
+  console.log(`\n${pageResults.filter((x) => x.r.works).length} of ${withPage.length} search page(s) actually filter\n`);
   process.exit(0);
 }
 
@@ -134,6 +155,9 @@ if (entities.length === 0) {
 const apiKey = process.env.NEWS_API_KEY?.trim() || null;
 const provider = PROVIDERS[process.env.NEWS_API_PROVIDER ?? 'gnews'] ?? PROVIDERS.gnews!;
 const searchSources = config.sources.filter((s) => s.search_feed);
+const pageSources = config.sources.filter(
+  (s) => s.search_page && (!flag('--source') || s.id === flag('--source')),
+);
 
 const win = windows(days);
 const runId = `backfill-${new Date().toISOString().replace(/[:.]/g, '-')}`;
@@ -163,6 +187,7 @@ console.log(
   'discovery: ' +
   [
     noSitemaps ? null : `sitemaps of ${sitemapSources.length} source(s)`,
+    noPages ? null : `${pageSources.length} search page(s)`,
     noSearch ? null : `${searchSources.length} search feed(s)`,
     apiKey ? `${provider.id} API` : null,
   ].filter(Boolean).join(' + '),
@@ -175,10 +200,27 @@ const ts = () => new Date().toISOString().slice(11, 19);
 /** Per-creator tally of slug/title candidates, for the closing table. */
 const candidatesByEntity = new Map<string, number>();
 
-function enqueue(items: RawItem[]): Promise<void>[] {
+/** What became of one candidate, as far as the caller needs to know. */
+interface Fate {
+  /** Creators the stored article mentions; empty unless it was stored. */
+  entityIds: string[];
+  kind: 'stored' | 'duplicate' | 'no_entity_match' | 'quarantined' | 'failed' | 'repeat';
+}
+
+/**
+ * URLs already handed to the pipeline in this run. Four discovery paths
+ * and several names per creator find the same article again and again; a
+ * rejected one is not in the seen-index, so without this it is re-fetched
+ * every time it is rediscovered.
+ */
+const tried = new Set<string>();
+
+function enqueue(items: RawItem[]): Promise<Fate>[] {
   if (dryRun) return [];
-  return items.map((item) =>
-    queue.add(async () => {
+  return items.map((item) => {
+    if (tried.has(item.url)) return Promise.resolve<Fate>({ entityIds: [], kind: 'repeat' });
+    tried.add(item.url);
+    return queue.add(async (): Promise<Fate> => {
       const onStage = (_s: Stage, _d: string) => undefined;
       const outcome = await ingestOne(item.url, {
         runId, config, index, skipMedia, onStage,
@@ -192,19 +234,23 @@ function enqueue(items: RawItem[]): Promise<void>[] {
             `${a.published_at.slice(0, 10)} "${a.title.slice(0, 58)}"` +
             (outcome.clusterMembers > 0 ? `  (copy #${outcome.clusterMembers + 1})` : ''),
           );
-          break;
+          return { entityIds: a.entity_ids, kind: 'stored' };
         }
         case 'duplicate': tally.duplicate++; break;
         case 'no_entity_match': tally.noMatch++; break;
         case 'quarantined': tally.quarantined++; break;
         case 'failed':
           tally.failed++;
-          console.log(`${ts()}   x ${outcome.stage}: ${outcome.error.slice(0, 80)}`);
+          failures.set(outcome.stage, (failures.get(outcome.stage) ?? 0) + 1);
           break;
       }
-    }) as Promise<void>,
-  );
+      return { entityIds: [], kind: outcome.kind };
+    }) as Promise<Fate>;
+  });
 }
+
+/** Failures by stage. Thousands of fetches make per-line errors unreadable. */
+const failures = new Map<string, number>();
 
 /* ------------------------------------------------------------------ *
  * path 1 - sitemaps
@@ -276,7 +322,78 @@ if (!noSitemaps) {
 }
 
 /* ------------------------------------------------------------------ *
- * paths 2 and 3 - search feeds and the optional news API
+ * path 2 - search pages (full text, no date window)
+ * ------------------------------------------------------------------ */
+
+/** Per-creator tally of what the search pages produced. */
+const pageHitsByEntity = new Map<string, number>();
+
+if (!noPages && pageSources.length > 0) {
+  console.log(`\n── search pages: ${pageSources.length} outlet(s) x ${entities.length} creator(s), up to ${maxPages} page(s) each\n`);
+
+  // One worker per outlet. Requests to a host are already spaced by the
+  // fetcher, so the outlets can be worked side by side.
+  await Promise.all(pageSources.map(async (source) => {
+    let found = 0;
+    let kept = 0;
+    let refused: string | null = null;
+
+    for (const entity of entities) {
+      if (refused) break;
+      for (const term of searchTermsFor(entity)) {
+        const key = `page|${source.id}|${entity.id}|${term.toLowerCase()}`;
+        if (checkpoints[key]) { tally.skipped++; continue; }
+        tally.cells++;
+
+        const seenUrls = new Set<string>();
+        let cellFound = 0;
+        let cellKept = 0;
+        try {
+          for (let page = 1; page <= maxPages; page++) {
+            const result = await searchPage(source, term, page, seenUrls);
+            for (const url of result.urls) seenUrls.add(url);
+            cellFound += result.urls.length;
+            tally.discovered += result.urls.length;
+            if (result.urls.length === 0) break;
+
+            const fates = await Promise.all(enqueue(result.urls.map((url): RawItem => ({
+              url, title: null, published_at_hint: null,
+              entity_id: entity.id, source_id: source.id, adapter: 'search-page',
+            }))));
+            // A hit is an article that turned out to mention THIS creator
+            // (or one already in the store). A page with none means the
+            // search has drifted into loose matches - stop paying for it.
+            const hits = fates.filter(
+              (f) => f.kind === 'duplicate' || (f.kind === 'stored' && f.entityIds.includes(entity.id)),
+            ).length;
+            cellKept += fates.filter((f) => f.kind === 'stored' && f.entityIds.includes(entity.id)).length;
+            if (dryRun || hits === 0 || !result.hasMore) break;
+          }
+          if (!dryRun) checkpoints[key] = { done: true, found: cellFound, at: new Date().toISOString() };
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          // robots.txt or a block is about the outlet, not this creator:
+          // say it once and leave the outlet alone.
+          if (/robots|HTTP 40[13]|HTTP 429/i.test(message)) { refused = message.slice(0, 70); break; }
+          tally.cellErrors++;
+        }
+        found += cellFound;
+        kept += cellKept;
+        if (cellKept > 0) {
+          pageHitsByEntity.set(entity.id, (pageHitsByEntity.get(entity.id) ?? 0) + cellKept);
+        }
+      }
+      if (!dryRun) await writeState(stateFile.backfill, checkpoints);
+    }
+    console.log(
+      `${ts()} ${source.id.padEnd(14)} search done: ${found} result link(s), ${kept} new article(s)` +
+      (refused ? `  [stopped: ${refused}]` : ''),
+    );
+  }));
+}
+
+/* ------------------------------------------------------------------ *
+ * paths 3 and 4 - search feeds and the optional news API
  * ------------------------------------------------------------------ */
 
 if (!noSearch || apiKey) console.log('\n── search feeds');
@@ -361,6 +478,20 @@ if (candidatesByEntity.size > 0) {
     console.log(`   ${String(n).padStart(4)}  ${config.entityById.get(id)?.display_name ?? id}`);
   }
   console.log(`   ${entities.length - rows.length} creator(s) named in no slug or title`);
+}
+
+if (pageHitsByEntity.size > 0) {
+  console.log('\n── new articles from search pages, by creator');
+  for (const [id, n] of [...pageHitsByEntity.entries()].sort((a, b) => b[1] - a[1])) {
+    console.log(`   ${String(n).padStart(4)}  ${config.entityById.get(id)?.display_name ?? id}`);
+  }
+}
+if (failures.size > 0) {
+  console.log(
+    '\nfailed by stage: ' +
+    [...failures.entries()].map(([stage, n]) => `${stage} ${n}`).join(' · ') +
+    '  (each is in data/dlq/ with its error)',
+  );
 }
 
 const stats = index.stats();

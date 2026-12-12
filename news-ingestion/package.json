@@ -19,16 +19,19 @@
     "query": "tsx src/scripts/query.ts",
     "ui": "tsx src/scripts/ui.ts",
     "start": "tsx src/scripts/backfill.ts --days 60 && tsx src/scripts/live.ts",
-    "roster": "tsx src/scripts/roster.ts"
+    "roster": "tsx src/scripts/roster.ts",
+    "names": "tsx src/scripts/names.ts",
+    "brief": "tsx src/scripts/brief.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@extractus/article-extractor": "^8.0.16",
     "p-queue": "^8.0.1",
     "rss-parser": "^3.13.0",
     "sharp": "^0.33.5",
     "tldts": "^6.1.58",
     "yaml": "^2.6.1",
-    "zod": "^3.23.8",
-    "@extractus/article-extractor": "^8.0.16"
+    "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",
