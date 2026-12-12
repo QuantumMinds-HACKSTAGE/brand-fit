@@ -20,6 +20,12 @@ python tools/label/batch.py status                                # starea cozii
 
 Imaginile unui candidat: `NN_frame.jpg` (cadrul detectorului, 448 px), `NN_hires.jpg` (același moment, tăiat din video la mărime întreagă), `NN_before.jpg` și `NN_after.jpg` (o secundă înainte și după), iar unde detectorul a dat o zonă, `NN_crop.jpg` și `NN_crop_hires.jpg` (zona mărită).
 
+## Ordinea și filtrele (de la detect3)
+
+- Candidații cu `review_priority` (îi pune `tools/detect3`) se dau primii, cel mai mare număr întâi; apoi restul, ca înainte, cel mai nou clip întâi.
+- `fetch ... --detector d3` ia doar candidații al căror `detector` începe cu `d3` (merge cu orice prefix, de exemplu `siglip`).
+- La un candidat cu `peak_exact: true`, cadrele mari se taie exact la `peak`, fără decalajul de o secundă al lui v1.
+
 ## Reguli ale cozii
 
 - Un candidat e într-un singur lot. Un lot netrimis în 30 de minute e considerat abandonat, iar candidații lui se dau următorului care cere.
