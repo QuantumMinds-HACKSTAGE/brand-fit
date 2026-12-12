@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "download"))
 import dl  # noqa: E402  the downloader: Box (ssh to the compute box), yt-dlp install, account list
 from dl import Box, log  # noqa: E402
 
-WORKERS = ["luca", "iosif", "vlad", "costi"]
+WORKERS = ["luca", "iosif", "vlad", "costi", "david-box", "david-pc", "david-pc2", "david-mac"]
 COMMENTS_PER_POST = 20
 FAIL_STREAK_STOP = 5   # this many failed requests in a row: TikTok is probably limiting this IP
 BATCH = 25             # comment results written to the database per call
