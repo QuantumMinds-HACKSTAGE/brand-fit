@@ -100,14 +100,19 @@ class Box:
             f"echo {worker} > {c}/owner; echo mine; else echo taken; fi")
         return r.stdout.strip() == "mine"
 
-    def finish(self, handle: str, complete: bool) -> None:
+    def finish(self, handle: str, complete: bool, worker: str) -> None:
         c = f"{ROOT}/claims/{handle}"
         # An incomplete account is released, so any machine can retry what is missing.
-        self.sh(f"touch {c}/done" if complete else f"rm -rf {c}")
+        # Only the current owner may release it: after a takeover the claim belongs
+        # to another machine and must stay.
+        self.sh(f"touch {c}/done" if complete else
+                f"[ \"$(cat {c}/owner 2>/dev/null)\" = {worker} ] && rm -rf {c}")
 
     def existing_ids(self, handle: str) -> set[str]:
         r = self.sh(f"ls -1 {ROOT}/meta/tiktok/{handle}/ 2>/dev/null")
-        return {n[:-5] for n in r.stdout.split() if n.endswith(".json") and not n.startswith("_")}
+        # `.skipped` marks a post that cannot be downloaded (deleted, private, no video).
+        return {n.rsplit(".", 1)[0] for n in r.stdout.split()
+                if n.endswith((".json", ".skipped")) and not n.startswith("_")}
 
 
 PY = sys.executable  # the Python that has yt-dlp; replaced by ensure_ytdlp() if needed
@@ -200,7 +205,22 @@ def fetch_one(handle: str, post: dict, workdir: Path, box: Box, worker: str) -> 
              if not f.name.endswith((".info.json", ".part", ".ytdl"))]
     info = workdir / f"{vid}.info.json"
     if r.returncode != 0 or not media or not info.exists():
-        return (r.stderr.strip().splitlines() or ["no file produced"])[-1][:200]
+        # Second try with any format: photo posts have no 1080p variant.
+        r = ytdlp("-f", "b", "--write-info-json", "--retries", "5", "--extractor-retries", "5",
+                  "--socket-timeout", "30", "-o", str(workdir / f"{vid}.%(ext)s"),
+                  f"https://www.tiktok.com/@{handle}/video/{vid}")
+        media = [f for f in workdir.glob(f"{vid}.*")
+                 if not f.name.endswith((".info.json", ".part", ".ytdl"))]
+    if r.returncode != 0 or not media or not info.exists():
+        err = (r.stderr.strip().splitlines() or ["no file produced"])[-1][:200]
+        network = ("resolve", "connect", "timed out", "reset", "HTTP Error 5", "429", "curl:")
+        if not any(w.lower() in err.lower() for w in network):
+            # Not a network problem: the post itself cannot be fetched. Record it so the
+            # account can complete instead of being retried forever.
+            mdir = f"{ROOT}/meta/tiktok/{handle}"
+            box.sh(f"mkdir -p {mdir} && echo {json.dumps(err)!r} > {mdir}/{vid}.skipped")
+            return "skipped: " + err
+        return err
     size = sum(f.stat().st_size for f in media)
 
     # Stage first, then move into place, so a half-copied file is never seen as done.
@@ -225,7 +245,7 @@ def do_account(handle: str, a: argparse.Namespace, box: Box, since: int) -> tupl
     """Download one claimed account. Returns (uploaded, failed)."""
     posts = list_account(handle, since)
     if posts is None:
-        box.finish(handle, complete=False)
+        box.finish(handle, complete=False, worker=a.worker)
         return 0, 1
     workdir = Path(a.workdir).expanduser() / handle
     workdir.mkdir(parents=True, exist_ok=True)
@@ -255,10 +275,12 @@ def do_account(handle: str, a: argparse.Namespace, box: Box, since: int) -> tupl
             if result == "ok":
                 ok += 1
                 log(f"[{handle}] {n}/{len(todo)} {vid} ok")
+            elif result.startswith("skipped"):
+                log(f"[{handle}] {n}/{len(todo)} {vid} {result}")
             else:
                 failed += 1
                 log(f"[{handle}] {n}/{len(todo)} {vid} FAILED: {result}")
-    box.finish(handle, complete=(failed == 0 and not a.limit))
+    box.finish(handle, complete=(failed == 0 and not a.limit), worker=a.worker)
     return ok, failed
 
 
