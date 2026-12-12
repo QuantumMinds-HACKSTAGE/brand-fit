@@ -408,6 +408,43 @@ Processing gets real files to code against on hour one instead of day two.
 
 ---
 
+## The roster, and why most of it finds nothing
+
+`config/entities.yaml` is **generated from `tools/download/accounts.txt`** — the
+same 48 TikTok accounts the data team downloads and transcribes. Keeping one
+list matters: if the two drift, the news module and the video module are
+building dossiers on different people.
+
+The catch is that the source file holds **only TikTok handles**, and the press
+does not write `@scsiulia` — it writes the person's name. So every entry
+carries a confidence label:
+
+| label | count | meaning |
+|---|---|---|
+| `confirmed` | 2 | name established independently |
+| `derived` | 20 | the handle is plainly a full name, split mechanically |
+| `handle` | 26 | a nickname or mononym — no press name can be inferred |
+
+**`derived` entries are an inference, not a fact.** They are included because a
+first-plus-last name is specific enough that the risk of catching a different
+person is low — but if an entry shows articles that clearly are not about that
+creator, the *name* is wrong, not the pipeline. Fix `display_name` and
+regenerate.
+
+**`handle` entries will find close to nothing, and that is the correct
+result.** Searching the press for `nebunulajokuri77777` returns nothing because
+no outlet writes that. An empty row in the UI for those creators is **a request
+for information, not a bug**: someone on the team has to supply the real name
+before news coverage can exist for them.
+
+Two things keep a wrong guess from becoming a wrong accusation: the trust gate
+(only allowlisted outlets are ever fetched) and the relevance gate below (a
+chance match is labelled `passing`, never `subject`).
+
+> Regenerate after `accounts.txt` changes. Do not hand-edit one and not the other.
+
+---
+
 ## The relevance gate (schema v2)
 
 The first real backfill stored genuine articles **and** a pile of false positives: a
