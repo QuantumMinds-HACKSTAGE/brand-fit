@@ -201,7 +201,12 @@ const verdicts = new Map<string, ClipMatchRow | null>(
   existsSync(VERDICTS_FILE) ? (Object.entries(JSON.parse(readFileSync(VERDICTS_FILE, "utf8"))) as [string, ClipMatchRow | null][]) : [],
 );
 const verdictKey = (searchedAs: string, videoId: string) => `${norm(searchedAs).trim()}|${videoId}`;
-const saveVerdicts = () => writeFileSync(VERDICTS_FILE, JSON.stringify(Object.fromEntries(verdicts)));
+/** Crește la fiecare lot de verdicte salvat: invalidează cache-ul verificării de fond. */
+let verdictsVersion = 0;
+const saveVerdicts = () => {
+  verdictsVersion++;
+  writeFileSync(VERDICTS_FILE, JSON.stringify(Object.fromEntries(verdicts)));
+};
 
 /**
  * Potrivirea finală a unui clip: cu modelul pornit, doar un candidat confirmat de model; fără model, candidatul.
@@ -597,7 +602,30 @@ const matchConfidence = (s: ClipSearchRow | null) =>
   s ? confidenceOf(s.matches.map((m) => ({ posted_at: postedAt(m.video_id), evidence_type: m.evidence_type }))) : 0;
 const found = (s: ClipSearchRow | null) => !!s && s.matches.length > 0 && s.status !== "declined";
 
+/**
+ * Cache-ul verificării de fond: rezultatul se recalculează doar când s-a schimbat ceva din ce îl compune (clipuri,
+ * verdicte, criterii din brief, momentul verificării). Altfel lista de influenceri ar reface 11 căutări × toate
+ * clipurile pentru fiecare creator, la fiecare cerere.
+ */
+const backgroundCache = new Map<number, { sig: string; value: ReturnType<typeof computeBackground> }>();
+
 export function backgroundOf(influencerId: number) {
+  const sig = [
+    db.version,
+    verdictsVersion,
+    searchDb.seq.search,
+    searchDb.criteria.length,
+    backgroundCheckedAt.get(influencerId) ?? "",
+    influencerById(influencerId)?.is_analyzed ?? false,
+  ].join("|");
+  const hit = backgroundCache.get(influencerId);
+  if (hit && hit.sig === sig) return hit.value;
+  const value = computeBackground(influencerId);
+  backgroundCache.set(influencerId, { sig, value });
+  return value;
+}
+
+function computeBackground(influencerId: number) {
   const inf = influencerById(influencerId);
   const analyzed = !!inf?.is_analyzed;
   const clips = analyzed ? videosOf(influencerId, { processedOnly: true }) : [];
