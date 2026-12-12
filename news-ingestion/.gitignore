@@ -1,0 +1,9 @@
+node_modules/
+
+# data/ is generated. The directory skeleton is tracked via .gitkeep,
+# the contents never are - they are rebuildable from raw/ + the config.
+data/**
+!data/**/.gitkeep
+
+.env
+.env.local

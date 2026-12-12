@@ -1,0 +1,55 @@
+# TRACKED CREATORS
+#
+# ============================ IMPORTANT ============================
+# The entries below are PLACEHOLDERS with invented names, so the fixture
+# articles in fixtures/ can exercise the pipeline without anyone writing
+# fabricated news about a real person.
+#
+# Replace them with the real roster before running against live sources.
+# Everything the module does downstream - risk flags, scores, clusters -
+# is about identifiable people, so the roster is a reviewed list, the same
+# way sources.yaml is.
+# ===================================================================
+#
+# aliases          every written form to match in body text, including
+#                  diacritic variants and the stage name without spaces
+# query_terms      what gets sent to the discovery API during backfill;
+#                  quote full names so the API does not OR the tokens
+# requires_context short or common aliases only count when one of these
+#                  words also appears in the article. Without this, an
+#                  artist called "Mira" matches half the Romanian press.
+
+entities:
+  - id: example-artist-one
+    display_name: Lira Vescan
+    kind: artist
+    aliases:
+      - Lira Vescan
+      - LIRA
+      - Lira V.
+    query_terms:
+      - '"Lira Vescan"'
+    requires_context: [muzica, artist, single, concert, album, label]
+    managed_by: example-label
+
+  - id: example-artist-two
+    display_name: Dorin Pavel
+    kind: artist
+    aliases:
+      - Dorin Pavel
+      - Pavel
+    query_terms:
+      - '"Dorin Pavel"'
+    # "Pavel" is a common Romanian surname, so the bare alias needs context
+    requires_context: [muzica, artist, trupa, concert, album]
+    managed_by: example-label
+
+  - id: example-influencer-one
+    display_name: Ana Toma
+    kind: influencer
+    aliases:
+      - Ana Toma
+      - anatoma
+    query_terms:
+      - '"Ana Toma"'
+    requires_context: [influencer, vlog, YouTube, TikTok, campanie, brand]

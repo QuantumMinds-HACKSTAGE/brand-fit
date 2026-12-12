@@ -1,0 +1,80 @@
+{
+  "id": "afcba35da11baf981cb3fcdca97bbabd17bd1cb9c5b6f1d4e0e8bb111186b764",
+  "schema_version": 1,
+  "entity_ids": [
+    "example-artist-one"
+  ],
+  "mentions": [
+    {
+      "entity_id": "example-artist-one",
+      "surface": "Lira Vescan",
+      "offsets": [
+        [
+          7,
+          18
+        ],
+        [
+          234,
+          245
+        ]
+      ],
+      "count": 2,
+      "in_headline": true
+    }
+  ],
+  "canonical_url": "https://www.reuters.com/lifestyle/lira-vescan-cluj-festival-withdrawal-2026-12-11/",
+  "fetched_url": "https://www.reuters.com/lifestyle/lira-vescan-cluj-festival-withdrawal-2026-12-11/",
+  "source": {
+    "id": "reuters",
+    "name": "Reuters",
+    "domain": "reuters.com",
+    "tier": 1,
+    "lang": "en",
+    "country": "GB"
+  },
+  "title": "Singer Lira Vescan withdraws from Cluj festival lineup",
+  "dek": "Management cites a scheduling conflict; appearance to be rescheduled",
+  "excerpt": "Singer Lira Vescan will not perform at next month festival in Cluj, her management said on Thursday, citing a scheduling conflict with studio work. The statement from her label sai...",
+  "body_text": "Singer Lira Vescan will not perform at next month festival in Cluj, her management said on Thursday, citing a scheduling conflict with studio work. The statement from her label said the appearance would be rescheduled for the spring. Lira Vescan had been announced as a headliner in September. Festival organisers said ticket holders would be contacted directly. No further details were given about the replacement act.",
+  "authors": [
+    "Reuters Staff"
+  ],
+  "published_at": "2026-12-11T14:22:00.000Z",
+  "modified_at": null,
+  "ingested_at": "2026-12-12T09:14:03.000Z",
+  "lang": "en",
+  "images": [
+    {
+      "media_id": "063e8347b7634a7f71f7a41598c8615c110cfad9d9f9cdfff9bf0065d73c84f7",
+      "role": "lead",
+      "path": "media/06/063e8347b7634a7f71f7a41598c8615c110cfad9d9f9cdfff9bf0065d73c84f7.jpg",
+      "mime": "image/jpeg",
+      "width": 1200,
+      "height": 800,
+      "bytes": 184320,
+      "alt": "Performer on stage under blue lighting",
+      "credit": "Reuters",
+      "source_url": "https://www.reuters.com/resizer/lira-cluj-2026.jpg"
+    }
+  ],
+  "dedup": {
+    "simhash": "9f3a1c0b7e2d4856",
+    "cluster_id": "syn-a1b2c3d4",
+    "is_canonical_in_cluster": true,
+    "similarity_to_canonical": 1.0
+  },
+  "quality": {
+    "extraction_confidence": 0.95,
+    "word_count": 66,
+    "is_paywalled": false,
+    "is_opinion": false
+  },
+  "provenance": {
+    "adapter": "gnews",
+    "http_status": 200,
+    "raw_path": "raw/af/afcba35da11baf981cb3fcdca97bbabd17bd1cb9c5b6f1d4e0e8bb111186b764.html.gz",
+    "run_id": "backfill-2026-12-11T22-30",
+    "fetched_at": "2026-12-12T09:14:01.000Z"
+  },
+  "ingest_status": "ok"
+}

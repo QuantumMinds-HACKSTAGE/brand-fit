@@ -1,0 +1,63 @@
+{
+  "id": "aa23278bf8138df9119fb640ab4fca23adf8ffb723dd18a61a72a84043099121",
+  "schema_version": 1,
+  "entity_ids": [
+    "example-artist-one"
+  ],
+  "mentions": [
+    {
+      "entity_id": "example-artist-one",
+      "surface": "Lira Vescan",
+      "offsets": [
+        [
+          72,
+          83
+        ]
+      ],
+      "count": 1,
+      "in_headline": true
+    }
+  ],
+  "canonical_url": "https://variety.com/2026/music/opinion/festival-cancellations-column-1236112/",
+  "fetched_url": "https://variety.com/2026/music/opinion/festival-cancellations-column-1236112/",
+  "source": {
+    "id": "variety",
+    "name": "Variety",
+    "domain": "variety.com",
+    "tier": 2,
+    "lang": "en",
+    "country": "US"
+  },
+  "title": "Why Festival Cancellations Keep Catching Promoters Off Guard",
+  "dek": null,
+  "excerpt": "Another headliner is gone, and once again the promoters found out late. Lira Vescan is only the latest name to come off a lineup this season....",
+  "body_text": "Another headliner is gone, and once again the promoters found out late. Lira Vescan is only the latest name to come off a lineup this season.",
+  "authors": [
+    "J. Whitford"
+  ],
+  "published_at": "2026-12-12T07:30:00.000Z",
+  "modified_at": "2026-12-12T08:02:00.000Z",
+  "ingested_at": "2026-12-12T09:14:03.000Z",
+  "lang": "en",
+  "images": [],
+  "dedup": {
+    "simhash": "c7a20f91b4e68d33",
+    "cluster_id": "syn-bb01f4c7",
+    "is_canonical_in_cluster": true,
+    "similarity_to_canonical": 1.0
+  },
+  "quality": {
+    "extraction_confidence": 0.42,
+    "word_count": 26,
+    "is_paywalled": true,
+    "is_opinion": true
+  },
+  "provenance": {
+    "adapter": "rss",
+    "http_status": 200,
+    "raw_path": "raw/aa/aa23278bf8138df9119fb640ab4fca23adf8ffb723dd18a61a72a84043099121.html.gz",
+    "run_id": "live-2026-12-12T09-00",
+    "fetched_at": "2026-12-12T09:14:01.000Z"
+  },
+  "ingest_status": "partial"
+}
