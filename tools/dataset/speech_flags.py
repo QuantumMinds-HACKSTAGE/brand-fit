@@ -8,7 +8,9 @@ For every transcribed clip, each sentence is checked against the keyword lists i
      "terms": ["matched words"], "status": "candidate", "time_precision": "sentence_estimate"}
 
 Whisper gives times per segment (often 20-30 s long), not per sentence, so a sentence's time is
-estimated from its position inside the segment; expect an error of a few seconds. A flag is a
+estimated from its position inside the segment; expect an error of a few seconds. When tools/transcribe/voice_levels.py has
+measured the clip, the flag also carries `voice` (main, background, unclear), `level_db` (level of
+the words around it relative to the clip's main voice) and the exact time of the word. A flag is a
 KEYWORD HIT, not a judgment: the word was said (or Whisper heard it). It says nothing about
 context or about the person.
 
@@ -63,11 +65,37 @@ def sentences(seg: dict):
             yield (round(s + (e - s) * m.start() / n, 1), round(s + (e - s) * m.end() / n, 1), t)
 
 
+BACKGROUND_DB, MAIN_DB = -10.0, -6.0   # relative to the clip's main voice level; not calibrated on labelled cases
+
+
+def add_voice(flags: list[dict], voice: dict | None) -> None:
+    """Mark each flag main / background / unclear from the word levels of voice_levels.py, and
+    replace the estimated sentence time with the time of the matched words when they are found."""
+    if not voice or not voice.get("words"):
+        return
+    words = [(w["s"], w["e"], norm(w["w"]).strip(".,!?…\"'():;- "), w["p"], w["db"]) for w in voice["words"]]
+    for fl in flags:
+        first = {t.split()[0] for t in fl["terms"]}
+        near = [w for w in words if w[2] and any(w[2] == t or w[2].startswith(t) for t in first)
+                and fl["start"] - 8 <= w[0] <= fl["end"] + 8]
+        if not near:
+            # Whisper did not write the word on the second listening: often faint or doubtful speech.
+            fl.update({"voice": "unclear", "voice_note": "word not heard again on the word-level pass"})
+            continue
+        w = min(near, key=lambda x: abs(x[0] - fl["start"]))
+        around = [x[4] for x in words if w[0] - 1.5 <= x[0] <= w[1] + 1.5]
+        level = sum(around) / len(around)
+        fl.update({"start": w[0], "end": w[1], "time_precision": "word", "level_db": round(level, 1),
+                   "word_probability": w[3],
+                   "voice": "background" if level <= BACKGROUND_DB else "main" if level >= MAIN_DB else "unclear"})
+
+
 def main() -> None:
     lex = load_lexicons()
     out_all = (ROOT / "dataset" / "analysis" / "speech_flags.jsonl").open("w", encoding="utf-8")
     clips = with_flags = 0
     per_cat = Counter()
+    voices = Counter()
     for f in sorted((ROOT / "transcripts").glob("*/*/*.json")):
         platform, handle, vid = f.parts[-3], f.parts[-2], f.stem
         try:
@@ -83,8 +111,16 @@ def main() -> None:
                     if terms:
                         flags.append({"category": cat, "start": s, "end": e, "text": t, "terms": terms,
                                       "status": "candidate", "time_precision": "sentence_estimate"})
+        vf = ROOT / "voice_levels" / platform / handle / f"{vid}.json"
+        if flags and vf.exists():
+            try:
+                add_voice(flags, json.loads(vf.read_text("utf-8")))
+            except Exception:  # noqa: BLE001
+                pass
         clips += 1
         with_flags += bool(flags)
+        for fl in flags:
+            voices[fl.get("voice", "not measured")] += 1
         for fl in flags:
             per_cat[fl["category"]] += 1
             out_all.write(json.dumps({"platform": platform, "handle": handle, "video_id": vid} | fl,
@@ -97,7 +133,7 @@ def main() -> None:
                                    "flags": flags}, ensure_ascii=False, indent=1), "utf-8")
         tmp.replace(dst)
     out_all.close()
-    print(f"clips {clips}, with at least one flag {with_flags}, flags per category {dict(per_cat)}")
+    print(f"clips {clips}, with at least one flag {with_flags}, flags per category {dict(per_cat)}, voice {dict(voices)}")
 
 
 if __name__ == "__main__":

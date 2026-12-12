@@ -130,7 +130,8 @@ O detecție poate avea trei câmpuri în plus față de contractul din `02` (ad�
 
 1. La 2026-12-12: 1.044 de marcaje în 662 de clipuri din 7.047 (profanity 656, alcohol 174, politics 118, tobacco_vape 62, gambling 34).
 2. Timpul e estimat. Whisper dă timpi pe segment (adesea 20–30 s), iar propoziția e plasată după poziția ei în segment; eroarea poate fi de câteva secunde.
-3. Un marcaj spune că acel cuvânt a fost rostit (sau că Whisper a auzit asta). Nu spune nimic despre context sau despre persoană: „politics” înseamnă că s-a pomenit un termen politic, nu o opinie.
+3. **Voce principală sau fundal.** Whisper scrie și vorbele abia auzite ale altor oameni (masa vecină dintr-un restaurant), iar un cuvânt din liste rostit în fundal marca greșit clipul. `tools/transcribe/voice_levels.py` ascultă încă o dată clipurile cu marcaje, cu timp pe cuvânt, și măsoară nivelul sunetului sub fiecare cuvânt față de vocea principală a clipului (`voice_levels/tiktok/<handle>/<video_id>.json`). Marcajul primește `voice` (`main`, `background`, `unclear`), `level_db`, `word_probability` și timpul exact al cuvântului (`time_precision = word`). Pragurile (sub −10 dB fundal, peste −6 dB principal) nu sunt încă verificate pe cazuri cunoscute. `unclear` cu nota „word not heard again” înseamnă că la a doua ascultare cuvântul nu a mai fost transcris.
+4. Un marcaj spune că acel cuvânt a fost rostit (sau că Whisper a auzit asta). Nu spune nimic despre context sau despre persoană: „politics” înseamnă că s-a pomenit un termen politic, nu o opinie.
 
 ## 3. Validarea unei înregistrări
 
