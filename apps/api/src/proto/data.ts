@@ -101,6 +101,8 @@ export interface CampaignRow {
   created_at: string;
   /** Influencerii scoși de un om din această campanie: nu se scorează și nu apar în clasament sau în echipă. */
   excluded_influencers?: number[];
+  /** Lista aleasă de un om: dacă există, doar acești influenceri se scorează pentru campanie. */
+  included_influencers?: number[];
 }
 
 export interface ScoreRow {

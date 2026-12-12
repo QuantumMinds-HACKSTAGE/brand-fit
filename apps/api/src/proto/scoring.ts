@@ -57,7 +57,9 @@ export function riskOf(c: CampaignRow, influencerId: number): RiskInfo {
     const r = conditionMatches(influencerId, ex.condition);
     if (!r.matches.length) continue;
     // excludere hard: o potrivire recentă (fereastra din condiție sau 90 de zile) pune scorul pe 0
-    const recent = r.matches.some((m) => Date.now() - Date.parse(m.posted_at) <= (r.windowDays ?? 90) * DAY);
+    // doar o dovadă verificată exclude: o potrivire „ambiguu” (cuvânt găsit, neconfirmat de model sau de un om) scade
+    // scorul după încredere, dar nu pune pe nimeni pe 0 pentru o acuzație neverificată
+    const recent = r.matches.some((m) => m.evidence_type !== "ambiguu" && Date.now() - Date.parse(m.posted_at) <= (r.windowDays ?? 90) * DAY);
     const hard = ex.hard && recent;
     consider(hard ? 1 : ex.severity * r.confidence, {
       criterion_id: null,
@@ -107,7 +109,8 @@ function explanationText(
 /** Recalculează și salvează scorurile unei campanii (campaign_scores). */
 export function scoreCampaign(c: CampaignRow): ScoreRow[] {
   const excluded = new Set(c.excluded_influencers ?? []);
-  const analyzed = db.influencers.filter((i) => i.is_analyzed && !excluded.has(i.id));
+  const included = c.included_influencers?.length ? new Set(c.included_influencers) : null;
+  const analyzed = db.influencers.filter((i) => i.is_analyzed && !excluded.has(i.id) && (!included || included.has(i.id)));
   const risks = new Map(analyzed.map((i) => [i.id, riskOf(c, i.id)]));
   const rows: ScoreRow[] = analyzed.map((inf) => {
     const unverified: string[] = [];
