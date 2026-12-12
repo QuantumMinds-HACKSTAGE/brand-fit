@@ -4,7 +4,10 @@
 import { LAMBDA_BY_SENSITIVITY, ParsedBrief, type Sensitivity } from "@brand-fit/shared";
 import { RESERVED, type AlertRow, type CampaignRow, type CriterionRow, type DossierRow, type EdgeRow, type InfluencerRow, type InteractionRow, type RunRow, type ScoreRow, type VideoRow } from "./data";
 import {
+  BACKGROUND_FLAGS,
   addCustomCriterion,
+  backgroundCheckedAt,
+  backgroundOf,
   checkNewClip,
   clipMatchesCondition,
   conditionMatches,
@@ -135,6 +138,24 @@ function influencer(i: InfluencerRow): Record<string, unknown> {
       return s ? scoreResult(s) : null;
     },
     customCriteria: () => customCriteriaOf(i.id).map(customCriterion),
+    backgroundCheck: () => backgroundCheck(i.id),
+  };
+}
+
+function backgroundCheck(influencerId: number) {
+  const b = backgroundOf(influencerId);
+  return {
+    status: up(b.status),
+    checkedAt: b.checked_at,
+    clipsSearched: b.clips_searched,
+    summary: b.summary,
+    items: b.items.map((it) => ({
+      key: it.key,
+      label: it.label,
+      source: it.source,
+      confidence: it.confidence,
+      search: it.search ? { ...clipSearch(it.search), id: `${influencerId}-${it.key}` } : null,
+    })),
   };
 }
 
@@ -309,6 +330,7 @@ function processOne(videoId: string): Processed {
     out.edgeChanges.push(recomputeEdge(infId, x.dst_id));
   }
   setComputed(infId);
+  backgroundCheckedAt.set(infId, nowIso());
   out.customHits = checkNewClip(infId, v.id).map((h) => ({ criterionId: h.criterion.id, question: h.criterion.question, quote: h.quote }));
   for (const q of quiet) {
     const m = clipMatchesCondition(v.id, q.condition);
@@ -536,6 +558,7 @@ const campaignOrThrow = (id: string) => {
 export const rootValue = {
   // Query
   criteria: () => db.criteria.map(criterion),
+  backgroundFlags: () => BACKGROUND_FLAGS,
   influencers: ({ inRoster }: { inRoster?: boolean | null }) =>
     db.influencers.filter((i) => inRoster == null || i.in_roster === inRoster).map(influencer),
   influencer: ({ id }: { id: string }) => {
@@ -547,7 +570,8 @@ export const rootValue = {
     const edges = db.edges.filter((e) => e.weight >= minWeight || e.affinity >= minWeight);
     const ids = new Set(edges.flatMap((e) => [e.src_id, e.dst_id]));
     const nodes = db.influencers
-      .filter((i) => i.is_analyzed || ids.has(i.id))
+      // conturile adăugate apar imediat, ca noduri „în coadă” (02, „Adăugarea unui influencer”)
+      .filter((i) => i.is_analyzed || i.tracked || ids.has(i.id))
       .map((i) => {
         const s = cid ? scoreOf(cid, i.id) : null;
         return {
@@ -556,6 +580,7 @@ export const rootValue = {
           platform: up(i.platform),
           inRoster: i.in_roster,
           isAnalyzed: i.is_analyzed,
+          tracked: i.tracked,
           followers: i.followers,
           score: s?.score ?? null,
           risk: s?.risk ?? null,
@@ -714,6 +739,13 @@ export const rootValue = {
     return customCriterion(addCustomCriterion(Number(influencerId), question));
   },
   removeCustomCriterion: ({ id }: { id: string }) => removeCustomCriterion(Number(id)),
+  runBackgroundCheck: async ({ influencerId }: { influencerId: string }) => {
+    const i = influencerById(Number(influencerId));
+    if (!i) throw new Error(`Influencerul ${influencerId} nu există.`);
+    await sleep(1000);
+    if (i.is_analyzed) backgroundCheckedAt.set(i.id, nowIso());
+    return backgroundCheck(i.id);
+  },
 };
 
 // ---------------------------------------------------------------------------

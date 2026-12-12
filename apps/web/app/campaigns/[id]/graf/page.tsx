@@ -232,6 +232,9 @@ function Legend() {
           <span className="h-3 w-3 rounded-full border border-dashed border-slate-400 bg-slate-200" /> extern, neanalizat
         </span>
         <span className="flex items-center gap-1.5">
+          <span className="h-3 w-3 rounded-full border-2 border-dotted border-sky-600 bg-sky-100" /> adăugat, în coadă
+        </span>
+        <span className="flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-full border-[3px] border-rose-600 bg-white" /> risc propriu ≥ 0.3 (din condițiile excluse)
         </span>
         <span className="flex items-center gap-1.5">

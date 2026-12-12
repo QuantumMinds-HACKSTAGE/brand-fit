@@ -16,6 +16,7 @@ import { useActivity, useRefetchOnActivity } from "@/components/activity/Activit
 import { ScoreExplanation } from "@/components/campaigns/ScoreExplanation";
 import { ClipSearch } from "@/components/dossier/ClipSearch";
 import { DossierView } from "@/components/dossier/DossierView";
+import { BackgroundCheckCard } from "@/components/influencers/BackgroundCheckCard";
 import { Button, Card, ErrorBox, EvidenceBadge, Hint, Loading, Pill, ScoreBar, SeverityBadge, LiveScore, useCriteriaNames } from "@/components/ui";
 import { DATA_MODE } from "@/lib/urql";
 import { ALERT_TYPE_LABEL, INTERACTION_LABEL, PLATFORM_LABEL, accountStatus, fmtAgo, fmtCount, fmtDate, fmtPct, fmtScore } from "@/lib/format";
@@ -103,6 +104,7 @@ function InfluencerPage() {
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
             <div className="min-w-0 space-y-5">
               <Pipeline inf={inf} />
+              <BackgroundCheckCard influencerId={inf.id} />
               <ClipSearch influencerId={inf.id} handle={inf.handle} highlightCriterionId={customId != null ? String(customId) : null} />
             </div>
             <div className="space-y-5">
@@ -115,6 +117,7 @@ function InfluencerPage() {
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-w-0 space-y-5">
+            <BackgroundCheckCard influencerId={inf.id} />
             <ClipSearch influencerId={inf.id} handle={inf.handle} highlightCriterionId={customId != null ? String(customId) : null} />
             <DossierView profile={inf.profile} entries={inf.dossier} highlight={highlight} />
           </div>

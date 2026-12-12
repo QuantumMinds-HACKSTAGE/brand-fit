@@ -205,7 +205,7 @@ export function clipMatchesCondition(videoId: string, condition: string) {
 // ---------------------------------------------------------------------------
 // Căutarea completă: răspunsul se compune în cod, din numărul de potriviri
 
-export function runSearch(influencerId: number, question: string, customCriterionId: number | null = null): ClipSearchRow {
+export function runSearch(influencerId: number, question: string, customCriterionId: number | null = null, persist = true): ClipSearchRow {
   const q = question.trim();
   if (!q) throw new Error("Scrie ce să caut în clipuri.");
   if (q.length > 300) throw new Error("Întrebarea e prea lungă (maxim 300 de caractere).");
@@ -231,7 +231,7 @@ export function runSearch(influencerId: number, question: string, customCriterio
   }
 
   const row: ClipSearchRow = {
-    id: searchDb.seq.search++,
+    id: persist ? searchDb.seq.search++ : 0,
     influencer_id: influencerId,
     custom_criterion_id: customCriterionId,
     question: q,
@@ -242,7 +242,7 @@ export function runSearch(influencerId: number, question: string, customCriterio
     matches,
     created_at: nowIso(),
   };
-  searchDb.searches.push(row);
+  if (persist) searchDb.searches.push(row);
   return row;
 }
 
@@ -283,6 +283,93 @@ export function checkNewClip(influencerId: number, videoId: string) {
     hits.push({ criterion: c, quote: m.quote });
   }
   return hits;
+}
+
+// ---------------------------------------------------------------------------
+// Verificarea de fond (04): semnalele standard și întrebările din brief, independentă de campanii
+
+export const BACKGROUND_FLAGS = [
+  { key: "alcool", label: "Alcool", question: "Apare alcool în clipuri?" },
+  { key: "tutun_vape", label: "Tutun sau vape", question: "Apar tutun sau vape în clipuri?" },
+  { key: "pariuri", label: "Pariuri", question: "Apar pariuri sau case de pariuri în clipuri?" },
+  { key: "droguri", label: "Droguri", question: "Apar droguri în clipuri?" },
+  { key: "violenta", label: "Violență", question: "Apare violență în clipuri?" },
+  { key: "continut_sexual", label: "Conținut sexual explicit", question: "Apare conținut sexual explicit în clipuri?" },
+  { key: "continut_politic", label: "Subiecte politice", question: "Apar subiecte politice în clipuri?" },
+  { key: "controversa", label: "Controverse", question: "Apar controverse sau scandaluri în jurul clipurilor?" },
+  { key: "gest_obscen", label: "Gesturi obscene", question: "Apar gesturi obscene în clipuri?" },
+  { key: "simbol_controversat", label: "Simboluri controversate", question: "Apar simboluri controversate sau ofensatoare în clipuri?" },
+];
+
+/** Momentul ultimei verificări: după fiecare clip procesat sau la runBackgroundCheck. */
+export const backgroundCheckedAt = new Map<number, string>();
+
+export interface BackgroundItemRow {
+  key: string;
+  label: string;
+  source: "standard" | "brief";
+  search: ClipSearchRow | null;
+  confidence: number;
+}
+
+const postedAt = (videoId: string) => db.videos.find((v) => v.id === videoId)?.posted_at ?? nowIso();
+const matchConfidence = (s: ClipSearchRow | null) =>
+  s ? confidenceOf(s.matches.map((m) => ({ posted_at: postedAt(m.video_id), evidence_type: m.evidence_type }))) : 0;
+const found = (s: ClipSearchRow | null) => !!s && s.matches.length > 0 && s.status !== "declined";
+
+export function backgroundOf(influencerId: number) {
+  const inf = influencerById(influencerId);
+  const analyzed = !!inf?.is_analyzed;
+  const clips = analyzed ? videosOf(influencerId, { processedOnly: true }) : [];
+  const checkedAt = analyzed ? (backgroundCheckedAt.get(influencerId) ?? clips[0]?.processed_at ?? nowIso()) : null;
+  const items: BackgroundItemRow[] = [
+    ...BACKGROUND_FLAGS.map((f) => {
+      const search = analyzed ? { ...runSearch(influencerId, f.question, null, false), id: -1, created_at: checkedAt! } : null;
+      return { key: f.key, label: f.label, source: "standard" as const, search, confidence: matchConfidence(search) };
+    }),
+    ...customCriteriaOf(influencerId).map((c) => {
+      const search = searchById(c.last_search_id);
+      return { key: `brief:${c.id}`, label: c.question, source: "brief" as const, search, confidence: matchConfidence(search) };
+    }),
+  ];
+  // întâi cele găsite (după încredere), apoi restul în ordinea din listă
+  items.sort((a, b) => Number(found(b.search)) - Number(found(a.search)) || (found(a.search) ? b.confidence - a.confidence : 0));
+  return { status: analyzed ? ("done" as const) : ("pending" as const), checked_at: checkedAt, clips_searched: clips.length, items, summary: analyzed ? summaryOf(items, clips.length) : null };
+}
+
+const TYPE_TEXT: Record<string, string> = {
+  reclama_marcata: "reclamă marcată",
+  mentiune_explicita: "spus sau scris explicit",
+  frame: "doar în imagine",
+  ambiguu: "ambiguu",
+};
+const clipWord = (n: number) => (n === 1 ? "un clip" : `${n} clipuri`);
+
+/** Rezumatul în limbaj natural. În API îl scrie LLM-ul din aceleași rezultate; aici se compune în cod. */
+function summaryOf(items: BackgroundItemRow[], n: number) {
+  const std = items.filter((i) => i.source === "standard");
+  const hits = std.filter((i) => found(i.search));
+  const parts: string[] = [`Am verificat ${std.length} semnale în ${clipWord(n)} procesate.`];
+  if (!hits.length) parts.push("Niciunul nu a fost găsit; asta înseamnă „negăsit în clipurile analizate”, nu o garanție.");
+  for (const h of hits) {
+    const m = h.search!.matches;
+    const types = [...new Set(m.map((x) => x.evidence_type))];
+    const weak = types.every((t) => t === "frame" || t === "ambiguu");
+    parts.push(
+      `${h.label}: apare în ${clipWord(m.length)} din ${n} (${types.map((t) => TYPE_TEXT[t]).join(", ")}), de exemplu „${m[0].quote}”${weak ? "; dovezile sunt doar vizuale sau ambigue, deci de verificat de un om" : ""}.`,
+    );
+  }
+  if (hits.length && hits.length < std.length) parts.push(`Negăsite: ${std.filter((i) => !found(i.search)).map((i) => i.label.toLowerCase()).join(", ")}.`);
+  const brief = items.filter((i) => i.source === "brief");
+  if (brief.length) {
+    const bf = brief.filter((i) => found(i.search));
+    parts.push(
+      bf.length
+        ? `Din brief-ul de urmărire, ${bf.length} din ${brief.length} întrebări au răspunsuri în clipuri: ${bf.map((i) => `„${i.label}” (${clipWord(i.search!.matches.length)})`).join(", ")}.`
+        : `Pentru ${brief.length === 1 ? "întrebarea" : `cele ${brief.length} întrebări`} din brief-ul de urmărire nu au fost găsite clipuri relevante.`,
+    );
+  }
+  return parts.join(" ");
 }
 
 // Un criteriu urmărit în starea inițială, ca demo-ul să arate alerta după o rulare de monitorizare:

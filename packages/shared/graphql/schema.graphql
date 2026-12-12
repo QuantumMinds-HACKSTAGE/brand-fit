@@ -11,6 +11,7 @@ enum Severity { MARE MEDIE INFORMATIV }
 enum RunTrigger { SCHEDULE MANUAL_ALL MANUAL_ONE }
 enum RunStatus { RUNNING DONE FAILED }
 enum EvidenceType { RECLAMA_MARCATA MENTIUNE_EXPLICITA FRAME AMBIGUU }
+enum CheckStatus { PENDING DONE }
 
 type Criterion {
   id: ID!
@@ -44,6 +45,7 @@ type Influencer {
   alerts(unread: Boolean): [Alert!]!
   score(campaignId: ID!): ScoreResult
   customCriteria: [CustomCriterion!]!   # criteriile urmărite pentru acest influencer (14)
+  backgroundCheck: BackgroundCheck!     # verificarea de fond (04), independentă de campanii
 }
 
 type InfluencerMetrics {
@@ -82,6 +84,28 @@ type ClipSearch {
   clipsSearched: Int!
   matches: [ClipMatch!]!        # cel mai recent clip primul
   createdAt: DateTime!
+}
+
+type BackgroundFlag {
+  key: ID!                      # alcool, pariuri, ... (04, „Verificarea de fond”)
+  label: String!
+  question: String!             # întrebarea căutată în clipuri
+}
+
+type BackgroundItem {
+  key: String!                  # cheia semnalului standard sau „brief:<id criteriu urmărit>”
+  label: String!
+  source: String!               # standard | brief
+  search: ClipSearch            # null cât timp contul nu are clipuri procesate
+  confidence: Float!            # noisy-OR din tipurile dovezilor, cu decay (05); 0 fără potriviri
+}
+
+type BackgroundCheck {
+  status: CheckStatus!          # PENDING până la primele clipuri procesate
+  checkedAt: DateTime
+  clipsSearched: Int!
+  summary: String               # 3–6 propoziții în limbaj natural, scrise de LLM din items; cifrele vin din cod
+  items: [BackgroundItem!]!     # întâi cele găsite, apoi cele negăsite
 }
 
 type CustomCriterion {
@@ -139,6 +163,7 @@ type GraphNode {
   platform: Platform!
   inRoster: Boolean!
   isAnalyzed: Boolean!
+  tracked: Boolean!             # true și isAnalyzed false: adăugat, în coadă pentru analiză
   followers: Float
   score: Float                  # doar când graph() primește campaignId
   risk: Float
@@ -266,6 +291,7 @@ input CriterionInput {
 
 type Query {
   criteria: [Criterion!]!
+  backgroundFlags: [BackgroundFlag!]!
   influencers(inRoster: Boolean): [Influencer!]!
   influencer(id: ID!): Influencer
   graph(minWeight: Float = 0.1, campaignId: ID): Graph!
@@ -291,6 +317,7 @@ type Mutation {
   searchClips(influencerId: ID!, question: String!): ClipSearch!                # căutare ad-hoc în clipurile unui influencer
   addCustomCriterion(influencerId: ID!, question: String!): CustomCriterion!   # salvează întrebarea și rulează prima căutare
   removeCustomCriterion(id: ID!): Boolean!
+  runBackgroundCheck(influencerId: ID!): BackgroundCheck!                       # reface verificarea de fond pe toate clipurile procesate
 }
 
 type Subscription {

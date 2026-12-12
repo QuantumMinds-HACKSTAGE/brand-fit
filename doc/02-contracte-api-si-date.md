@@ -186,6 +186,17 @@ CREATE TABLE clip_searches (
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Verificarea de fond a unui influencer (04): semnalele standard și întrebările din brief, independent de campanii.
+-- Rezultatele per semnal sunt rânduri în clip_searches; aici stă doar ultimul rezumat.
+
+CREATE TABLE background_checks (
+  influencer_id  INT PRIMARY KEY REFERENCES influencers(id),
+  search_ids     JSONB NOT NULL DEFAULT '{}',   -- {cheie semnal sau brief:<id>: clip_searches.id}
+  summary        TEXT,                          -- scris de LLM din rezultate; cifrele din cod
+  clips_searched INT NOT NULL DEFAULT 0,
+  checked_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Riscul pentru campanii: condițiile excluse din brief, căutate în clipuri (04, 14).
 -- Rezultatul se păstrează per (condiție, clip), ca o condiție deja căutată să se refolosească între campanii.
 
@@ -479,6 +490,8 @@ Mutația `addInfluencer` pune un cont în coadă pentru descărcare și analiză
 2. Se setează `tracked = true`, `watch_brief`, `display_name` și `in_roster` din input.
 3. Fiecare element din `questions` trece prin planul din `14` (`ClipQueryPlan`). Cele `ok` sau `reframed` devin `custom_criteria`; cele `declined` nu se salvează și se întorc în `declined`, cu motivul. Site-ul împarte brief-ul în întrebări și le arată omului înainte de trimitere.
 4. Cât timp contul nu are clipuri procesate, `lastSearch` al criteriilor lui e `null`. Prima căutare rulează după procesare, ca la orice criteriu urmărit.
+5. Contul apare imediat în graf, ca nod „în coadă” (`GraphNode.tracked = true`, `isAnalyzed = false`), fără scor; muchiile apar odată cu clipurile procesate.
+6. Verificarea de fond (`Influencer.backgroundCheck`, `04`) are `status = PENDING` până la primele clipuri procesate. Apoi se face pe toate clipurile procesate și se reface după fiecare clip nou sau la `runBackgroundCheck`.
 
 **DE LEGAT:** descărcarea (`tools/download`) citește azi `accounts.txt`; trebuie să preia și conturile cu `tracked = true`.
 
@@ -507,6 +520,7 @@ enum Severity { MARE MEDIE INFORMATIV }
 enum RunTrigger { SCHEDULE MANUAL_ALL MANUAL_ONE }
 enum RunStatus { RUNNING DONE FAILED }
 enum EvidenceType { RECLAMA_MARCATA MENTIUNE_EXPLICITA FRAME AMBIGUU }
+enum CheckStatus { PENDING DONE }
 
 type Criterion {
   id: ID!
@@ -540,6 +554,7 @@ type Influencer {
   alerts(unread: Boolean): [Alert!]!
   score(campaignId: ID!): ScoreResult
   customCriteria: [CustomCriterion!]!   # criteriile urmărite pentru acest influencer (14)
+  backgroundCheck: BackgroundCheck!     # verificarea de fond (04), independentă de campanii
 }
 
 type InfluencerMetrics {
@@ -609,6 +624,7 @@ type GraphNode {
   platform: Platform!
   inRoster: Boolean!
   isAnalyzed: Boolean!
+  tracked: Boolean!             # true și isAnalyzed false: adăugat, în coadă pentru analiză
   followers: Float
   score: Float                  # doar când graph() primește campaignId
   risk: Float
@@ -661,6 +677,28 @@ type ClipSearch {
   clipsSearched: Int!
   matches: [ClipMatch!]!        # cel mai recent clip primul
   createdAt: DateTime!
+}
+
+type BackgroundFlag {
+  key: ID!                      # alcool, pariuri, ... (04, „Verificarea de fond”)
+  label: String!
+  question: String!             # întrebarea căutată în clipuri
+}
+
+type BackgroundItem {
+  key: String!                  # cheia semnalului standard sau „brief:<id criteriu urmărit>”
+  label: String!
+  source: String!               # standard | brief
+  search: ClipSearch            # null cât timp contul nu are clipuri procesate
+  confidence: Float!            # noisy-OR din tipurile dovezilor, cu decay (05); 0 fără potriviri
+}
+
+type BackgroundCheck {
+  status: CheckStatus!          # PENDING până la primele clipuri procesate
+  checkedAt: DateTime
+  clipsSearched: Int!
+  summary: String               # 3–6 propoziții în limbaj natural, scrise de LLM din items; cifrele vin din cod
+  items: [BackgroundItem!]!     # întâi cele găsite, apoi cele negăsite
 }
 
 type CustomCriterion {
@@ -762,6 +800,7 @@ input CriterionInput {
 
 type Query {
   criteria: [Criterion!]!
+  backgroundFlags: [BackgroundFlag!]!
   influencers(inRoster: Boolean): [Influencer!]!
   influencer(id: ID!): Influencer
   graph(minWeight: Float = 0.1, campaignId: ID): Graph!
@@ -787,6 +826,7 @@ type Mutation {
   searchClips(influencerId: ID!, question: String!): ClipSearch!                # căutare ad-hoc în clipurile unui influencer
   addCustomCriterion(influencerId: ID!, question: String!): CustomCriterion!   # salvează întrebarea și rulează prima căutare
   removeCustomCriterion(id: ID!): Boolean!
+  runBackgroundCheck(influencerId: ID!): BackgroundCheck!                       # reface verificarea de fond pe toate clipurile procesate
 }
 
 type Subscription {
