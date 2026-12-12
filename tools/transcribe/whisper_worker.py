@@ -129,16 +129,21 @@ def transcribe(engine, vid: str, wav: Path, worker: str) -> dict:
 
 
 def main() -> None:
+    global KEY
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--worker", required=True, help="your name, shown in status")
     ap.add_argument("--batch", type=int, default=20, help="clips taken from the queue at a time")
     ap.add_argument("--limit", type=int, default=0, help="stop after N clips (testing)")
+    ap.add_argument("--key", default=str(KEY), help="ssh private key for the compute box")
+    ap.add_argument("--workdir", default=str(Path.home() / "brandfit-stt"),
+                    help="local temporary folder")
     a = ap.parse_args()
+    KEY = Path(a.key).expanduser()
 
     engine = MlxWhisper() if platform.system() == "Darwin" else FasterWhisper()
     log(f"worker={a.worker} engine={engine.name} model={MODEL_NAME}")
-    work = Path.home() / "brandfit-stt" / a.worker
+    work = Path(a.workdir).expanduser() / a.worker
     shutil.rmtree(work, ignore_errors=True)
     done = 0
     t0, audio_s = time.time(), 0.0
