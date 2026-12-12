@@ -1,0 +1,109 @@
+# TRACKED CREATORS
+#
+# These are REAL, named public figures, and this module feeds a risk profile
+# about them. Three rules follow from that and are not negotiable:
+#
+#   1. Only published press coverage is stored, always with provenance
+#      (publisher, URL, timestamp). Nothing this module writes is inferred.
+#   2. A tier-3-only cluster is "worth checking", never a finding. The
+#      tabloids that cover these artists most heavily carry weight 0.40 for
+#      exactly this reason - see the note in sources.yaml.
+#   3. No legal name is guessed. Where a stage name is all that is reliably
+#      published, only the stage name is listed; a wrong legal name would
+#      attach someone else's coverage to this person.
+#
+# aliases          every written form to match in body text, including
+#                  diacritic variants and the no-diacritic spellings that
+#                  Romanian copy uses constantly
+# query_terms      what the backfill sends to search endpoints
+# requires_context short or ambiguous aliases only count when one of these
+#                  words also appears in the article. Without this, "Mocanu"
+#                  (a very common surname) matches half the Romanian press.
+
+entities:
+  # Andrei Selaru, by far the most-covered Romanian influencer. The legal
+  # name is widely and consistently published, so it is safe to match on.
+  - id: selly
+    display_name: Selly
+    kind: influencer
+    aliases:
+      - Selly
+      - Andrei Șelaru
+      - Andrei Selaru
+      - Șelaru
+    query_terms:
+      - Selly
+      - '"Andrei Selaru"'
+    # "Selly" is distinctive in Romanian text, so no context gate is needed
+    # for it. "Selaru" alone is a common surname and never matched on its own.
+    requires_context: []
+
+  # Stage name only. The legal name is not consistently published, and
+  # guessing it would risk attaching another person's coverage to this node.
+  # "Gami" is short and collides with ordinary words, so the context gate is
+  # doing real work here - do not empty it.
+  - id: gami
+    display_name: Gami
+    kind: influencer
+    aliases:
+      - Gami
+    query_terms:
+      - Gami influencer
+      - Gami YouTube
+    requires_context:
+      - influencer
+      - vlog
+      - YouTube
+      - TikTok
+      - streamer
+      - manele
+      - videoclip
+      - piesa
+      - piesă
+
+  - id: tzanca-uraganu
+    display_name: Tzanca Uraganu
+    kind: artist
+    aliases:
+      - Tzanca Uraganu
+      - Tzancă Uraganu
+      - Tzanca Uraganul
+      - Tzanca
+    query_terms:
+      - '"Tzanca Uraganu"'
+      - Tzanca
+    # The bare "Tzanca" is distinctive, but gate it anyway so a passing
+    # mention in an unrelated piece does not create an entity hit.
+    requires_context:
+      - manele
+      - manelist
+      - artist
+      - piesa
+      - piesă
+      - concert
+      - videoclip
+      - muzica
+      - muzică
+
+  - id: dani-mocanu
+    display_name: Dani Mocanu
+    kind: artist
+    aliases:
+      - Dani Mocanu
+      - Mocanu
+    query_terms:
+      - '"Dani Mocanu"'
+    # "Mocanu" is one of the most common Romanian surnames. Without this
+    # gate the store would fill with articles about unrelated people who
+    # happen to share it - and in a risk tool that is not noise, it is a
+    # false accusation.
+    requires_context:
+      - manele
+      - manelist
+      - artist
+      - piesa
+      - piesă
+      - concert
+      - videoclip
+      - muzica
+      - muzică

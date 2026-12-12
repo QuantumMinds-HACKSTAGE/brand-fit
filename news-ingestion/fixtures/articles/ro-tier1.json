@@ -1,0 +1,77 @@
+{
+  "id": "496413dcdcf23c03642afb56333eafb77aec71896c1d1d0e85980567664eef4b",
+  "schema_version": 2,
+  "entity_ids": [
+    "example-artist-two"
+  ],
+  "mentions": [
+    {
+      "entity_id": "example-artist-two",
+      "surface": "Dorin Pavel",
+      "offsets": [
+        [
+          9,
+          20
+        ],
+        [
+          215,
+          226
+        ]
+      ],
+      "count": 2,
+      "in_headline": true,
+      "first_offset_ratio": 0.0272,
+      "prominence": 0.914,
+      "is_primary": true
+    }
+  ],
+  "canonical_url": "https://www.digi24.ro/stiri/cultura/dorin-pavel-turneu-national-2027-3214509",
+  "fetched_url": "https://www.digi24.ro/stiri/cultura/dorin-pavel-turneu-national-2027-3214509",
+  "source": {
+    "id": "digi24",
+    "name": "Digi24",
+    "domain": "digi24.ro",
+    "tier": 1,
+    "lang": "ro",
+    "country": "RO"
+  },
+  "title": "Dorin Pavel anunta un turneu national in 2027",
+  "dek": "Zece orase, incepand din martie",
+  "excerpt": "Artistul Dorin Pavel a anuntat miercuri un turneu national care va incepe in martie 2027 si va trece prin zece orase. Biletele vor fi puse in vanzare la jumatatea lunii ianuarie, a...",
+  "body_text": "Artistul Dorin Pavel a anuntat miercuri un turneu national care va incepe in martie 2027 si va trece prin zece orase. Biletele vor fi puse in vanzare la jumatatea lunii ianuarie, a precizat echipa sa de management. Dorin Pavel a lansat anul acesta un album de studio. Turneul include concerte in Bucuresti, Cluj, Iasi si Timisoara.",
+  "authors": [
+    "Redactia Digi24"
+  ],
+  "published_at": "2026-12-10T11:40:00.000Z",
+  "modified_at": null,
+  "ingested_at": "2026-12-12T09:14:03.000Z",
+  "lang": "ro",
+  "images": [],
+  "relevance": {
+    "primary_entity_ids": [
+      "example-artist-two"
+    ],
+    "is_primary_subject": true,
+    "top_prominence": 0.914
+  },
+  "dedup": {
+    "simhash": "1b4e77aa90c3f215",
+    "cluster_id": "syn-77ee9910",
+    "is_canonical_in_cluster": true,
+    "similarity_to_canonical": 1.0
+  },
+  "quality": {
+    "extraction_confidence": 0.95,
+    "word_count": 56,
+    "is_paywalled": false,
+    "is_opinion": false
+  },
+  "provenance": {
+    "adapter": "rss",
+    "http_status": 200,
+    "raw_path": "raw/49/496413dcdcf23c03642afb56333eafb77aec71896c1d1d0e85980567664eef4b.html.gz",
+    "run_id": "live-2026-12-12T09-00",
+    "fetched_at": "2026-12-12T09:14:01.000Z"
+  },
+  "ingest_status": "ok"
+}

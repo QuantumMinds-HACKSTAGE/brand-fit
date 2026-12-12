@@ -1,0 +1,236 @@
+# TRUSTED SOURCE ALLOWLIST
+#
+# Deny by default. A domain is trusted because it is written here and someone
+# reviewed it - never because a discovery API returned it. Anything else that
+# matches a query lands in data/quarantine/ for review, not in the store.
+#
+# tier is a TRUST WEIGHT, not a ranking of quality:
+#   1 = wires / national press of record      weight 1.00   poll every 2 min
+#   2 = established trade & entertainment     weight 0.75   poll every 5 min
+#   3 = niche / regional / specialist         weight 0.40   poll every 15 min
+#
+# VERIFY EVERY FEED URL BEFORE TRUSTING IT. Publishers move and retire feeds
+# constantly; the ones below are starting points, not confirmed endpoints.
+# `npm run live -- --dry-run` reports which feeds actually responded 200.
+
+sources:
+  # ---------------- tier 1: wires and national press ----------------
+  - id: reuters
+    name: Reuters
+    domains: [reuters.com]
+    tier: 1
+    lang: en
+    country: GB
+    # Reuters retired its public RSS feeds; the old reutersagency.com feed
+    # 404s. Trusted as a DOMAIN (so API-discovered links pass the trust gate)
+    # and reachable by sitemap, but it contributes nothing to the live loop.
+    rss: []
+    sitemap: https://www.reuters.com/arc/outboundfeeds/news-sitemap/
+
+  - id: apnews
+    name: Associated Press
+    domains: [apnews.com]
+    tier: 1
+    lang: en
+    country: US
+    # AP publishes no public RSS. The rsshub.app proxy returns 403 and is a
+    # third party we would be trusting for AP content - not acceptable for a
+    # source whose tier is the reason we trust it. Domain-only.
+    rss: []
+
+  - id: bbc
+    name: BBC News
+    domains: [bbc.com, bbc.co.uk]
+    tier: 1
+    lang: en
+    country: GB
+    rss: [https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml]
+
+  # Romanian tier 1 - most coverage of a Romanian label's roster lives here,
+  # and international news APIs index these domains thinly. This is why the
+  # sitemap/RSS path matters more than the API for ro-language entities.
+  - id: digi24
+    name: Digi24
+    domains: [digi24.ro]
+    tier: 1
+    lang: ro
+    country: RO
+    rss: [https://www.digi24.ro/rss]
+
+  - id: hotnews
+    name: HotNews
+    domains: [hotnews.ro]
+    tier: 1
+    lang: ro
+    country: RO
+    rss: [https://hotnews.ro/feed]
+
+  - id: agerpres
+    name: Agerpres
+    domains: [agerpres.ro]
+    tier: 1
+    lang: ro
+    country: RO
+    # agerpres.ro/rss is unreachable (connection fails, not a 404). Left
+    # domain-only until someone confirms the real feed path.
+    rss: []
+
+  - id: mediafax
+    name: Mediafax
+    domains: [mediafax.ro]
+    tier: 1
+    lang: ro
+    country: RO
+    rss: [https://www.mediafax.ro/rss]
+    # VERIFIED to actually filter: ?s=selly -> 30 items, ?s=tzanca -> 12,
+    # ?s=xyzzqqnonsense -> 0. Of every source here it is the only one whose
+    # search endpoint both responds and filters, which is why the key-free
+    # backfill leans on it.
+    search_feed: https://www.mediafax.ro/feed?s={{q}}
+
+  - id: stirileprotv
+    name: Stirile Pro TV
+    domains: [stirileprotv.ro]
+    tier: 1
+    lang: ro
+    country: RO
+    rss: [https://stirileprotv.ro/rss]
+
+  - id: g4media
+    name: G4Media
+    domains: [g4media.ro]
+    tier: 1
+    lang: ro
+    country: RO
+    rss: [https://www.g4media.ro/feed]
+
+  # ---------------- tier 2: trade and entertainment press ----------------
+  - id: billboard
+    name: Billboard
+    domains: [billboard.com]
+    tier: 2
+    lang: en
+    country: US
+    rss: [https://www.billboard.com/feed/]
+
+  - id: variety
+    name: Variety
+    domains: [variety.com]
+    tier: 2
+    lang: en
+    country: US
+    rss: [https://variety.com/feed/]
+
+  - id: rollingstone
+    name: Rolling Stone
+    domains: [rollingstone.com]
+    tier: 2
+    lang: en
+    country: US
+    rss: [https://www.rollingstone.com/feed/]
+
+  - id: economedia
+    name: Economedia
+    domains: [economedia.ro]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: [https://economedia.ro/feed]
+
+  - id: gandul
+    name: Gandul
+    domains: [gandul.ro]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: [https://www.gandul.ro/feed]
+
+  - id: adevarul
+    name: Adevarul
+    domains: [adevarul.ro]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: [https://adevarul.ro/rss]
+
+  # ---------------- tier 3: niche and specialist ----------------
+  # ------------------------------------------------------------------
+  # TIER 3 AND THE TABLOID PROBLEM - read before raising any of these
+  #
+  # Romanian coverage of manele artists and influencers lives mostly in
+  # tabloids. We need them for COVERAGE - without them a creator can be in
+  # every paper for a week and our store stays empty - but they publish
+  # unverified claims, and this module feeds a risk profile about real,
+  # named people.
+  #
+  # So they sit at tier 3 (weight 0.40) on purpose: enough to surface a
+  # story and show it to a human, never enough to drive a risk score on
+  # their own. A tier-3-only cluster should read as "worth checking", not
+  # as a finding. Do NOT promote any of these to tier 1 or 2 to "get more
+  # signal" - that is precisely how a vetting tool starts making
+  # accusations it cannot source.
+  # ------------------------------------------------------------------
+
+  - id: cancan
+    name: Cancan
+    domains: [cancan.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.cancan.ro/feed]
+
+  - id: viva
+    name: Viva
+    domains: [viva.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.viva.ro/feed]
+
+  - id: playtech
+    name: Playtech
+    domains: [playtech.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://playtech.ro/feed]
+
+  - id: zilesinopti
+    name: Zile si Nopti
+    domains: [zilesinopti.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://zilesinopti.ro/feed]
+
+  # Manele-focused radio. Relevant precisely because the mainstream press
+  # covers these artists only when something goes wrong, which would bias
+  # the store toward negative coverage if it were the only input.
+  - id: radioimpuls
+    name: Radio Impuls
+    domains: [radioimpuls.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.radioimpuls.ro/feed]
+
+  # Tabloid-leaning, but it is where Romanian celebrity and influencer
+  # coverage actually lives. Included for COVERAGE, discounted for TRUST:
+  # tier 3 carries weight 0.40 downstream, so it can surface a story without
+  # driving a risk score on its own.
+  - id: libertatea
+    name: Libertatea
+    domains: [libertatea.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.libertatea.ro/feed]
+
+  - id: musicbusiness
+    name: Music Business Worldwide
+    domains: [musicbusinessworldwide.com]
+    tier: 3
+    lang: en
+    country: GB
+    rss: [https://www.musicbusinessworldwide.com/feed/]
+    enabled: true
