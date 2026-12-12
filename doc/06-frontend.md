@@ -10,6 +10,7 @@ Utilizatorii sunt profesioniști (brand partnerships), deci ecranele arată toat
 
 | Ecran | Rută | Operații GraphQL | Ce arată |
 | --- | --- | --- | --- |
+| Clip | `/video/[id]` | `VideoPage` | Clipul, semnalele cu intervale și dreptunghiuri, transcrierea pe rânduri |
 | Adaugă influencer | `/influencer/nou` | `addInfluencer`, `backgroundFlags` | Contul, întrebările în limbaj natural, flag-urile standard |
 | Influenceri | `/` | `influencers`, `addInfluencer`, `backgroundFlags` | Tabelul conturilor (stare, followeri, clipuri procesate, views, ER, anomalii, acoperirea dosarului, criterii urmărite, semnalele găsite de verificarea de fond, alerte), cu filtre și sortare; secțiunea „Adaugă influencer” |
 | Dosar influencer | `/influencer/[id]` | `InfluencerPage`, `BackgroundCheck`, `runBackgroundCheck`, `refreshInfluencer`, `searchClips`, `addCustomCriterion` | Verificarea de fond, brief-ul de urmărire și criteriile urmărite, profilul pe propoziții, secțiunile pe criterii cu dovezi, scorul pentru o campanie, metricile, vecinii. Pentru un cont în coadă: etapele analizei |
@@ -31,7 +32,7 @@ Pagina `/influencer/nou` cere platforma, handle-ul sau link-ul profilului (din l
 
 Un cont adăugat are starea „în coadă” până la descărcare, apoi „în procesare”, apoi „analizat”. Pagina lui arată etapele și criteriile urmărite „în așteptare”; dosarul și scorurile apar după procesare. Un nod extern din graf poate fi trecut în lista conturilor urmărite din pagina lui.
 
-Panoul „Activitate” stă permanent în bara laterală, pe toate paginile. Se abonează la subscription-ul `Activity` (vezi 02) și afișează alertele live, cu severitatea, influencerul și link spre clip. Nodurile cu alerte necitite au un badge în graf. În timpul unei rulări, panoul arată progresul (conturi verificate, clipuri noi). Dosarul are un buton „Actualizează” care apelează mutația `refreshInfluencer`.
+Panoul „Activitate” se deschide din clopoțelul din bara de sus, pe toate paginile; numărul arată alertele necitite. Se abonează la subscription-ul `Activity` (vezi 02) și afișează alertele live, cu severitatea, influencerul și link spre clip. Nodurile cu alerte necitite au un badge în graf. În timpul unei rulări, panoul arată progresul (conturi verificate, clipuri noi). Dosarul are un buton „Actualizează” care apelează mutația `refreshInfluencer`.
 
 Panouri care se deschid peste graf, fără schimbarea paginii:
 
@@ -40,21 +41,20 @@ Panouri care se deschid peste graf, fără schimbarea paginii:
 
 ## Stilul vizual
 
-Stilul e „casting board”: fundal alb-rece, text bleumarin, accent cobalt. Titlurile și cifrele mari folosesc Bricolage Grotesque, instalat local (`@fontsource-variable`), deci site-ul merge și fără internet. Textul lung (rezumate, explicații, citate) se deschide la click. Implicit se văd graficele și cifrele cheie.
+Fundal alb, text aproape negru, mult spațiu; imaginile (pozele de profil și coperțile clipurilor) aduc culoarea. Secțiunile se despart prin spațiu și linii subțiri, nu prin carduri. Fontul e Poppins, din fișiere locale (`apps/web/app/fonts`, licență OFL), deci site-ul merge și fără internet.
 
-- **Logo:** originalul e în `doc/brand/logo-brand-fit.png`. Site-ul folosește varianta decupată (`apps/web/public/brand/logo.png`) pe banda închisă din bara laterală, pentru că textul logo-ului e alb. Favicon-ul (`apps/web/app/icon.png`) e litera B pe fundal bleumarin. Acțiunile principale folosesc gradientul din logo, violet spre albastru (`.bg-brand`).
-- **Avatare:** generate din handle (inițiale pe un gradient stabil), fără poze reale. Contur punctat albastru = în coadă, gri = extern, steluță = roster.
-- **Culoarea fiecărui flag** al verificării de fond e aceeași peste tot (`components/visual.tsx`, `FLAG_META`): în punctele de pe carduri, în plăcuțele verificării, în banda de clipuri și în filtrul de pe prima pagină.
-- **Prima pagină:** carduri, cu panouri de sumar deasupra (stările conturilor, conturi per flag cu filtru la click, alerte). Tabelul complet rămâne la „Tabel”.
-- **Adaugă influencer** are pagina ei, `/influencer/nou`. Centrul paginii e căutarea în limbaj natural: întrebările se scriu una câte una sau se lipește un brief întreg, care se împarte singur. Întrebările se pot edita, iar cele care se suprapun cu un flag standard sunt semnalate. În dreapta stau flag-urile căutate oricum și pașii de după trimitere.
-- **Pagina influencerului:**
-  - hero cu avatar și cifre (sparkline de views, indicatorul de anomalii);
-  - banda de clipuri: o coloană per clip, înălțimea dată de views, iar dedesubt flag-urile găsite pe fiecare clip; click pe o coloană arată clipul și citatele;
-  - verificarea de fond ca plăcuțe pe flag-uri;
-  - profilul ca plăcuțe pe teme;
-  - dosarul ca rânduri compacte, cu bara de încredere;
-  - scorul campaniei ca inel, cu explicația la click.
-- **Clasamentul campaniei** începe cu primii trei pe un podium.
+- **Navigarea:** bară sus (logo, pagini, căutare de influenceri, clopoțelul „Activitate”). Nu există bară laterală. Pe telefon paginile stau într-o bară jos, iar căutarea și activitatea se deschid pe tot ecranul.
+- **Telefon:** sub 768 px layout-ul se schimbă, nu se micșorează: o coloană, tabelele devin liste, ferestrele devin foi pe tot ecranul, ținte de atingere de minimum 44 px.
+- **Logo:** textul din `logo.png` e alb, deci pe bara deschisă se folosește litera B (`apps/web/public/icon.png`) lângă numele scris cu Poppins.
+- **Poze:** pozele de profil publice și coperțile clipurilor sunt copiate pe computebox (`avatars/`, `covers/`, cu `tools/media/fetch_images.py`) și servite de API sub `/media/` (`02`). Fără poză: inițiale pe gri. Nu se face recunoaștere facială.
+- **Culorile semnalelor** arată siguranța, nu categoria (`apps/web/lib/flags.ts`): roșu = confirmat în imagine sau citat exact; galben = „de verificat”, un cuvânt găsit automat; gri = informativ (logo-uri, simboluri religioase). Categoria e scrisă mereu. Accentul albastru e pentru linkuri, selecție și seria principală din grafice.
+- **Prima pagină:** galeria influencerilor, cu poze; filtre, sortare și tabel la cerere.
+- **Pagina influencerului**, de sus în jos:
+  1. numele, handle-ul, celelalte conturi găsite în bio, câteva cifre și graficele. Numele legal apare „neconfirmat” până îl scrie un om; numele afișat pe TikTok nu se prezintă ca nume legal;
+  2. clipurile, câte 30, de la cele mai controversate, cu un steag în colțul din dreapta sus; alături, o coloană cu previzualizarea rețelei (la click se deschide peste pagină) și cifrele despre semnale;
+  3. verificarea de fond, dosarul, căutarea în clipuri, scorul campaniei, vecinii și alertele.
+- **Pagina unui clip** (`/video/[id]`, se deschide în alt tab): playerul cu dreptunghiuri pe ce a găsit detectorul, axa timpului cu intervalele semnalelor, lista lor și transcrierea pe rânduri, sincronizată, cu pasajele marcate.
+- **Ordinea „controversate”** (`Video.controversy`) e doar o ordine de citire. Nu se afișează ca notă, nu e risc și nu intră în scor. Un clip fără semnale nu e „curat”: pagina spune câte clipuri au fost citite integral.
 
 ## Codificarea vizuală a grafului
 
@@ -68,6 +68,8 @@ Stilul e „casting board”: fundal alb-rece, text bleumarin, accent cobalt. Ti
 | Grosimea muchiei | `weight` |
 | Muchie roșie | `penalizing = true` pentru campania selectată |
 | Muchie punctată | Doar afinitate (sunet sau brand comun), fără apropiere |
+
+Pe pagina influencerului, rețeaua lui (`Influencer.network`) folosește aceeași codificare, plus culoarea legăturii: verde = colaborare directă, albastru = mențiune, gri punctat = doar sunet comun. Perechea verde–albastru a fost verificată pentru daltonism. Conturile neurmărite sunt gri.
 
 Layout-ul `cose` din Cytoscape pentru început. Pozițiile se salvează după primul layout, ca graful să nu se rearanjeze la fiecare scorare.
 

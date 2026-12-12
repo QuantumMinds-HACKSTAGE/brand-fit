@@ -1,38 +1,31 @@
 "use client";
 
-// Elementele vizuale comune: avatare generate, sparkline, punctele de flag, inelul de scor, bara segmentată. Fără poze reale: avatarul e generat din handle, mereu același pentru același cont.
+// Elementele vizuale comune: poza de profil, sparkline, punctele de flag, inelul de scor, bara segmentată.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { categoryLabel, TONE_HEX } from "@/lib/flags";
 import { scoreColor } from "@/lib/format";
+import { avatarUrl } from "@/lib/media";
 
 // ---------------------------------------------------------------------------
-// Flag-urile verificării de fond (04): fiecare are culoarea lui, aceeași pe tot site-ul
+// Flag-urile verificării de fond (04). Culoarea spune „găsit”, nu categoria: numele stă mereu lângă ea
 
 export const FLAG_META: Record<string, { color: string; short: string }> = {
-  alcool: { color: "#f59e0b", short: "Alcool" },
-  tutun_vape: { color: "#a16207", short: "Tutun" },
-  pariuri: { color: "#a855f7", short: "Pariuri" },
-  droguri: { color: "#14b8a6", short: "Droguri" },
-  violenta: { color: "#ef4444", short: "Violență" },
-  continut_sexual: { color: "#ec4899", short: "Sexual" },
-  continut_politic: { color: "#6366f1", short: "Politic" },
-  controversa: { color: "#f97316", short: "Controverse" },
-  gest_obscen: { color: "#be185d", short: "Obscen" },
-  simbol_controversat: { color: "#475569", short: "Simboluri" },
-  promovare: { color: "#0ea5e9", short: "Promovare" },
+  ...Object.fromEntries(
+  ["alcool", "tutun_vape", "pariuri", "droguri", "violenta", "continut_sexual", "continut_politic", "controversa", "gest_obscen", "simbol_controversat"].map((k) => [
+    k,
+    { color: TONE_HEX.solid, short: categoryLabel(k) },
+  ]),
+  ),
+  // promovarea comercială e o informație pentru brand, nu un semnal de alarmă
+  promovare: { color: "#2f5bea", short: "Promovare" },
 };
-export const BRIEF_COLOR = "#2e5bff";
+export const BRIEF_COLOR = "#2f5bea";
 export const flagColor = (key: string) => FLAG_META[key]?.color ?? BRIEF_COLOR;
 export const FLAG_KEYS = Object.keys(FLAG_META);
 
 // ---------------------------------------------------------------------------
 // Avatar
-
-function hash(s: string) {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
 
 function initials(handle: string, name?: string | null) {
   const src = (name || handle.replace(/^mock\./, "")).replace(/[^\p{L}\p{N} ._-]/gu, "");
@@ -57,29 +50,31 @@ export function Avatar({
   roster?: boolean;
   className?: string;
 }) {
-  const h = hash(handle);
-  const a = h % 360;
-  const b = (a + 40 + ((h >> 9) % 60)) % 360;
-  const muted = state === "external";
-  const bg = muted ? "linear-gradient(135deg,#e5e7eb,#cbd5e1)" : `linear-gradient(135deg, hsl(${a} 85% 62%), hsl(${b} 80% 48%))`;
-  const ring =
-    state === "queued" || state === "processing" ? "outline-2 outline-dashed outline-sky-500 outline-offset-2" : muted ? "ring-1 ring-slate-300" : "ring-2 ring-white";
+  const [failed, setFailed] = useState<string | null>(null);
+  // conturile neurmărite nu au poză la noi; nici nu o cerem
+  const src = state === "external" || failed === handle ? null : avatarUrl(handle);
+  const ring = state === "queued" || state === "processing" ? "outline-2 outline-dashed outline-cobalt outline-offset-2" : "";
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }}>
-      <span
-        className={`flex h-full w-full items-center justify-center rounded-full font-display font-semibold ${muted ? "text-slate-500" : "text-white"} ${ring} ${state === "processing" ? "animate-pulse" : ""}`}
-        style={{ background: bg, fontSize: size * 0.38, letterSpacing: "-0.02em" }}
-        aria-hidden
-      >
-        {initials(handle, name)}
-      </span>
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" width={size} height={size} loading="lazy" onError={() => setFailed(handle)} className={`h-full w-full rounded-full bg-wash object-cover ${ring}`} />
+      ) : (
+        <span className={`flex h-full w-full items-center justify-center rounded-full bg-line font-medium text-muted ${ring}`} style={{ fontSize: size * 0.36 }} aria-hidden>
+          {initials(handle, name)}
+        </span>
+      )}
       {roster && (
         <span
           className="absolute -right-0.5 -bottom-0.5 flex items-center justify-center rounded-full bg-cobalt text-white ring-2 ring-white"
-          style={{ width: size * 0.36, height: size * 0.36, fontSize: size * 0.2 }}
+          style={{ width: size * 0.34, height: size * 0.34 }}
+          role="img"
+          aria-label="în roster"
           title="în roster"
         >
-          ★
+          <svg viewBox="0 0 12 12" width="70%" height="70%" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="m3 6.2 2.200 2.200L9.200 4" />
+          </svg>
         </span>
       )}
     </span>
@@ -102,24 +97,17 @@ export function AvatarStack({ people, size = 26, max = 5 }: { people: { handle: 
 // ---------------------------------------------------------------------------
 // Sparkline
 
-export function Sparkline({ values, color = "#2e5bff", width = 120, height = 32, className = "" }: { values: number[]; color?: string; width?: number; height?: number; className?: string }) {
+export function Sparkline({ values, color = "#2f5bea", width = 120, height = 32, className = "" }: { values: number[]; color?: string; width?: number; height?: number; className?: string }) {
   if (values.length < 2) return <svg width={width} height={height} className={className} />;
   const max = Math.max(...values);
   const min = Math.min(...values);
   const span = max - min || 1;
   const pts = values.map((v, i) => [(i / (values.length - 1)) * width, height - 3 - ((v - min) / span) * (height - 6)] as const);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
-  const id = `sg${hash(values.join(","))}`;
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={className} aria-hidden>
-      <defs>
-        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity="0.28" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${line}L${width},${height}L0,${height}Z`} fill={`url(#${id})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
+      <path d={`${line}L${width},${height}L0,${height}Z`} fill={color} fillOpacity="0.08" />
+      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r="2.6" fill={color} />
     </svg>
   );
@@ -142,7 +130,7 @@ export function FlagDots({ found, pending, size = 9 }: { found: Map<string, numb
               width: size,
               height: size,
               background: n ? FLAG_META[k].color : "transparent",
-              boxShadow: n ? `0 0 0 2px ${FLAG_META[k].color}33` : `inset 0 0 0 1.5px ${pending ? "#bae6fd" : "#d5dbe7"}`,
+              boxShadow: n ? undefined : `inset 0 0 0 1.5px var(--color-line)`,
             }}
           />
         );
@@ -161,7 +149,7 @@ export function Ring({ value, size = 56, stroke = 6, color, children }: { value:
   return (
     <span className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e8ecf4" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-line)" strokeWidth={stroke} />
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -174,7 +162,7 @@ export function Ring({ value, size = 56, stroke = 6, color, children }: { value:
           className="transition-all duration-700"
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center font-display font-semibold tabular-nums">{children}</span>
+      <span className="absolute inset-0 flex items-center justify-center font-semibold tabular-nums">{children}</span>
     </span>
   );
 }

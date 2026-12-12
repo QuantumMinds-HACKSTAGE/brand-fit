@@ -11,18 +11,23 @@ import {
   SearchClipsDocument,
   type ClipSearchFieldsFragment,
 } from "@/gql/graphql";
-import { fmtAgo, fmtDate } from "@/lib/format";
+import { fmtAgo } from "@/lib/format";
 import { useRefetchOnActivity } from "../activity/ActivityContext";
-import { Button, Card, ErrorBox, EvidenceBadge, Hint, Pill } from "../ui";
+import { ArrowIcon, CloseIcon } from "../icons";
+import { Button, ErrorBox, Hint, isWeakEvidence } from "../ui";
+import { CoverStrip, EvidenceList, FoldSection, clipsCount, plural } from "./parts";
 
 const EXAMPLES = ["Apar subiecte politice?", "Are tente politice?", "Promovează băuturi energizante?", "Apare alcool?", "Vorbește despre sănătate mintală?"];
 
-const STATUS: Record<string, { label: string; tone: "emerald" | "slate" | "amber" | "rose" }> = {
-  FOUND: { label: "Găsit", tone: "emerald" },
-  NOT_FOUND: { label: "Nimic găsit", tone: "slate" },
-  REFRAMED: { label: "Reformulat", tone: "amber" },
-  DECLINED: { label: "Nu se caută", tone: "rose" },
-};
+/** Rezultatul pe scurt. Galben când toate potrivirile sunt neverificate; fără roșu, întrebarea poate fi și despre ceva bun. */
+function outcome(s: ClipSearchFieldsFragment) {
+  if (s.status === "DECLINED") return { label: "nu se caută", cls: "text-muted" };
+  const n = s.matches.length;
+  if (!n) return { label: `nimic găsit în ${clipsCount(s.clipsSearched)}`, cls: "text-muted" };
+  const weak = s.matches.filter((m) => isWeakEvidence(m.evidenceType)).length;
+  if (weak === n) return { label: `${clipsCount(n)}, de verificat`, cls: "text-check" };
+  return { label: `${n} din ${clipsCount(s.clipsSearched)}${weak ? `, ${weak} de verificat` : ""}`, cls: "text-ink" };
+}
 
 export function ClipSearch({ influencerId, handle, highlightCriterionId }: { influencerId: string; handle: string; highlightCriterionId?: string | null }) {
   const [question, setQuestion] = useState("");
@@ -65,18 +70,19 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
   }
 
   return (
-    <Card
-      title={
-        <span className="flex items-center gap-1.5">
-          Caută în clipuri
-          <Hint text="Întreabă orice despre clipuri. „Urmărește” salvează întrebarea: se verifică la fiecare clip nou și dă alertă când se potrivește. Nu intră în scorul campaniilor." />
-        </span>
-      }
+    <FoldSection
+      title="Caută în clipuri"
+      hint={<Hint text="Întreabă orice despre clipuri. „Urmărește” salvează întrebarea: se verifică la fiecare clip nou și dă alertă când se potrivește. Nu intră în scorul campaniilor." />}
+      lead={criteria.length ? plural(criteria.length, "întrebare urmărită", "întrebări urmărite") : "Întreabă orice, primești citate și clipuri"}
+      defaultOpen={highlightCriterionId != null || !analyzed}
     >
       {watchBrief && (
-        <details className="mb-3 rounded-xl bg-canvas px-3 py-2 text-sm">
-          <summary className="cursor-pointer font-medium text-ink">Brief-ul de urmărire, scris la adăugare</summary>
-          <p className="mt-1 whitespace-pre-line leading-relaxed text-ink/80">{watchBrief}</p>
+        <details className="group mb-4 text-sm">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-ink md:min-h-8 [&::-webkit-details-marker]:hidden">
+            Brief-ul de urmărire, scris la adăugare
+            <ArrowIcon width={18} height={18} className="rotate-90 text-muted group-open:-rotate-90" />
+          </summary>
+          <p className="max-w-[75ch] leading-relaxed whitespace-pre-line text-ink/80">{watchBrief}</p>
         </details>
       )}
       <form
@@ -84,16 +90,30 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
           e.preventDefault();
           void onSearch();
         }}
-        className="space-y-2"
+        className="space-y-3"
       >
-        <input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          maxLength={300}
-          placeholder={analyzed ? `Ce să caut în clipurile lui @${handle}?` : `Ce să urmărim la @${handle} după procesare?`}
-          className="w-full rounded-full border border-line px-4 py-2.5 text-sm outline-none focus:border-cobalt focus:ring-2 focus:ring-cobalt/20"
-        />
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col gap-2 lg:flex-row">
+          <input
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            maxLength={300}
+            aria-label={`Ce să caut în clipurile lui @${handle}`}
+            placeholder={analyzed ? `Ce să caut în clipurile lui @${handle}?` : `Ce să urmărim la @${handle} după procesare?`}
+            className="h-12 w-full min-w-0 flex-1 rounded-full bg-wash px-5 text-base text-ink placeholder:text-muted md:h-11 md:text-sm"
+          />
+          <div className="flex gap-2">
+            {analyzed && (
+              <Button type="submit" disabled={!q} loading={search.fetching} className="max-lg:flex-1 md:min-h-11">
+                Caută
+              </Button>
+            )}
+            <Button type="button" variant={analyzed ? "secondary" : "primary"} disabled={!q} loading={add.fetching} onClick={() => void onTrack()} className="max-lg:flex-1 md:min-h-11">
+              {analyzed ? "Caută și urmărește" : "Urmărește"}
+            </Button>
+          </div>
+        </div>
+        {/* pe telefon exemplele curg pe orizontală, în banda lor */}
+        <div className="-mx-4 flex gap-x-5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
           {EXAMPLES.map((ex) => (
             <button
               key={ex}
@@ -102,137 +122,91 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
                 setQuestion(ex);
                 if (analyzed) void onSearch(ex);
               }}
-              className="rounded-full bg-canvas px-2.5 py-1 text-xs text-ink/80 hover:bg-cobalt/10 hover:text-cobalt"
+              className="min-h-11 shrink-0 text-sm text-cobalt hover:underline md:min-h-7"
             >
               {ex}
             </button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          {analyzed && (
-            <Button type="submit" disabled={!q} loading={search.fetching}>
-              Caută
-            </Button>
-          )}
-          <Button type="button" variant={analyzed ? "secondary" : "primary"} disabled={!q} loading={add.fetching} onClick={() => void onTrack()}>
-            {analyzed ? "Caută și urmărește" : "Urmărește"}
-          </Button>
-          {!analyzed && <span className="text-xs text-muted">Căutarea rulează după procesarea clipurilor.</span>}
-        </div>
       </form>
 
-      <p
-        className="mt-2 text-[11px] text-muted"
-        title="Nu deducem convingeri politice sau religioase, orientare sexuală, sănătate, etnie sau vârstă: o întrebare despre convingeri se transformă într-o căutare de conținut."
-      >
-        Raportăm doar ce apare în clipuri, cu citate.
+      <p className="mt-2 text-xs leading-relaxed text-muted">
+        {!analyzed && "Căutarea rulează după procesarea clipurilor. "}
+        Raportăm doar ce apare în clipuri, cu citate. Nu deducem convingeri, orientare sexuală, sănătate, etnie sau vârstă.
       </p>
 
       {error && (
-        <div className="mt-3">
+        <div className="mt-4">
           <ErrorBox error={error} />
         </div>
       )}
       {result && !error && (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+        <div className="mt-5 border-t border-line pt-4" aria-live="polite">
+          <p className="text-base font-medium text-ink">{result.question}</p>
           <SearchResult s={result} />
         </div>
       )}
 
-      <div className="mt-5">
-        <h3 className="text-sm font-medium text-ink">Întrebări urmărite ({criteria.length})</h3>
-        {listError && <ErrorBox error={listError} />}
-        {criteria.length === 0 && <p className="mt-2 text-sm text-slate-500">Niciun criteriu urmărit pentru @{handle}.</p>}
-        <ul className="mt-2 space-y-2">
-          {criteria.map((c) => (
-            <li
-              key={c.id}
-              className={`rounded-lg border px-3 py-2 ${highlightCriterionId === c.id ? "border-amber-300 bg-amber-50/60" : "border-slate-200"}`}
-            >
-              <details open={highlightCriterionId === c.id}>
-                <summary className="flex cursor-pointer list-none items-center gap-2">
-                  {c.lastSearch ? (
-                    <Pill tone={STATUS[c.lastSearch.status]?.tone}>{STATUS[c.lastSearch.status]?.label ?? c.lastSearch.status}</Pill>
-                  ) : (
-                    <Pill tone="amber">în așteptare</Pill>
-                  )}
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900" title={c.question}>
-                    {c.question}
-                  </span>
-                  {c.lastSearch ? (
-                    <span className="shrink-0 text-[11px] text-slate-400">
-                      {c.lastSearch.matches.length}/{c.lastSearch.clipsSearched} clipuri · verificat {fmtAgo(c.lastSearch.createdAt)}
-                    </span>
-                  ) : (
-                    <span className="shrink-0 text-[11px] text-slate-400">adăugat {fmtAgo(c.createdAt)}</span>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="px-1.5! py-0.5! text-xs"
-                    loading={removing === c.id}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      void onRemove(c.id);
-                    }}
-                    aria-label={`Nu mai urmări „${c.question}”`}
-                  >
-                    ✕
-                  </Button>
-                </summary>
-                {c.lastSearch && (
-                  <div className="mt-2 border-t border-slate-100 pt-2">
-                    <SearchResult s={c.lastSearch} compact />
-                  </div>
-                )}
-              </details>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Card>
+      {listError && <ErrorBox error={listError} />}
+      {criteria.length > 0 && (
+        <div className="mt-6">
+          <h3 className="text-sm font-medium text-ink">Întrebări urmărite</h3>
+          <ul className="mt-1 divide-y divide-line">
+            {criteria.map((c) => (
+              <TrackedQuestion key={c.id} c={c} highlight={highlightCriterionId === c.id} removing={removing === c.id} onRemove={() => void onRemove(c.id)} />
+            ))}
+          </ul>
+        </div>
+      )}
+    </FoldSection>
   );
 }
 
-function SearchResult({ s, compact = false }: { s: ClipSearchFieldsFragment; compact?: boolean }) {
-  const [all, setAll] = useState(false);
-  const st = STATUS[s.status] ?? { label: s.status, tone: "slate" as const };
-  const shown = all ? s.matches : s.matches.slice(0, 5);
+function TrackedQuestion({
+  c,
+  highlight,
+  removing,
+  onRemove,
+}: {
+  c: { id: string; question: string; createdAt: string; lastSearch?: ClipSearchFieldsFragment | null };
+  highlight: boolean;
+  removing: boolean;
+  onRemove: () => void;
+}) {
+  const [open, setOpen] = useState(highlight);
+  const s = c.lastSearch;
+  const out = s && outcome(s);
   return (
-    <div className="space-y-2">
-      {!compact && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={st.tone}>{st.label}</Pill>
-          <span className="text-sm font-medium text-slate-900">{s.question}</span>
+    <li className={highlight ? "-mx-3 rounded-xl bg-check-soft px-3" : ""}>
+      <div className="flex items-center gap-2">
+        <button type="button" disabled={!s} onClick={() => setOpen(!open)} aria-expanded={open} className="group flex min-h-16 min-w-0 flex-1 items-center gap-4 py-2.5 text-left">
+          <span className="min-w-0 flex-1 text-sm">
+            <span className="block font-medium text-ink group-enabled:group-hover:text-cobalt">{c.question}</span>
+            <span className={out?.cls ?? "text-muted"}>{out?.label ?? "în așteptare"}</span>
+            <span className="text-muted">, {s ? `verificat ${fmtAgo(s.createdAt)}` : `adăugată ${fmtAgo(c.createdAt)}`}</span>
+          </span>
+          {s && <CoverStrip ids={s.matches.map((m) => m.video.id)} still max={4} className="max-sm:hidden" />}
+          {s && <ArrowIcon className={`shrink-0 text-muted transition-transform ${open ? "-rotate-90" : "rotate-90"}`} />}
+        </button>
+        <Button type="button" variant="ghost" className="w-11 px-0" loading={removing} onClick={onRemove} aria-label={`Nu mai urmări „${c.question}”`} title="Nu mai urmări">
+          {!removing && <CloseIcon width={18} height={18} />}
+        </Button>
+      </div>
+      {open && s && (
+        <div className="pb-4">
+          <SearchResult s={s} />
         </div>
       )}
-      {s.searchedAs !== s.question && s.status !== "DECLINED" && (
-        <p className="text-xs text-amber-800">
-          Am căutat: <span className="font-medium">„{s.searchedAs}”</span>
-        </p>
-      )}
-      <p className="text-sm text-slate-700">{s.answer}</p>
-      {shown.length > 0 && (
-        <ul className="space-y-1.5">
-          {shown.map((m) => (
-            <li key={m.video.id} className="rounded-md bg-white px-2.5 py-1.5 text-sm ring-1 ring-inset ring-slate-200">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <a href={m.video.url} target="_blank" rel="noreferrer" className="shrink-0 text-sky-700 hover:underline">
-                  {fmtDate(m.video.postedAt)} ↗
-                </a>
-                <EvidenceBadge type={m.evidenceType} />
-                {m.video.caption && <span className="truncate">{m.video.caption}</span>}
-              </div>
-              <p className="mt-0.5 text-slate-800">{m.quote}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-      {s.matches.length > 5 && (
-        <button type="button" onClick={() => setAll((x) => !x)} className="text-xs text-sky-700 hover:underline">
-          {all ? "Arată mai puține" : `Arată toate cele ${s.matches.length} clipuri`}
-        </button>
-      )}
+    </li>
+  );
+}
+
+function SearchResult({ s }: { s: ClipSearchFieldsFragment }) {
+  return (
+    <div>
+      <p className={`text-sm ${outcome(s).cls}`}>{s.answer}</p>
+      {s.searchedAs !== s.question && s.status !== "DECLINED" && <p className="mt-1 text-sm text-muted">Am căutat: „{s.searchedAs}”</p>}
+      {s.matches.length > 0 && <EvidenceList evidence={s.matches} initial={6} />}
     </div>
   );
 }

@@ -156,14 +156,21 @@ const AD_MARK = /#(reclama|ad|sponsorizat|parteneriat)\b|cod promo/;
  * Textele unui clip, fiecare cu citatul afișat și tipul dovezii: descrierea, transcrierea și detecțiile vizuale
  * confirmate (signals), dovezile din dosar, interacțiunile, sunetul. În API acesta e VideoPackage-ul trimis modelului.
  */
-const corpusCache = new Map<string, { version: number; corpus: { text: string; quote: string; type: EvidenceType }[] }>();
+interface CorpusEntry {
+  version: number;
+  /** `text` e deja normalizat: lista influencerilor caută 11 semnale în toate clipurile la fiecare cerere. */
+  corpus: { text: string; quote: string; type: EvidenceType }[];
+  /** Candidatul găsit, după termenii căutați. */
+  candidates: Map<string, ClipMatchRow | null>;
+}
+const corpusCache = new Map<string, CorpusEntry>();
 
-function corpusOf(videoId: string) {
+function corpusOf(videoId: string): CorpusEntry {
   const cached = corpusCache.get(videoId);
-  if (cached && cached.version === db.version) return cached.corpus;
-  const corpus = buildCorpus(videoId);
-  corpusCache.set(videoId, { version: db.version, corpus });
-  return corpus;
+  if (cached && cached.version === db.version) return cached;
+  const entry: CorpusEntry = { version: db.version, corpus: buildCorpus(videoId).map((c) => ({ ...c, text: norm(c.text) })), candidates: new Map() };
+  corpusCache.set(videoId, entry);
+  return entry;
 }
 
 function buildCorpus(videoId: string) {
@@ -187,10 +194,14 @@ function buildCorpus(videoId: string) {
 /** Candidatul pe cuvinte-cheie: cea mai puternică dovadă din clip care se potrivește cu termenii căutați. */
 function candidateIn(videoId: string, terms: RegExp[]): ClipMatchRow | null {
   if (!terms.length) return null;
-  const hits = corpusOf(videoId).filter((c) => terms.some((re) => re.test(norm(c.text))));
-  if (!hits.length) return null;
-  const best = hits.sort((a, b) => CERTAINTY[b.type] - CERTAINTY[a.type])[0];
-  return { video_id: videoId, quote: best.quote, evidence_type: best.type };
+  const { corpus, candidates } = corpusOf(videoId);
+  const key = terms.map((re) => re.source).join("|");
+  const known = candidates.get(key);
+  if (known !== undefined) return known;
+  const best = corpus.filter((c) => terms.some((re) => re.test(c.text))).sort((a, b) => CERTAINTY[b.type] - CERTAINTY[a.type])[0];
+  const found = best ? { video_id: videoId, quote: best.quote, evidence_type: best.type } : null;
+  candidates.set(key, found);
+  return found;
 }
 
 // ---------------------------------------------------------------------------
@@ -209,22 +220,19 @@ const saveVerdicts = () => {
 };
 
 /**
- * Potrivirea finală a unui clip: cu modelul pornit, doar un candidat confirmat de model; fără model, candidatul.
+ * Potrivirea finală a unui clip: verdictul modelului, dacă există (și cu modelul oprit, din .data/verdicts.json).
+ * Cu modelul oprit, un candidat fără verdict rămâne „ambiguu”, adică „de verificat”: un cuvânt găsit nu e o confirmare.
  * `pending` = candidat încă neverificat (nu se afișează).
  */
 function matchVideo(videoId: string, terms: RegExp[], searchedAs: string): { match: ClipMatchRow | null; pending: boolean } {
   const key = verdictKey(searchedAs, videoId);
   // un verdict al modelului (inclusiv din scanarea completă a verificării de fond) are întâietate față de cuvintele-cheie
-  if (LLM_ENABLED && verdicts.has(key)) return { match: verdicts.get(key) ?? null, pending: false };
+  if (verdicts.has(key)) return { match: verdicts.get(key) ?? null, pending: false };
   const cand = candidateIn(videoId, terms);
   if (!cand) return { match: null, pending: false };
-  if (!LLM_ENABLED) return { match: cand, pending: false };
-  if (!verdicts.has(key)) {
-    // modelul n-a putut verifica (limită, eroare): candidatul apare ca „ambiguu”, adică „de verificat” pentru un om
-    if (unverifiable.has(key)) return { match: { ...cand, evidence_type: "ambiguu" }, pending: false };
-    return { match: null, pending: true };
-  }
-  return { match: verdicts.get(key) ?? null, pending: false };
+  // modelul e oprit sau n-a putut verifica (limită, eroare): candidatul apare ca „ambiguu”, adică „de verificat” pentru un om
+  if (!LLM_ENABLED || unverifiable.has(key)) return { match: { ...cand, evidence_type: "ambiguu" }, pending: false };
+  return { match: null, pending: true };
 }
 
 /** Candidații pe care modelul nu i-a putut verifica (apel eșuat). Doar în memorie: la repornire se reîncearcă. */
@@ -597,7 +605,7 @@ export interface BackgroundItemRow {
   confidence: number;
 }
 
-const postedAt = (videoId: string) => db.videos.find((v) => v.id === videoId)?.posted_at ?? nowIso();
+const postedAt = (videoId: string) => videoById(videoId)?.posted_at ?? nowIso();
 const matchConfidence = (s: ClipSearchRow | null) =>
   s ? confidenceOf(s.matches.map((m) => ({ posted_at: postedAt(m.video_id), evidence_type: m.evidence_type }))) : 0;
 const found = (s: ClipSearchRow | null) => !!s && s.matches.length > 0 && s.status !== "declined";

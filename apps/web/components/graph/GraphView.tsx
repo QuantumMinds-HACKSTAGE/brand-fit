@@ -31,7 +31,8 @@ export interface GraphEdgeData {
 type Stylesheet = cytoscape.CytoscapeOptions["style"];
 type Positions = Record<string, { x: number; y: number }>;
 
-const POS_KEY = "brand-fit.graph.positions.v1";
+// v2: așezarea concentrică; pozițiile vechi (cose, aleatoare) se ignoră
+const POS_KEY = "brand-fit.graph.positions.v2";
 const loadPositions = (): Positions => {
   try {
     return JSON.parse(localStorage.getItem(POS_KEY) ?? "{}") as Positions;
@@ -57,42 +58,52 @@ const STYLE = [
       width: "data(size)",
       height: "data(size)",
       label: "data(label)",
-      "font-size": 10,
-      color: "#334155",
+      "font-size": 11,
+      "font-family": "Poppins, system-ui, sans-serif",
+      color: "#15171c",
       "text-valign": "bottom",
-      "text-margin-y": 4,
-      "text-wrap": "wrap",
+      "text-margin-y": 5,
+      "text-max-width": "110px",
+      "text-wrap": "ellipsis",
       "text-background-color": "#ffffff",
-      "text-background-opacity": 0.75,
-      "text-background-padding": "1px",
+      "text-background-opacity": 0.9,
+      "text-background-padding": "2px",
+      "text-background-shape": "roundrectangle",
+      // micșorat mult, etichetele dispar în loc să se suprapună
+      "min-zoomed-font-size": 9,
       "border-width": 1.5,
       "border-color": "#ffffff",
     },
   },
-  { selector: "node[?external]", style: { "border-style": "dashed", "border-color": "#9ca3af", color: "#94a3b8" } },
-  { selector: "node[?queued]", style: { "border-style": "dotted", "border-width": 3, "border-color": "#0284c7", "background-color": "#e0f2fe", color: "#0369a1" } },
-  { selector: "node[?risky]", style: { "border-width": 4, "border-color": "#e11d48" } },
+  { selector: "node[?external]", style: { "border-style": "dashed", "border-color": "#a3a8b5", color: "#666b78", label: "" } },
+  // conturile neurmărite își arată numele doar când omul le arată sau le alege
+  { selector: "node[?external].hover, node[?external]:selected", style: { label: "data(label)", "z-index": 20 } },
+  { selector: "node.hover", style: { "z-index": 20 } },
+  { selector: "node[?queued]", style: { "border-style": "dotted", "border-width": 3, "border-color": "#2f5bea", "background-color": "#e8eefd", color: "#2f5bea" } },
+  { selector: "node[?risky]", style: { "border-width": 4, "border-color": "#d62839" } },
   { selector: "node[?alerts]", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.35, "underlay-padding": 7, "underlay-shape": "ellipse" } },
   { selector: "node.team", style: { "border-width": 5, "border-color": "#f59e0b" } },
-  { selector: "node:selected", style: { "overlay-color": "#0ea5e9", "overlay-opacity": 0.25, "overlay-padding": 6 } },
+  { selector: "node:selected", style: { "overlay-color": "#2f5bea", "overlay-opacity": 0.25, "overlay-padding": 6 } },
   { selector: ".faded", style: { opacity: 0.22 } },
-  { selector: "edge", style: { width: "data(width)", "line-color": "#94a3b8", "curve-style": "bezier", opacity: 0.75 } },
-  { selector: "edge[?affinityOnly]", style: { "line-style": "dashed", "line-dash-pattern": [4, 4], width: 1.5, "line-color": "#cbd5e1" } },
-  { selector: "edge[?penalizing]", style: { "line-color": "#e11d48", opacity: 1 } },
+  { selector: "edge", style: { width: "data(width)", "line-color": "#a3a8b5", "curve-style": "bezier", opacity: 0.6 } },
+  { selector: "edge[?affinityOnly]", style: { "line-style": "dashed", "line-dash-pattern": [4, 4], width: 1.5, "line-color": "#c9cdd6" } },
+  { selector: "edge[?penalizing]", style: { "line-color": "#d62839", opacity: 1 } },
   { selector: "edge.team-edge", style: { "line-color": "#f59e0b", opacity: 1 } },
-  { selector: "edge:selected", style: { "overlay-color": "#0ea5e9", "overlay-opacity": 0.25, "overlay-padding": 4 } },
+  { selector: "edge:selected", style: { "overlay-color": "#2f5bea", "overlay-opacity": 0.25, "overlay-padding": 4 } },
   { selector: "edge.flash", style: { "line-color": "#f59e0b", "overlay-color": "#f59e0b", "overlay-opacity": 0.45, "overlay-padding": 7, opacity: 1 } },
 ] as unknown as Stylesheet;
 
 function nodeData(n: GraphNodeData, hasCampaign: boolean) {
   const size = n.followers ? Math.max(16, Math.min(64, 16 + (Math.log10(n.followers) - 4) * 14)) : 14;
-  const color = !n.isAnalyzed ? "#e5e7eb" : hasCampaign ? scoreColor(n.score) : "#64748b";
+  const color = !n.isAnalyzed ? "#e3e5ea" : hasCampaign ? scoreColor(n.score) : "#64748b";
   const queued = !n.isAnalyzed && !!n.tracked;
-  const suffix = n.isAnalyzed ? "" : queued ? "\n(în coadă)" : "\n(neanalizat)";
-  const label = `${n.unreadAlerts > 0 ? `⚠${n.unreadAlerts} ` : ""}${n.handle}${suffix}`;
+  const suffix = n.isAnalyzed ? "" : queued ? " (în coadă)" : " (neanalizat)";
+  const label = `${n.unreadAlerts > 0 ? `${n.unreadAlerts} alerte · ` : ""}@${n.handle}${suffix}`;
   return {
     id: n.id,
     label,
+    // inelul: candidații buni la mijloc, apoi restul analizaților, conturile neurmărite pe margine
+    ring: n.isAnalyzed ? 1 + Math.round((hasCampaign ? (n.score ?? 0) : 0.5) * 4) : 0,
     color,
     size,
     external: !n.isAnalyzed && !queued,
@@ -113,6 +124,21 @@ function edgeData(e: GraphEdgeData) {
     penalizing: e.penalizing,
   };
 }
+
+/** Inele concentrice, fără suprapuneri: mărimea fiecărui nod include eticheta, iar ordinea vine din scor. */
+const ringLayout = (animate: boolean) =>
+  ({
+    name: "concentric",
+    animate,
+    animationDuration: 400,
+    padding: 24,
+    concentric: (n: cytoscape.NodeSingular) => n.data("ring"),
+    levelWidth: () => 1,
+    minNodeSpacing: 18,
+    avoidOverlap: true,
+    nodeDimensionsIncludeLabels: true,
+    startAngle: (3 / 2) * Math.PI,
+  }) as cytoscape.LayoutOptions;
 
 function flash(edge: EdgeSingular) {
   let n = 0;
@@ -167,8 +193,17 @@ export function GraphView({
       if (e.target === cy) handlers.current.onBackgroundClick?.();
     });
     cy.on("dragfree", "node", () => savePositions(cy));
+    cy.on("mouseover", "node", (e) => e.target.addClass("hover"));
+    cy.on("mouseout", "node", (e) => e.target.removeClass("hover"));
     cyRef.current = cy;
+    // containerul își schimbă lățimea (coloana din dreapta, rotirea telefonului): graful se reîncadrează
+    const ro = new ResizeObserver(() => {
+      cy.resize();
+      cy.fit(undefined, 24);
+    });
+    if (container.current) ro.observe(container.current);
     return () => {
+      ro.disconnect();
       cy.destroy();
       cyRef.current = null;
     };
@@ -210,16 +245,9 @@ export function GraphView({
     // noduri noi: layout complet dacă nu avem poziții, altfel lângă un vecin
     const hasAnySaved = nodes.some((n) => !!saved[n.id]);
     if (unplaced.length && !hasAnySaved) {
-      const layout = cy.layout({
-        name: "cose",
-        animate: false,
-        randomize: true,
-        padding: 40,
-        nodeRepulsion: () => 12000,
-        idealEdgeLength: (edge: EdgeSingular) => 150 - 90 * (edge.data("weight") ?? 0),
-      } as cytoscape.LayoutOptions);
+      const layout = cy.layout(ringLayout(false));
       layout.one("layoutstop", () => {
-        cy.fit(undefined, 40);
+        cy.fit(undefined, 24);
         savePositions(cy);
       });
       layout.run();
@@ -235,7 +263,7 @@ export function GraphView({
 
     // prima populare din poziții salvate (revenire pe pagină): încadrează tot graful
     const firstFill = prevWeights.current === null && nodes.length > 0;
-    if (firstFill && hasAnySaved) cy.fit(undefined, 40);
+    if (firstFill && hasAnySaved) cy.fit(undefined, 24);
 
     // muchii noi sau întărite: pulsează (momentul live din demo)
     const prev = prevWeights.current;
@@ -288,14 +316,7 @@ export function GraphView({
     const cy = cyRef.current;
     if (!cy || layoutNonce === 0) return;
     localStorage.removeItem(POS_KEY);
-    const layout = cy.layout({
-      name: "cose",
-      animate: true,
-      randomize: true,
-      padding: 40,
-      nodeRepulsion: () => 12000,
-      idealEdgeLength: (edge: EdgeSingular) => 150 - 90 * (edge.data("weight") ?? 0),
-    } as cytoscape.LayoutOptions);
+    const layout = cy.layout(ringLayout(true));
     layout.one("layoutstop", () => savePositions(cy));
     layout.run();
   }, [layoutNonce]);

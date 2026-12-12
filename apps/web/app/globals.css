@@ -1,36 +1,35 @@
 @import "tailwindcss";
-/* fontul de titluri e instalat local (pachet npm), deci site-ul merge și fără internet (06) */
-@import "@fontsource-variable/bricolage-grotesque";
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-poppins), var(--font-poppins-ext), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-display: var(--font-sans);
 
-  /* „casting board”: fundal rece, cerneală bleumarin, accent cobalt; culorile vii vin din flag-uri */
-  --color-canvas: #f3f5fa;
-  --color-ink: #151a30;
-  --color-muted: #6a7290;
-  --color-line: #e1e6f0;
-  --color-cobalt: #2e5bff;
-  /* culorile din logo: violet → albastru */
-  --color-brand-violet: #9b4dff;
-  --color-brand-blue: #4aa8ff;
+  /* Pagina e albă; imaginile aduc culoarea. Un singur accent, iar roșul înseamnă doar „semnal”. */
+  --color-canvas: #ffffff;
+  --color-wash: #f5f6f8; /* suprafețe secundare: câmpuri, rânduri la hover */
+  --color-ink: #15171c;
+  --color-muted: #666b78;
+  --color-line: #e8eaee;
+  --color-cobalt: #2f5bea; /* accentul: linkuri, selecție, seria principală din grafice */
+  --color-flag: #d62839; /* semnal confirmat sau citat */
+  --color-flag-soft: #fdecee;
+  --color-check: #96620a; /* text: semnal neverificat, „de verificat” */
+  --color-check-fill: #e9a23b; /* aceeași stare, ca umplere */
+  --color-check-soft: #fdf4e3;
+  --color-good: #1c7c4c;
+
+  --shadow-pop: 0 12px 32px rgb(21 23 28 / 0.12);
   --animate-flash: flash 1.2s ease-in-out 3;
 }
 
 @keyframes flash {
-  0%,
-  100% {
-    background-color: transparent;
-  }
   50% {
-    background-color: rgb(254 243 199);
+    background-color: var(--color-check-soft);
   }
 }
 
-html,
-body {
-  height: 100%;
+html {
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -39,9 +38,13 @@ body {
 
 h1,
 h2,
-.font-display {
-  font-family: var(--font-display);
-  font-variation-settings: "opsz" 48;
+h3 {
+  letter-spacing: -0.015em;
+}
+
+button:not(:disabled),
+[role="button"] {
+  cursor: pointer;
 }
 
 :focus-visible {
@@ -56,20 +59,4 @@ h2,
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-/* banda de clipuri: barele cresc o singură dată, la încărcarea paginii */
-@keyframes grow {
-  from {
-    transform: scaleY(0);
-  }
-}
-.animate-grow {
-  transform-origin: bottom;
-  animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-/* gradientul din logo, pentru acțiunile principale */
-.bg-brand {
-  background-image: linear-gradient(110deg, var(--color-brand-violet), #6a5cff 55%, var(--color-brand-blue));
 }

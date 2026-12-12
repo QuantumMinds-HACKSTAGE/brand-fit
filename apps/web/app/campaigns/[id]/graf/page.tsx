@@ -99,11 +99,12 @@ function CampaignGraph() {
     setFocus({ id, n: Date.now() });
   };
 
-  if (!panelLoading && panel && !campaign) return <p className="p-6 text-slate-500">Campania nu există.</p>;
+  if (!panelLoading && panel && !campaign) return <p className="p-6 text-muted">Campania nu există.</p>;
 
   return (
-    <div className="absolute inset-0 flex flex-col">
-      <div className="border-b border-slate-200 bg-white px-6 pt-4">
+    // bara de sus are 64px pe desktop; pe telefon graful stă deasupra și clasamentul sub el
+    <div className="flex flex-col md:h-[calc(100dvh-4rem-1px)]">
+      <div className="border-b border-line bg-white px-4 pt-4 md:px-6">
         <CampaignHeader
           id={campaignId}
           name={campaign?.name}
@@ -126,7 +127,7 @@ function CampaignGraph() {
                   aria-label="Altă campanie"
                   value={campaignId}
                   onChange={(e) => router.push(`/campaigns/${e.target.value}/graf`)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  className="rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm"
                 >
                   {graphData.campaigns.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -147,74 +148,71 @@ function CampaignGraph() {
         />
       </div>
 
-      <div className="flex min-h-0 flex-1">
-        {/* Graful */}
-        <div className="relative min-w-0 flex-1 bg-[radial-gradient(circle_at_1px_1px,#e2e8f0_1px,transparent_0)] [background-size:22px_22px]">
-          <GraphView
-            nodes={nodes}
-            edges={edges}
-            hasCampaign
-            selectedNodeId={selection?.kind === "node" ? selection.id : null}
-            selectedEdgeKey={selection?.kind === "edge" ? edgeKey(selection.source, selection.target) : null}
-            focus={focus}
-            highlightIds={teamIds}
-            layoutNonce={layoutNonce}
-            onNodeClick={(id) => setSelection({ kind: "node", id })}
-            onEdgeClick={(source, target) => setSelection({ kind: "edge", source, target })}
-            onBackgroundClick={() => setSelection(null)}
-          />
-
-          <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-4">
-            <div className="pointer-events-auto flex flex-wrap items-center gap-3 self-start rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur">
-              <span className="text-sm text-slate-500">
-                {nodes.length} noduri · {edges.length} relații
-              </span>
-              <label className="flex items-center gap-1.5 text-sm text-slate-700" title="Ascunde influencerii cu scor sub 0.3, dar păstrează vecinii candidaților, ca penalizările să rămână vizibile">
-                <input type="checkbox" checked={onlyCandidates} onChange={(e) => setParams({ candidati: e.target.checked ? "1" : null })} />
-                doar candidații și vecinii lor
-              </label>
-              <Button variant="ghost" onClick={() => setLayoutNonce((n) => n + 1)} title="Recalculează pozițiile nodurilor">
-                Rearanjează
-              </Button>
-            </div>
-            <ErrorBox error={error ?? panelError ?? scoring.error} />
-            <div className="min-h-0 flex-1">
-              {selection?.kind === "node" && (
-                <NodePanel id={selection.id} campaignId={campaignId} lambda={campaign?.lambda} handles={handles} onClose={() => setSelection(null)} />
-              )}
-              {selection?.kind === "edge" && <EdgePanel source={selection.source} target={selection.target} campaignId={campaignId} onClose={() => setSelection(null)} />}
-            </div>
-            <Legend />
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="flex min-w-0 flex-col md:flex-1">
+          {/* comenzile stau deasupra grafului, nu peste noduri */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-2 md:px-6">
+            <span className="text-sm text-muted tabular-nums">
+              {nodes.length} noduri, {edges.length} relații
+            </span>
+            <label className="flex min-h-11 items-center gap-2 text-sm text-ink md:min-h-0" title="Ascunde influencerii cu scor sub 0.3, dar păstrează vecinii candidaților, ca penalizările să rămână vizibile">
+              <input type="checkbox" checked={onlyCandidates} onChange={(e) => setParams({ candidati: e.target.checked ? "1" : null })} />
+              doar candidații și vecinii lor
+            </label>
+            <button onClick={() => setLayoutNonce((n) => n + 1)} className="ml-auto min-h-11 text-sm font-medium text-cobalt md:min-h-0" title="Reașază nodurile pe inele">
+              Rearanjează
+            </button>
           </div>
+          <ErrorBox error={error ?? panelError ?? scoring.error} />
+          <div className="relative h-[60dvh] min-h-0 shrink-0 bg-white md:h-auto md:flex-1">
+            <GraphView
+              nodes={nodes}
+              edges={edges}
+              hasCampaign
+              selectedNodeId={selection?.kind === "node" ? selection.id : null}
+              selectedEdgeKey={selection?.kind === "edge" ? edgeKey(selection.source, selection.target) : null}
+              focus={focus}
+              highlightIds={teamIds}
+              layoutNonce={layoutNonce}
+              onNodeClick={(id) => setSelection({ kind: "node", id })}
+              onEdgeClick={(source, target) => setSelection({ kind: "edge", source, target })}
+              onBackgroundClick={() => setSelection(null)}
+            />
+          </div>
+          <details className="border-t border-line px-4 md:px-6">
+            <summary className="flex h-10 cursor-pointer items-center text-sm text-muted">Legendă</summary>
+            <div className="pb-3">
+              <Legend />
+            </div>
+          </details>
         </div>
 
-        {/* Clasamentul */}
-        <aside className="flex w-[360px] shrink-0 flex-col border-l border-slate-200 bg-white">
-          <div className="space-y-1 border-b border-slate-100 px-4 py-3">
-            <h2 className="flex items-center gap-1.5 text-sm font-medium text-ink">
-              Clasament
-              <Hint text="Click pe un rând centrează nodul în graf și deschide explicația scorului." />
-            </h2>
-            {campaign && (
-              <p className="text-xs text-slate-500">
-                scor = fit × (1 − risc) × (1 − λ {campaign.lambda.toFixed(1)} × penalizare)
-                {showTeam && team?.campaign?.team && <> · obiectiv echipă {fmtScore(team.campaign.team.objective)}</>}
-              </p>
-            )}
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {panelLoading && !campaign && <Loading />}
-            {campaign && (
-              <Ranking
-                compact
-                rows={campaign.scores}
-                campaignId={campaign.id}
-                selectedId={selection?.kind === "node" ? selection.id : null}
-                onSelect={selectNode}
-                teamIds={teamIds ?? undefined}
-              />
-            )}
-          </div>
+        {/* coloana din dreapta: detaliile nodului sau ale muchiei alese, altfel clasamentul */}
+        <aside className="flex w-full shrink-0 flex-col border-line bg-white max-md:border-t md:w-[340px] md:border-l lg:w-[380px]">
+          {selection?.kind === "node" ? (
+            <NodePanel id={selection.id} campaignId={campaignId} lambda={campaign?.lambda} handles={handles} onClose={() => setSelection(null)} />
+          ) : selection?.kind === "edge" ? (
+            <EdgePanel source={selection.source} target={selection.target} campaignId={campaignId} onClose={() => setSelection(null)} />
+          ) : (
+            <>
+              <div className="space-y-1 border-b border-line px-4 py-3">
+                <h2 className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                  Clasament
+                  <Hint text="Click pe un rând centrează nodul în graf și deschide explicația scorului." />
+                </h2>
+                {campaign && (
+                  <p className="text-xs text-muted">
+                    scor = fit × (1 − risc) × (1 − λ {campaign.lambda.toFixed(1)} × penalizare)
+                    {showTeam && team?.campaign?.team && <> · obiectiv echipă {fmtScore(team.campaign.team.objective)}</>}
+                  </p>
+                )}
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {panelLoading && !campaign && <Loading />}
+                {campaign && <Ranking compact rows={campaign.scores} campaignId={campaign.id} selectedId={null} onSelect={selectNode} teamIds={teamIds ?? undefined} />}
+              </div>
+            </>
+          )}
         </aside>
       </div>
     </div>
@@ -223,33 +221,34 @@ function CampaignGraph() {
 
 function Legend() {
   return (
-    <div className="pointer-events-auto self-start rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs text-slate-600 shadow-sm backdrop-blur">
+    <div className="text-xs text-muted">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-16 rounded-full bg-gradient-to-r from-slate-300 to-green-600" /> scor 0 → 1
+          <span className="h-3 w-16 rounded-full bg-gradient-to-r from-[#d7dae1] to-[#1c7c4c]" /> scor 0 → 1
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full border border-dashed border-slate-400 bg-slate-200" /> extern, neanalizat
+          <span className="h-3 w-3 rounded-full border border-dashed border-[#a3a8b5] bg-[#e3e5ea]" /> extern, neanalizat
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full border-2 border-dotted border-sky-600 bg-sky-100" /> adăugat, în coadă
+          <span className="h-3 w-3 rounded-full border-2 border-dotted border-cobalt bg-[#e8eefd]" /> adăugat, în coadă
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full border-[3px] border-rose-600 bg-white" /> risc propriu ≥ 0.3 (din condițiile excluse)
+          <span className="h-3 w-3 rounded-full border-[3px] border-flag bg-white" /> risc propriu ≥ 0.3 (din condițiile excluse)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full bg-amber-300" /> alerte necitite
+          <span className="h-3 w-3 rounded-full bg-check-fill" /> alerte necitite
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-1 w-6 rounded bg-slate-400" /> apropiere (grosime = w)
+          <span className="h-1 w-6 rounded bg-[#a3a8b5]" /> apropiere (grosime = w)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-1 w-6 rounded bg-rose-600" /> penalizează
+          <span className="h-1 w-6 rounded bg-flag" /> penalizează
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="w-6 border-t-2 border-dashed border-slate-300" /> doar afinitate
+          <span className="w-6 border-t-2 border-dashed border-[#c9cdd6]" /> doar afinitate
         </span>
-        <span>mărime = followeri</span>
+        <span>mărime = urmăritori</span>
+        <span>numele conturilor neurmărite apare la atingere</span>
       </div>
     </div>
   );

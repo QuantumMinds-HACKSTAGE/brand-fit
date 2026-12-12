@@ -25,29 +25,29 @@ export function EdgePanel({ source, target, campaignId, onClose }: { source: str
   const breakdown = (edge?.breakdown ?? {}) as Record<string, number>;
 
   return (
-    <aside className="pointer-events-auto flex max-h-full w-[400px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-xl backdrop-blur">
-      <header className="flex items-start justify-between gap-2 border-b border-slate-100 px-4 py-3">
+    <aside className="flex h-full w-full flex-col overflow-hidden bg-white">
+      <header className="flex items-start justify-between gap-2 border-b border-line px-4 py-3">
         <div>
           {edge ? (
-            <h3 className="text-base font-semibold text-slate-900">
+            <h3 className="text-base font-semibold text-ink">
               <Link href={`/influencer/${edge.source.id}`} className="hover:underline">
                 @{edge.source.handle}
               </Link>
-              <span className="px-1.5 text-slate-400">↔</span>
+              <span className="px-1.5 text-muted">↔</span>
               <Link href={`/influencer/${edge.target.id}`} className="hover:underline">
                 @{edge.target.handle}
               </Link>
             </h3>
           ) : (
-            <h3 className="text-base font-semibold text-slate-900">Relație</h3>
+            <h3 className="text-base font-semibold text-ink">Relație</h3>
           )}
           {edge && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-muted">
               apropiere w {fmtScore(edge.weight)} · afinitate {fmtScore(edge.affinity)}
             </p>
           )}
         </div>
-        <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Închide">
+        <button onClick={onClose} className="-mt-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-wash hover:text-ink" aria-label="Închide">
           ✕
         </button>
       </header>
@@ -65,24 +65,24 @@ export function EdgePanel({ source, target, campaignId, onClose }: { source: str
               ))}
             </div>
             {edge.weight < 0.1 && edge.affinity > 0 && (
-              <p className="text-xs text-slate-500">Doar afinitate (sunet sau brand comun): nu înseamnă apropiere și nu intră în penalizare.</p>
+              <p className="text-xs text-muted">Doar afinitate (sunet sau brand comun): nu înseamnă apropiere și nu intră în penalizare.</p>
             )}
             <h4 className="pt-1 text-sm font-medium text-ink">Clipuri-dovadă</h4>
             <ul className="space-y-2">
               {edge.interactions.map((i, idx) => (
-                <li key={idx} className="rounded-lg border border-slate-200 px-3 py-2">
+                <li key={idx} className="rounded-lg border border-line px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-semibold text-slate-800">{INTERACTION_LABEL[i.type] ?? i.type}</span>
-                    <span className="text-slate-400">{fmtDate(i.ts)}</span>
-                    <span className="rounded bg-slate-100 px-1 text-[10px] text-slate-500">{i.source === "llm" ? "din conținut (LLM)" : "din metadate"}</span>
-                    <a href={i.video.url} target="_blank" rel="noreferrer" className="ml-auto text-sky-700 hover:underline">
+                    <span className="font-semibold text-ink">{INTERACTION_LABEL[i.type] ?? i.type}</span>
+                    <span className="text-muted">{fmtDate(i.ts)}</span>
+                    <span className="rounded bg-wash px-1 text-xs text-muted">{i.source === "llm" ? "din conținut (LLM)" : "din metadate"}</span>
+                    <a href={i.video.url} target="_blank" rel="noreferrer" className="ml-auto text-cobalt hover:underline">
                       clipul lui @{i.video.influencer.handle} ↗
                     </a>
                   </div>
-                  {i.evidenceText && <p className="mt-1 text-slate-700">{i.evidenceText}</p>}
+                  {i.evidenceText && <p className="mt-1 text-ink">{i.evidenceText}</p>}
                 </li>
               ))}
-              {edge.interactions.length === 0 && <li className="text-slate-400">Nicio interacțiune înregistrată.</li>}
+              {edge.interactions.length === 0 && <li className="text-muted">Nicio interacțiune înregistrată.</li>}
             </ul>
           </>
         )}

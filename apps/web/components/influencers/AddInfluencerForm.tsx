@@ -12,7 +12,8 @@ import { useMutation, useQuery } from "urql";
 import { AddInfluencerDocument, BackgroundFlagsDocument, type AddInfluencerMutation, type Platform } from "@/gql/graphql";
 import { PLATFORM_LABEL, parseAccount, splitBrief } from "@/lib/format";
 import { Button, ErrorBox } from "../ui";
-import { Avatar, FLAG_META, flagColor } from "../visual";
+import { CloseIcon } from "../icons";
+import { Avatar, FLAG_META } from "../visual";
 
 const PLATFORMS: Platform[] = ["TIKTOK", "INSTAGRAM", "YOUTUBE"];
 const MAX_QUESTIONS = 12;
@@ -44,7 +45,8 @@ const OVERLAP: [string, RegExp][] = [
 ];
 const overlapOf = (q: string) => OVERLAP.find(([, re]) => re.test(q))?.[0] ?? null;
 
-const field = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-cobalt focus:ring-2 focus:ring-cobalt/20";
+// 16px pe telefon, ca Safari să nu mărească pagina la focus
+const field = "h-11 w-full min-w-0 rounded-xl bg-wash px-3.5 text-base text-ink placeholder:text-muted md:text-sm";
 
 export function AddInfluencerForm() {
   const router = useRouter();
@@ -95,63 +97,67 @@ export function AddInfluencerForm() {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-6 pb-28">
-      {/* Contul */}
-      <section className="rounded-2xl border border-line bg-white p-5">
-        <div className="flex flex-wrap items-center gap-4">
-          {handleOk ? (
-            <Avatar handle={parsed.handle} name={displayName || null} size={56} state="queued" roster={inRoster} />
-          ) : (
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-line text-2xl text-slate-300" aria-hidden>
-              +
-            </span>
-          )}
-          <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
-            <div>
-              <label htmlFor="inf-account" className="mb-1.5 block text-sm font-medium text-ink">
-                Cont
-              </label>
-              <div className="flex gap-2">
-                <select
-                  aria-label="Platformă"
-                  value={effectivePlatform}
-                  disabled={!!parsed.platform}
-                  onChange={(e) => setPlatform(e.target.value as Platform)}
-                  className="rounded-xl border border-line bg-white px-2 py-2 text-sm disabled:bg-canvas disabled:text-muted"
-                >
-                  {PLATFORMS.map((p) => (
-                    <option key={p} value={p}>
-                      {PLATFORM_LABEL[p]}
-                    </option>
-                  ))}
-                </select>
-                <input id="inf-account" value={account} onChange={(e) => setAccount(e.target.value)} required placeholder="@handle sau link spre profil" className={field} autoFocus />
-              </div>
-              {account.trim() && !handleOk && <p className="mt-1 text-xs text-rose-700">Handle invalid: litere, cifre, punct, minus și underscore, 2–40 de caractere.</p>}
-              {handleOk && parsed.platform && <p className="mt-1 text-xs text-muted">Platforma recunoscută din link.</p>}
-            </div>
-            <div>
-              <label htmlFor="inf-name" className="mb-1.5 block text-sm font-medium text-ink">
-                Nume afișat <span className="font-normal text-muted">(opțional)</span>
-              </label>
-              <input id="inf-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="cum apare în clipuri" className={field} />
-            </div>
-            <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink" title="Rosterul îl alege echipa; procesarea nu îl deduce.">
-              <input type="checkbox" checked={inRoster} onChange={(e) => setInRoster(e.target.checked)} className="h-4 w-4 accent-cobalt" />★ în roster
+    <form onSubmit={submit} className="pb-36 md:pb-24">
+      <section className="gap-5 md:flex md:items-start">
+        {handleOk && <Avatar handle={parsed.handle} name={displayName || null} size={72} state="queued" roster={inRoster} className="max-md:mb-4" />}
+        <div className="grid min-w-0 flex-1 gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div>
+            <label htmlFor="inf-account" className="mb-1.5 block text-sm font-medium text-ink">
+              Cont
             </label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                aria-label="Platformă"
+                value={effectivePlatform}
+                disabled={!!parsed.platform}
+                onChange={(e) => setPlatform(e.target.value as Platform)}
+                className={`${field} disabled:text-muted sm:w-36!`}
+              >
+                {PLATFORMS.map((p) => (
+                  <option key={p} value={p}>
+                    {PLATFORM_LABEL[p]}
+                  </option>
+                ))}
+              </select>
+              <input
+                id="inf-account"
+                value={account}
+                onChange={(e) => setAccount(e.target.value)}
+                required
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="@handle sau link spre profil"
+                className={field}
+              />
+            </div>
+            {account.trim() && !handleOk && <p className="mt-1.5 text-sm text-ink">Handle-ul poate avea 2–40 de caractere: litere, cifre, punct, minus, underscore.</p>}
+            {handleOk && parsed.platform && <p className="mt-1.5 text-xs text-muted">Platforma recunoscută din link.</p>}
           </div>
+          <div>
+            <label htmlFor="inf-name" className="mb-1.5 block text-sm font-medium text-ink">
+              Nume afișat <span className="font-normal text-muted">(opțional)</span>
+            </label>
+            <input id="inf-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="cum apare în clipuri" className={field} />
+          </div>
+          <label className="flex min-h-11 items-center gap-3 text-sm text-ink md:min-h-0">
+            <input type="checkbox" checked={inRoster} onChange={(e) => setInRoster(e.target.checked)} className="h-5 w-5 shrink-0 accent-cobalt" />
+            <span>
+              Face parte din roster <span className="text-muted">(alege echipa, nu se deduce din clipuri)</span>
+            </span>
+          </label>
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="mt-8 grid gap-8 border-t border-line pt-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-12">
         {/* Căutarea în limbaj natural */}
-        <section className="rounded-2xl border-2 border-cobalt/25 bg-white p-6 shadow-lg shadow-cobalt/5">
-          <h2 className="text-2xl font-semibold tracking-tight text-ink">Ce cauți la acest influencer?</h2>
-          <p className="mt-1 max-w-[62ch] text-sm text-muted">
+        <section className="min-w-0">
+          <h2 className="text-lg font-semibold text-ink md:text-2xl">Ce cauți la acest influencer?</h2>
+          <p className="mt-1 max-w-[62ch] text-sm leading-relaxed text-muted">
             Scrie în cuvintele tale. Fiecare întrebare e căutată în toate clipurile, cu citate, apoi verificată la fiecare clip nou, cu alertă când apare.
           </p>
 
-          <div className="mt-4 rounded-2xl border border-line bg-canvas/60 p-2 focus-within:border-cobalt focus-within:ring-2 focus-within:ring-cobalt/20">
+          <div className="mt-4 rounded-2xl bg-wash p-2 focus-within:outline-2 focus-within:outline-cobalt">
             <textarea
               ref={composer}
               value={draft}
@@ -162,162 +168,136 @@ export function AddInfluencerForm() {
                   addQuestions(draft);
                 }
               }}
-              rows={2}
+              rows={3}
               disabled={full}
+              aria-label="Întrebare nouă"
               placeholder={full ? `Maxim ${MAX_QUESTIONS} întrebări.` : "De exemplu: Promovează băuturi alcoolice sau case de pariuri?"}
-              className="w-full resize-none bg-transparent px-3 py-2 text-lg leading-snug text-ink outline-none placeholder:text-slate-400"
+              className="w-full resize-none bg-transparent px-3 py-2 text-base leading-relaxed text-ink outline-none placeholder:text-muted"
             />
-            <div className="flex items-center justify-between gap-2 px-2 pb-1">
-              <span className="text-xs text-muted">Enter adaugă întrebarea. Poți lipi un brief întreg: se împarte singur.</span>
-              <Button type="button" variant="secondary" disabled={!draft.trim() || full} onClick={() => addQuestions(draft)}>
+            <div className="flex items-center justify-between gap-3 pl-3">
+              <span className="text-xs text-muted">Poți lipi un brief întreg, se împarte singur în întrebări.</span>
+              <Button type="button" disabled={!draft.trim() || full} onClick={() => addQuestions(draft)}>
                 Adaugă
               </Button>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          {/* pe telefon sugestiile curg pe orizontală, în banda lor */}
+          <div className="-mx-4 mt-2 flex gap-x-5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
             {SUGGESTIONS.filter((s) => !questions.includes(s)).map((s) => (
               <button
                 key={s}
                 type="button"
                 disabled={full}
-                onClick={() => {
-                  addQuestions(s);
-                  composer.current?.focus();
-                }}
-                className="rounded-full bg-canvas px-3 py-1 text-xs text-ink/80 hover:bg-cobalt/10 hover:text-cobalt disabled:opacity-40"
+                onClick={() => addQuestions(s)}
+                className="min-h-11 shrink-0 text-sm text-cobalt hover:underline disabled:opacity-40 md:min-h-8"
               >
-                + {s}
+                {s}
               </button>
             ))}
           </div>
 
-          <div className="mt-5">
-            {questions.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-sm text-muted">
-                Nicio întrebare încă. Flag-urile standard din dreapta se caută oricum.
-              </div>
-            ) : (
-              <>
-                <h3 className="mb-2 text-sm font-medium text-ink">
-                  Întrebările tale ({questions.length}/{MAX_QUESTIONS})
-                </h3>
-                <ul className="space-y-2">
-                  {questions.map((q, i) => {
-                    const overlap = overlapOf(q);
-                    return (
-                      <li key={i} className="group flex items-start gap-3 rounded-xl border border-line bg-white py-2 pr-2 pl-3" style={{ boxShadow: "inset 3px 0 0 #2e5bff" }}>
-                        <div className="min-w-0 flex-1">
-                          <input
-                            value={q}
-                            onChange={(e) => setQuestions((qs) => qs.map((x, j) => (j === i ? e.target.value : x)))}
-                            onBlur={() => setQuestions((qs) => qs.map((x) => x.trim()).filter(Boolean))}
-                            aria-label={`Întrebarea ${i + 1}`}
-                            className="w-full bg-transparent text-[15px] text-ink outline-none"
-                          />
-                          {overlap && (
-                            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
-                              <span className="h-2 w-2 rounded-full" style={{ background: flagColor(overlap) }} />
-                              Se suprapune cu flag-ul „{FLAG_META[overlap].short}”, care se caută oricum. Păstreaz-o dacă vrei ceva mai precis.
-                            </p>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setQuestions((qs) => qs.filter((_, j) => j !== i))}
-                          className="rounded-full p-1 text-muted hover:bg-canvas hover:text-rose-600"
-                          aria-label={`Scoate „${q}”`}
-                        >
-                          ✕
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
-          </div>
+          {questions.length > 0 && (
+            <div className="mt-6">
+              <h3 className="text-sm font-medium text-ink">
+                Întrebările tale{" "}
+                <span className="font-normal text-muted tabular-nums">
+                  {questions.length} din {MAX_QUESTIONS}
+                </span>
+              </h3>
+              <ul className="mt-1 divide-y divide-line">
+                {questions.map((q, i) => {
+                  const overlap = overlapOf(q);
+                  return (
+                    <li key={i} className="flex items-start gap-2 py-1.5">
+                      <div className="min-w-0 flex-1">
+                        <input
+                          value={q}
+                          onChange={(e) => setQuestions((qs) => qs.map((x, j) => (j === i ? e.target.value : x)))}
+                          onBlur={() => setQuestions((qs) => qs.map((x) => x.trim()).filter(Boolean))}
+                          aria-label={`Întrebarea ${i + 1}`}
+                          className="h-11 w-full bg-transparent text-base text-ink"
+                        />
+                        {overlap && <p className="pb-1.5 text-xs text-muted">„{FLAG_META[overlap].short}” se caută oricum. Păstreaz-o dacă vrei ceva mai precis.</p>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setQuestions((qs) => qs.filter((_, j) => j !== i))}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-wash hover:text-ink"
+                        aria-label={`Scoate „${q}”`}
+                      >
+                        <CloseIcon width={18} height={18} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
-          <p
-            className="mt-4 text-xs text-muted"
-            title="Nu deducem convingeri politice sau religioase, orientare sexuală, sănătate, etnie sau vârstă. Întrebările despre convingeri devin căutări de conținut, iar celelalte se refuză, cu motivul."
-          >
-            Căutăm doar ce apare în clipuri. Întrebările despre convingeri se reformulează, iar cele despre orientare, sănătate, etnie sau vârstă se refuză.
+          <p className="mt-4 max-w-[62ch] text-xs leading-relaxed text-muted">
+            Căutăm doar ce apare în clipuri. Întrebările despre convingeri se reformulează, iar cele despre orientare, sănătate, etnie sau vârstă se refuză, cu motivul.
           </p>
         </section>
 
         {/* Ce se întâmplă oricum */}
-        <aside className="space-y-4">
-          <section className="rounded-2xl border border-line bg-white p-5">
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">Se caută oricum</h2>
-            <p className="mt-0.5 text-xs text-muted">Flag-urile standard ale verificării de fond.</p>
-            <ul className="mt-3 grid grid-cols-2 gap-1.5">
-              {flags.map((f) => (
-                <li key={f.key} title={f.question} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-white" style={{ background: flagColor(f.key) }}>
-                  {f.label}
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="rounded-2xl border border-line bg-white p-5">
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">După ce apeși</h2>
-            <ol className="mt-3 space-y-3 text-sm">
-              {[
-                ["Intră în graf", "imediat, ca nod „în coadă”"],
-                ["Se descarcă clipurile", "și se transcriu, cu cadrele"],
-                ["Verificarea de fond", "flag-urile și întrebările tale, descrise în limbaj natural, cu clipurile sursă"],
-              ].map(([t, d], i) => (
-                <li key={t} className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-cobalt/10 text-xs font-semibold text-cobalt">{i + 1}</span>
-                  <span>
-                    <span className="block font-medium text-ink">{t}</span>
-                    <span className="block text-xs text-muted">{d}</span>
-                  </span>
-                </li>
-              ))}
+        <aside className="space-y-8">
+          {flags.length > 0 && (
+            <section>
+              <h2 className="text-base font-semibold text-ink">Se caută oricum</h2>
+              <p className="mt-1 text-sm leading-relaxed text-muted">{flags.map((f) => f.label.toLowerCase()).join(", ")}.</p>
+            </section>
+          )}
+          <section>
+            <h2 className="text-base font-semibold text-ink">Ce urmează</h2>
+            <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm text-muted marker:text-ink">
+              <li>Contul intră în graf, imediat, ca nod în coadă.</li>
+              <li>Clipurile se descarcă și se transcriu, cu tot cu cadre.</li>
+              <li>Verificarea de fond răspunde la întrebările tale, cu clipurile-sursă.</li>
             </ol>
           </section>
         </aside>
       </div>
 
-      <ErrorBox error={state.error} />
+      <div className="mt-6 empty:hidden">
+        <ErrorBox error={state.error} />
+      </div>
 
       {result && (
-        <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm">
-          <p className="text-ink">
-            <span className="font-medium">@{result.influencer.handle}</span> {result.created ? "a fost adăugat" : "exista deja și a fost actualizat"}, cu{" "}
-            {result.trackedCriteria.length} întrebări urmărite. {result.declined.length} {result.declined.length === 1 ? "întrebare nu a fost salvată" : "întrebări nu au fost salvate"}:
+        <div className="mt-6 border-t border-line pt-5 text-sm" role="status">
+          <p className="max-w-[75ch] text-ink">
+            <span className="font-medium">@{result.influencer.handle}</span> {result.created ? "a fost adăugat" : "exista deja și a fost actualizat"}. Întrebări urmărite: {result.trackedCriteria.length}.{" "}
+            {result.declined.length === 1 ? "O întrebare nu a fost salvată:" : `${result.declined.length} întrebări nu au fost salvate:`}
           </p>
-          <ul className="space-y-1.5">
+          <ul className="mt-2 divide-y divide-line">
             {result.declined.map((d) => (
-              <li key={d.question} className="rounded-xl bg-white px-3 py-2 ring-1 ring-inset ring-amber-200">
+              <li key={d.question} className="py-3">
                 <p className="font-medium text-ink">„{d.question}”</p>
-                <p className="text-xs text-muted">{d.reason}</p>
+                <p className="text-muted">{d.reason}</p>
               </li>
             ))}
           </ul>
-          <Link href={`/influencer/${result.influencer.id}`} className="inline-block font-medium text-cobalt hover:underline">
+          <Link href={`/influencer/${result.influencer.id}`} className="inline-flex min-h-11 items-center font-medium text-cobalt hover:underline">
             Deschide pagina contului
           </Link>
         </div>
       )}
 
-      {/* bara de trimitere rămâne vizibilă */}
-      <div className="fixed right-0 bottom-0 left-80 z-20 border-t border-line bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-6 py-3">
-          <p className="text-sm text-muted">
+      {/* bara de trimitere rămâne vizibilă; pe telefon stă deasupra navigării de jos */}
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-line bg-white md:bottom-0">
+        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-4 py-2.5 md:px-6 md:py-3">
+          <p className="min-w-0 truncate text-sm text-muted max-md:hidden">
             {handleOk ? (
               <>
-                <span className="font-medium text-ink">@{parsed.handle}</span> pe {PLATFORM_LABEL[effectivePlatform]}: {flags.length} flag-uri standard
-                {questions.length > 0 && `, ${questions.length} ${questions.length === 1 ? "întrebare" : "întrebări"} ale tale`}
+                <span className="font-medium text-ink">@{parsed.handle}</span> pe {PLATFORM_LABEL[effectivePlatform]}: {flags.length} semnale standard
+                {questions.length > 0 && ` și ${questions.length === 1 ? "o întrebare a ta" : `${questions.length} întrebări ale tale`}`}
               </>
             ) : (
               "Scrie contul ca să poți adăuga."
             )}
           </p>
-          <Button type="submit" loading={state.fetching} disabled={!handleOk} className="px-5 py-2.5 text-[15px]">
-            Adaugă în graf și verifică
+          <Button type="submit" loading={state.fetching} disabled={!handleOk} className="min-w-0 max-md:w-full md:min-h-11 md:px-5">
+            {handleOk ? <span className="truncate">Adaugă @{parsed.handle} și verifică</span> : "Scrie contul ca să adaugi"}
           </Button>
         </div>
       </div>

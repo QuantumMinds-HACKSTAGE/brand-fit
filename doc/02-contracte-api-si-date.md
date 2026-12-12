@@ -517,7 +517,16 @@ Mutația `addInfluencer` pune un cont în coadă pentru descărcare și analiză
 
 ## API GraphQL
 
-Un singur endpoint, `/graphql`, servit de Mercurius peste Fastify. Query-urile și mutațiile merg prin HTTP, subscriptions prin WebSocket pe aceeași cale. În afară de GraphQL, API-ul mai are doar `GET /health`, pentru verificarea serverului.
+Un singur endpoint, `/graphql`, servit de Mercurius peste Fastify. Query-urile și mutațiile merg prin HTTP, subscriptions prin WebSocket pe aceeași cale. În afară de GraphQL, API-ul mai are `GET /health`, pentru verificarea serverului, și imaginile și clipurile, doar pentru citire:
+
+| Rută | Ce întoarce |
+| --- | --- |
+| `/media/avatar/<handle>` | Poza de profil (JPEG) |
+| `/media/cover/<videoId>` | Coperta clipului (JPEG) |
+| `/media/frame/<videoId>/<detectionId>` | Cadrul în care detectorul a găsit ceva |
+| `/media/video/<videoId>` | Clipul, cu `Range`. Cu `?h264=1`, o variantă H.264 de 480p, făcută la prima cerere, pentru browserele fără HEVC |
+
+Câmpurile `coverUrl`, `videoUrl` și `frameUrl` sunt căi relative la adresa API-ului.
 
 Convenții:
 
@@ -570,11 +579,19 @@ type Influencer {
   profile: [ProfileSentence!]!  # ProfileDescription din 05, propoziție cu propoziție
   dossierSummary: String        # propozițiile din profile, una după alta
   neighbors(minWeight: Float = 0.1): [Edge!]!
-  videos(limit: Int = 30): [Video!]!
+  videos(limit: Int = 30, offset: Int = 0, order: VideoOrder = RECENT): [Video!]!
   alerts(unread: Boolean): [Alert!]!
   score(campaignId: ID!): ScoreResult
   customCriteria: [CustomCriterion!]!   # criteriile urmărite pentru acest influencer (14)
   backgroundCheck: BackgroundCheck!     # verificarea de fond (04), independentă de campanii
+  bio: String
+  verified: Boolean!
+  legalName: String             # doar completat de un om (setLegalName); niciodată dedus
+  socialHandles: [SocialHandle!]!       # conturile de pe alte rețele, scrise de creator în bio
+  flagCounts: [FlagCount!]!
+  reviewedClips: Int!           # clipuri cu fișă, din videoCount
+  flaggedClips: Int!            # clipuri cu cel puțin un semnal confirmat sau citat
+  network(limit: Int = 30, campaignId: ID): CreatorNetwork!
 }
 
 type InfluencerMetrics {
@@ -594,6 +611,102 @@ type Video {
   metrics: JSON!
   processed: Boolean!
   influencer: Influencer!
+  durationSeconds: Float
+  coverUrl: String
+  videoUrl: String              # null la postările foto
+  controversy: Float!           # 0–1, noisy-OR peste flags; ordonează clipurile de văzut întâi. Nu e risc și nu intră în scor
+  flags: [ClipFlag!]!           # cele mai grele întâi
+  transcript: [TranscriptLine!]!
+  about: String                 # ce arată clipul, într-o propoziție (fișa clipului)
+  reviewed: Boolean!            # clipul are fișă (citit integral); false = fără semnale nu înseamnă „curat”, ci „necitit încă”
+  adLabel: Boolean!             # eticheta de reclamă pusă de TikTok
+  brands: [ClipBrand!]!
+}
+
+# Pagina influencerului și pagina clipului: coperți, transcriere pe rânduri, semnale cu moment și dreptunghi, rețeaua de conturi.
+# Fișierele (coperți, cadre, clipuri, poze de profil) se servesc prin HTTP, în afara GraphQL: câmpurile *Url sunt căi relative
+# la adresa API-ului, de exemplu /media/cover/<id>. Poza de profil a unui cont urmărit e la /media/avatar/<handle>.
+enum VideoOrder { RECENT CONTROVERSY }
+enum FlagSource { VISUAL QUOTE WORD }           # detecție vizuală | temă cu citat din fișa clipului | potrivire de cuvinte în vorbire
+enum FlagStatus { CONFIRMED QUOTED TO_CHECK }   # TO_CHECK = neverificat: se afișează „de verificat”, niciodată ca fapt
+enum LinkKind { COLLABORATION MENTION SOUND }
+
+type ClipFlag {
+  id: ID!
+  category: String!             # categoriile din 04 și temele din tools/process/PROMPT.md
+  source: FlagSource!
+  status: FlagStatus!
+  start: Float                  # secunda din clip; null când dovada e în descriere sau în textul de pe clip
+  end: Float
+  timeEstimated: Boolean!       # secunda e estimată din poziția în segmentul de transcriere
+  text: String!                 # citatul exact sau eticheta detecției
+  summary: String               # ce arată clipul, într-o propoziție
+  terms: [String!]!             # cuvintele găsite
+  weight: Float!                # contribuția la Video.controversy; 0 = doar informativ (logo-uri, simboluri religioase)
+  box: [Float!]                 # [x1, y1, x2, y2], relativ la cadru (0–1)
+  boxApproximate: Boolean!
+  frameUrl: String
+}
+
+type TranscriptMark {
+  start: Int!                   # poziții în TranscriptLine.text
+  end: Int!
+  strong: Boolean!              # true = cuvântul găsit; false = propoziția citată
+  flagId: ID!
+}
+
+type TranscriptLine {
+  start: Float!
+  end: Float!
+  timeEstimated: Boolean!
+  text: String!
+  marks: [TranscriptMark!]!
+}
+
+type ClipBrand {
+  name: String!
+  promoted: Boolean!
+  markedAd: Boolean!
+  quote: String
+}
+
+type SocialHandle {
+  network: String!              # instagram | youtube | twitch | facebook
+  value: String!
+  url: String                   # null când bio-ul dă doar un nume, nu un handle
+}
+
+type FlagCount {
+  category: String!
+  clips: Int!                   # clipuri cu semnal confirmat sau citat
+  toCheck: Int!                 # clipuri doar cu potriviri neverificate
+}
+
+type NetworkNode {
+  id: ID!                       # id-ul influencerului, sau „@handle” pentru un cont neurmărit
+  handle: String!
+  displayName: String
+  monitored: Boolean!           # false = cont neurmărit de platformă, gri în graf
+  followers: Float
+}
+
+type NetworkLink {
+  source: ID!
+  target: ID!
+  kind: LinkKind!               # cea mai puternică legătură: colaborare > mențiune > sunet comun
+  collaborations: Int!
+  mentions: Int!
+  sharedSounds: Int!
+  weight: Float!                # plan-graf: 0.5^(zile / 60) de la ultimul clip
+  lastAt: DateTime
+  penalizing: Boolean!          # doar când network() primește campaignId
+  videos: [Video!]!             # cele mai noi clipuri-dovadă
+}
+
+type CreatorNetwork {
+  nodes: [NetworkNode!]!        # primul e influencerul însuși
+  links: [NetworkLink!]!
+  unmonitoredTotal: Int!        # câte conturi neurmărite menționează în total (lista e tăiată la limit)
 }
 
 type Evidence {
@@ -823,6 +936,7 @@ type Query {
   backgroundFlags: [BackgroundFlag!]!
   influencers(inRoster: Boolean): [Influencer!]!
   influencer(id: ID!): Influencer
+  video(id: ID!): Video
   graph(minWeight: Float = 0.1, campaignId: ID): Graph!
   edge(source: ID!, target: ID!): Edge
   campaigns(active: Boolean): [Campaign!]!
@@ -846,6 +960,7 @@ type Mutation {
   searchClips(influencerId: ID!, question: String!): ClipSearch!                # căutare ad-hoc în clipurile unui influencer
   addCustomCriterion(influencerId: ID!, question: String!): CustomCriterion!   # salvează întrebarea și rulează prima căutare
   removeCustomCriterion(id: ID!): Boolean!
+  setLegalName(influencerId: ID!, legalName: String): Influencer!               # numele legal, confirmat de un om; null îl șterge
   runBackgroundCheck(influencerId: ID!): BackgroundCheck!                       # reface verificarea de fond pe toate clipurile procesate
 }
 

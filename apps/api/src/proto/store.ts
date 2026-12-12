@@ -58,11 +58,25 @@ export const db = {
 
 export const influencerById = (id: number) => db.influencers.find((i) => i.id === id);
 export const criterionById = (id: string) => db.criteria.find((c) => c.id === id);
-export const videoById = (id: string) => db.videos.find((v) => v.id === id);
+/** Indexul clipurilor, refăcut doar când se adaugă sau se scot clipuri. Rândurile sunt aceleași obiecte ca în db.videos. */
+let index = { list: null as (typeof db.videos) | null, size: -1, byId: new Map<string, (typeof db.videos)[number]>(), byOwner: new Map<number, typeof db.videos>() };
+function videoIndex() {
+  if (index.list !== db.videos || index.size !== db.videos.length) {
+    index = { list: db.videos, size: db.videos.length, byId: new Map(), byOwner: new Map() };
+    for (const v of db.videos) {
+      if (!index.byId.has(v.id)) index.byId.set(v.id, v);
+      const own = index.byOwner.get(v.influencer_id);
+      if (own) own.push(v);
+      else index.byOwner.set(v.influencer_id, [v]);
+    }
+  }
+  return index;
+}
+export const videoById = (id: string) => videoIndex().byId.get(id);
 
 export function videosOf(influencerId: number, opts: { processedOnly?: boolean } = {}) {
-  return db.videos
-    .filter((v) => v.influencer_id === influencerId && (!opts.processedOnly || v.processed_at))
+  return (videoIndex().byOwner.get(influencerId) ?? [])
+    .filter((v) => !opts.processedOnly || v.processed_at)
     .sort((a, b) => b.posted_at.localeCompare(a.posted_at));
 }
 
@@ -510,8 +524,21 @@ function applyDossierEntries(rows: DossierRow[]) {
 /** Conturile cu dosar generat (scripts/buildDossiers.ts). Restul au cifre, clipuri și căutare, dar criteriile LLM goale. */
 export const dossierInfluencers = new Set<number>();
 
+/**
+ * Conturile scoase din site, câte un handle pe rând în .data/excluded_handles.txt: nu apar nicăieri, nici ca nod
+ * neurmărit în rețeaua altora. Datele de pe computebox rămân neatinse, deci scoaterea se poate anula.
+ */
+export const EXCLUDED = new Set(
+  (existsSync(join(DATA_DIR, "excluded_handles.txt")) ? readFileSync(join(DATA_DIR, "excluded_handles.txt"), "utf8") : "")
+    .split(/\r?\n/)
+    .map((h) => h.trim().replace(/^@/, "").toLowerCase())
+    .filter((h) => h && !h.startsWith("#")),
+);
+
 function init() {
-  const influencers = readJson<SnapInfluencer[]>("influencers.json", []);
+  const all = readJson<SnapInfluencer[]>("influencers.json", []);
+  const influencers = all.filter((i) => !EXCLUDED.has(i.handle.toLowerCase()));
+  const gone = new Set(all.filter((i) => EXCLUDED.has(i.handle.toLowerCase())).map((i) => i.id));
   if (!influencers.length) throw new Error(`Nu găsesc snapshot-ul în ${DATA_DIR}. Rulează întâi: bash apps/api/scripts/snapshot.sh`);
   const snapshots = readJson<{ influencer_id: number; taken_at: string }[]>("influencer_snapshots.json", []);
   const firstSeen = new Map<number, string>();
@@ -569,7 +596,7 @@ function init() {
   db.videos.sort((a, b) => b.posted_at.localeCompare(a.posted_at));
 
   for (const x of readJson<SnapInteraction[]>("interactions.json", [])) {
-    if (x.dst_id == null || !videoById(x.video_id)) continue;
+    if (x.dst_id == null || gone.has(x.dst_id) || gone.has(x.src_id) || !videoById(x.video_id)) continue;
     db.interactions.push({ id: x.id, video_id: x.video_id, src_id: x.src_id, dst_id: x.dst_id, type: x.type, source: x.source, ts: x.ts, evidence_text: x.evidence_text });
     db.seq.interaction = Math.max(db.seq.interaction, x.id + 1);
   }

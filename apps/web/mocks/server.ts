@@ -84,6 +84,13 @@ const video = (v: VideoRow): Record<string, unknown> => ({
   metrics: v.metrics,
   processed: !!v.processed_at,
   influencer: () => influencer(influencerById(v.influencer_id)!),
+  // conturile din mock-uri sunt fictive: fără imagini, transcriere pe rânduri sau semnale
+  controversy: 0,
+  flags: [],
+  transcript: [],
+  brands: [],
+  adLabel: false,
+  reviewed: false,
 });
 
 const entry = (e: DossierRow) => ({
@@ -127,7 +134,7 @@ function influencer(i: InfluencerRow): Record<string, unknown> {
         .filter((e) => (e.src_id === i.id || e.dst_id === i.id) && (e.weight >= minWeight || e.affinity >= minWeight))
         .sort((a, b) => b.weight - a.weight)
         .map(edge),
-    videos: ({ limit }: { limit: number }) => videosOf(i.id).slice(0, limit).map(video),
+    videos: ({ limit, offset }: { limit: number; offset: number }) => videosOf(i.id).slice(offset, offset + limit).map(video),
     alerts: ({ unread }: { unread?: boolean | null }) =>
       db.alerts
         .filter((a) => a.influencer_id === i.id && (unread == null || unread === !a.read_at))
@@ -139,6 +146,12 @@ function influencer(i: InfluencerRow): Record<string, unknown> {
     },
     customCriteria: () => customCriteriaOf(i.id).map(customCriterion),
     backgroundCheck: () => backgroundCheck(i.id),
+    verified: false,
+    socialHandles: [],
+    flagCounts: [],
+    flaggedClips: 0,
+    reviewedClips: 0,
+    network: () => ({ nodes: [{ id: String(i.id), handle: i.handle, displayName: i.display_name, monitored: true, followers: i.followers }], links: [], unmonitoredTotal: 0 }),
   };
 }
 
@@ -563,6 +576,13 @@ export const rootValue = {
   press: () => [],
   collectPress: () => {
     throw new Error("Colectarea articolelor de presă este disponibilă doar cu API-ul real.");
+  },
+  video: ({ id }: { id: string }) => {
+    const v = videoById(id);
+    return v ? video(v) : null;
+  },
+  setLegalName: () => {
+    throw new Error("Numele legal se salvează doar cu API-ul real.");
   },
   influencers: ({ inRoster }: { inRoster?: boolean | null }) =>
     db.influencers.filter((i) => inRoster == null || i.in_roster === inRoster).map(influencer),

@@ -1,0 +1,57 @@
+# Căutarea din bara de sus
+query CreatorSearch {
+  influencers { id handle displayName followers }
+}
+
+# Secțiunea de sus a paginii unui influencer: identitatea, cifrele și seriile pentru grafice
+query CreatorTop($id: ID!) {
+  influencer(id: $id) {
+    id handle displayName legalName platform bio verified inRoster isAnalyzed tracked followers videoCount reviewedClips flaggedClips
+    socialHandles { network value url }
+    metrics { medianViews engagementRate growth postsPerWeek anomalyScore }
+    flagCounts { category clips toCheck }
+    dossier { criterion { id } value }
+    videos(limit: 5000) { id postedAt caption metrics controversy coverUrl adLabel }
+  }
+}
+
+mutation SetLegalName($influencerId: ID!, $legalName: String) {
+  setLegalName(influencerId: $influencerId, legalName: $legalName) { id legalName }
+}
+
+# Grila de clipuri, 30 pe pagină, cele mai controversate întâi
+query CreatorVideos($id: ID!, $offset: Int!, $order: VideoOrder!) {
+  influencer(id: $id) {
+    id videoCount flaggedClips reviewedClips
+    videos(limit: 30, offset: $offset, order: $order) {
+      id postedAt caption about metrics durationSeconds coverUrl videoUrl controversy adLabel reviewed
+      flags { id category status weight }
+    }
+  }
+}
+
+# Rețeaua de conturi: previzualizarea din coloană și fereastra mare
+query CreatorNetwork($id: ID!, $limit: Int!, $campaignId: ID) {
+  influencer(id: $id) {
+    id handle displayName
+    network(limit: $limit, campaignId: $campaignId) {
+      unmonitoredTotal
+      nodes { id handle displayName monitored followers }
+      links {
+        source target kind collaborations mentions sharedSounds weight lastAt penalizing
+        videos { id url coverUrl postedAt caption }
+      }
+    }
+  }
+}
+
+# Pagina unui clip
+query VideoPage($id: ID!) {
+  video(id: $id) {
+    id url postedAt caption soundTitle metrics durationSeconds coverUrl videoUrl controversy adLabel about reviewed
+    influencer { id handle displayName followers }
+    brands { name promoted markedAd quote }
+    flags { id category source status start end timeEstimated text summary terms weight box boxApproximate frameUrl }
+    transcript { start end timeEstimated text marks { start end strong flagId } }
+  }
+}

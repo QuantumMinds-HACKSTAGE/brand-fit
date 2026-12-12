@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ALERT_TYPE_LABEL, TRIGGER_LABEL, fmtAgo } from "@/lib/format";
 import { useActivity, type AlertItem } from "./ActivityContext";
-import { SeverityBadge } from "../ui";
+import { ScoreBar, SeverityBadge, VideoChips } from "../ui";
+import { Avatar } from "../visual";
 
+/** Panoul din clopoțel: listă într-un popover pe desktop, pe tot ecranul pe telefon (cadrul e în TopBar). */
 export function ActivityPanel() {
   const { alerts, liveIds, run, markRead } = useActivity();
   const router = useRouter();
@@ -18,48 +20,40 @@ export function ActivityPanel() {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between px-4 pb-2 pt-4">
-        <h2 className="flex items-center gap-2 text-sm font-medium text-ink">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-          </span>
-          Activitate
-        </h2>
-        {unread > 0 && <span className="rounded-full bg-rose-600 px-2 py-0.5 text-xs font-semibold text-white">{unread} necitite</span>}
+      <div className="flex items-baseline justify-between gap-3 px-4 pt-4 pb-3">
+        <h2 className="text-lg font-semibold text-ink md:text-base">Activitate</h2>
+        {unread > 0 && <span className="text-sm text-muted">{unread === 1 ? "1 necitită" : `${unread} necitite`}</span>}
       </div>
 
-      {run && <RunProgressCard run={run} />}
+      {run && <RunProgress run={run} />}
 
-      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-4">
-        {alerts.length === 0 && <li className="px-2 py-6 text-center text-sm text-slate-400">Nicio alertă încă.</li>}
+      <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain border-t border-line pb-[env(safe-area-inset-bottom)]">
+        {alerts.length === 0 && (
+          <li className="px-4 py-10 text-sm leading-relaxed text-muted">
+            Nicio alertă încă. Apar aici când monitorizarea găsește ceva nou în clipuri.{" "}
+            <Link href="/monitoring" className="font-medium text-cobalt hover:underline">
+              Vezi monitorizarea
+            </Link>
+          </li>
+        )}
         {alerts.map((a) => (
-          <li key={a.id}>
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => open(a)}
-              onKeyDown={(e) => e.key === "Enter" && open(a)}
-              className={`group cursor-pointer rounded-lg border px-3 py-2 text-left transition hover:border-slate-300 hover:bg-white ${
-                liveIds.has(a.id) ? "animate-flash border-amber-300" : "border-transparent"
-              } ${a.readAt ? "opacity-70" : ""}`}
-            >
-              <div className="flex items-center gap-2">
-                {!a.readAt && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />}
+          // butonul acoperă tot rândul; linkurile stau deasupra lui
+          <li key={a.id} className={`relative flex gap-3 px-4 py-3.5 hover:bg-wash ${liveIds.has(a.id) ? "animate-flash" : ""}`}>
+            <Avatar handle={a.influencer.handle} size={40} />
+            <div className="min-w-0 flex-1">
+              <button type="button" onClick={() => open(a)} className={`text-left text-sm leading-snug after:absolute after:inset-0 ${a.readAt ? "text-muted" : "font-medium text-ink"}`}>
+                {a.title}
+              </button>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                <span>@{a.influencer.handle}</span>
+                <span>{fmtAgo(a.createdAt)}</span>
+              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
                 <SeverityBadge severity={a.severity} />
-                <span className="truncate text-xs text-slate-500">{ALERT_TYPE_LABEL[a.type] ?? a.type}</span>
-                <span className="ml-auto shrink-0 text-[11px] text-slate-400">{fmtAgo(a.createdAt)}</span>
-              </div>
-              <p className={`mt-1 text-sm leading-snug ${a.readAt ? "text-slate-600" : "font-medium text-slate-900"}`}>{a.title}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-                <Link href={`/influencer/${a.influencer.id}`} onClick={(e) => e.stopPropagation()} className="hover:text-slate-900 hover:underline">
-                  @{a.influencer.handle}
-                </Link>
-                {a.videos.slice(0, 3).map((v, i) => (
-                  <a key={v.id} href={v.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-sky-700 hover:underline">
-                    clip {i + 1} ↗
-                  </a>
-                ))}
+                <span>{ALERT_TYPE_LABEL[a.type] ?? a.type}</span>
+                <span className="relative z-10">
+                  <VideoChips ids={a.videos.map((v) => v.id)} max={3} />
+                </span>
               </div>
             </div>
           </li>
@@ -69,27 +63,18 @@ export function ActivityPanel() {
   );
 }
 
-function RunProgressCard({ run }: { run: NonNullable<ReturnType<typeof useActivity>["run"]> }) {
+function RunProgress({ run }: { run: NonNullable<ReturnType<typeof useActivity>["run"]> }) {
   const running = run.status === "RUNNING";
-  const pct = run.total ? Math.round((run.checked / run.total) * 100) : 0;
   return (
-    <div className="mx-3 mb-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
-      <div className="flex items-center justify-between">
-        <span className="font-medium text-slate-700">
-          {running ? "Monitorizare în curs" : run.status === "FAILED" ? "Monitorizare eșuată" : "Monitorizare terminată"}
-        </span>
-        <span className="text-slate-400">{run.trigger ? TRIGGER_LABEL[run.trigger] : ""}</span>
+    <div className="px-4 pb-4 text-xs text-muted" role="status">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm font-medium text-ink">{running ? "Monitorizare în curs" : run.status === "FAILED" ? "Monitorizare eșuată" : "Monitorizare terminată"}</span>
+        <span>{run.trigger ? TRIGGER_LABEL[run.trigger] : ""}</span>
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
-        <div className={`h-full rounded-full transition-all ${running ? "bg-sky-500" : "bg-emerald-500"}`} style={{ width: `${running ? pct : 100}%` }} />
-      </div>
-      <div className="mt-1.5 flex justify-between text-slate-500">
-        <span>
-          {run.checked}/{run.total} conturi
-        </span>
-        <span>{run.newVideos} clipuri noi</span>
-        <span>{run.alertsCreated} alerte</span>
-      </div>
+      <ScoreBar value={running ? (run.total ? run.checked / run.total : 0) : 1} color={running ? "#2f5bea" : "#8b90a0"} className="my-2" />
+      <p className="tabular-nums">
+        {run.checked} din {run.total} conturi, {run.newVideos} clipuri noi, {run.alertsCreated} alerte
+      </p>
     </div>
   );
 }

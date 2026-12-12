@@ -27,11 +27,13 @@ import {
   type ClipSearchRow,
   type CustomCriterionRow,
 } from "./clipSearch";
+import { clipFields, influencerFields, orderedVideos, setLegalName } from "./clips";
 import { collectionOf, pressCreators, startCollection } from "./press";
 import { isPenalizing, scoreCampaign, scoreOf, scoresOf, teamOf } from "./scoring";
 import {
   COMPUTED_IDS,
   DAY,
+  EXCLUDED,
   addEvidence,
   addInteraction,
   confidenceOf,
@@ -93,6 +95,7 @@ const video = (v: VideoRow): Record<string, unknown> => ({
   metrics: v.metrics,
   processed: !!v.processed_at,
   influencer: () => influencer(influencerById(v.influencer_id)!),
+  ...clipFields(v),
 });
 
 const entry = (e: DossierRow) => ({
@@ -136,7 +139,7 @@ function influencer(i: InfluencerRow): Record<string, unknown> {
         .filter((e) => (e.src_id === i.id || e.dst_id === i.id) && (e.weight >= minWeight || e.affinity >= minWeight))
         .sort((a, b) => b.weight - a.weight)
         .map(edge),
-    videos: ({ limit }: { limit: number }) => videosOf(i.id).slice(0, limit).map(video),
+    videos: ({ limit, offset, order }: { limit: number; offset: number; order: "RECENT" | "CONTROVERSY" }) => orderedVideos(i.id, order, limit, offset).map(video),
     alerts: ({ unread }: { unread?: boolean | null }) =>
       db.alerts
         .filter((a) => a.influencer_id === i.id && (unread == null || unread === !a.read_at))
@@ -148,6 +151,7 @@ function influencer(i: InfluencerRow): Record<string, unknown> {
     },
     customCriteria: () => customCriteriaOf(i.id).map(customCriterion),
     backgroundCheck: () => backgroundCheck(i.id),
+    ...influencerFields(i, video),
   };
 }
 
@@ -574,6 +578,10 @@ export const rootValue = {
     const i = influencerById(Number(id));
     return i ? influencer(i) : null;
   },
+  video: ({ id }: { id: string }) => {
+    const v = videoById(id);
+    return v ? video(v) : null;
+  },
   graph: ({ minWeight, campaignId }: { minWeight: number; campaignId?: string | null }) => {
     const cid = campaignId ? Number(campaignId) : null;
     const edges = db.edges.filter((e) => e.weight >= minWeight || e.affinity >= minWeight);
@@ -774,6 +782,14 @@ export const rootValue = {
     saveState();
     return ok;
   },
+  setLegalName: ({ influencerId, legalName }: { influencerId: string; legalName?: string | null }) => {
+    // pe site-ul public, fără autentificare, oricine ar putea pune un nume pe profilul unui om real
+    if (process.env.PROTO_PUBLIC) throw new Error("Numele legal se poate confirma doar din instalarea internă.");
+    const i = influencerById(Number(influencerId));
+    if (!i) throw new Error(`Influencerul ${influencerId} nu există.`);
+    setLegalName(i.id, legalName ?? null);
+    return influencer(i);
+  },
   collectPress: ({ creatorId }: { creatorId: string }) => startCollection(creatorId),
   runBackgroundCheck: async ({ influencerId }: { influencerId: string }) => {
     const i = influencerById(Number(influencerId));
@@ -823,6 +839,7 @@ function loadState() {
   };
   // conturile adăugate din site: cele noi se adaugă, cele existente își păstrează roster-ul, numele și brief-ul
   for (const saved of st.influencers ?? []) {
+    if (EXCLUDED.has(saved.handle.toLowerCase())) continue;
     const existing = db.influencers.find((x) => x.platform === saved.platform && x.handle === saved.handle);
     if (existing) Object.assign(existing, { tracked: true, in_roster: saved.in_roster, display_name: saved.display_name, watch_brief: saved.watch_brief });
     else db.influencers.push(saved);

@@ -1,0 +1,7 @@
+# Numele de presă verificate de un om. handle<TAB>nume<TAB>alias;alias
+# Scris de `npm run names` (sau din UI); se poate edita și de mână.
+# "-" în loc de nume = "nu există un nume de presă": creatorul rămâne
+# urmărit doar după handle, iar numele de pe profil NU se mai caută
+# (folosit când numele de pe profil aduce articole despre altcineva).
+# Are prioritate peste profile-names.tsv și peste orice deducție.
+zb1r	Zbir

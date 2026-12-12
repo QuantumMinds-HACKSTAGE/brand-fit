@@ -1,0 +1,25 @@
+# API-ul site-ului public. Rulează fără drepturi de root, citește /srv/brandfit și scrie doar în folderul lui de date.
+[Unit]
+Description=Brand-Fit API (site public)
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/srv/brandfit/site/current/api
+Environment=PORT=4010 PROTO_HOST=127.0.0.1 PROTO_DATA=/srv/brandfit/site/data PROTO_PUBLIC=1 NODE_ENV=production
+# Modelul rulează cu abonamentul personal al celui logat pe server: vizitatorii anonimi nu îl pornesc.
+Environment=PROTO_LLM=off
+ExecStart=/usr/bin/node apps/api/src/proto/http.mjs
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=/srv/brandfit/secrets
+ReadWritePaths=/srv/brandfit/site/data
+MemoryMax=3G
+CPUQuota=500%
+
+[Install]
+WantedBy=multi-user.target

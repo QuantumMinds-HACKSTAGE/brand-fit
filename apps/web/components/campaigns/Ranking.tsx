@@ -1,29 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useState } from "react";
-import { RISK_THRESHOLD, fmtScore } from "@/lib/format";
-import { LiveScore, ScoreBar, useCriteriaNames } from "../ui";
-import { ScoreExplanation, type ScoreLike } from "./ScoreExplanation";
-import { Avatar, Ring } from "../visual";
+import { useState, type ReactNode } from "react";
+import { CreatorPhoto } from "@/components/home/CreatorPhoto";
+import { fmtScore } from "@/lib/format";
+import { LiveScore, useCriteriaNames } from "../ui";
+import { Avatar } from "../visual";
+import { CANDIDATE_MIN, explain, isExcluded, riskReason, riskyLinks, type ScoreLike } from "./risk";
+import { ScoreExplanation } from "./ScoreExplanation";
 
 export interface RankingRow extends ScoreLike {
   influencer: { id: string; handle: string; displayName?: string | null; inRoster: boolean };
 }
 
-/**
- * Clasamentul unei campanii. `compact` = lista din panoul de lângă graf (click selectează nodul);
- * altfel un tabel cu fit, risc, penalizare și scor, iar fiecare rând se extinde cu explicația completă.
- */
-export function Ranking({
-  rows,
-  campaignId,
-  lambda,
-  compact,
-  selectedId,
-  onSelect,
-  teamIds,
-}: {
+interface RankingProps {
   rows: RankingRow[];
   campaignId: string;
   lambda?: number;
@@ -31,142 +21,220 @@ export function Ranking({
   selectedId?: string | null;
   onSelect?: (influencerId: string) => void;
   teamIds?: Set<string>;
-}) {
-  const [open, setOpen] = useState<string | null>(null);
+}
+
+/**
+ * Clasamentul unei campanii. `compact` = lista de lângă graf (click selectează nodul); altfel rânduri cu poze mari,
+ * care se deschid cu explicația, în trei grupe: potriviți, sub prag și excluși de brief.
+ */
+export function Ranking(props: RankingProps) {
+  if (!props.rows.length) return <p className="py-4 text-sm text-muted">Campania nu are încă scoruri. Apasă „Recalculează”.</p>;
+  return props.compact ? <CompactList {...props} /> : <FullList {...props} />;
+}
+
+/** Ce trebuie știut despre un cont, sub nume: întâi ce îl scade, apoi ce lipsește. */
+function Reasons({ r, short }: { r: RankingRow; short?: boolean }) {
   const name = useCriteriaNames();
-  const handles = new Map(rows.map((r) => [r.influencer.id, r.influencer.handle]));
-
-  if (!rows.length) return <p className="p-4 text-sm text-slate-500">Campania nu are încă scoruri. Apasă „Scorează”.</p>;
-
-  if (compact) {
-    return (
-      <ol className="divide-y divide-slate-100">
-        {rows.map((r, i) => {
-          const id = r.influencer.id;
-          const hard = r.score === 0 && r.risk >= 1;
-          return (
-            <li key={id} className={selectedId === id ? "bg-sky-50" : ""}>
-              <button type="button" onClick={() => onSelect?.(id)} className="grid w-full grid-cols-[1.25rem_auto_1fr_auto] items-center gap-x-2 px-2 py-2 text-left hover:bg-canvas">
-                <span className="text-xs tabular-nums text-muted">{i + 1}</span>
-                <Avatar handle={r.influencer.handle} name={r.influencer.displayName} size={30} roster={r.influencer.inRoster} />
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium text-slate-900">@{r.influencer.handle}</span>
-                    {teamIds?.has(id) && <span title="În echipa propusă" className="text-amber-500">★</span>}
-                    {r.risk >= RISK_THRESHOLD && <span title={`Risc propriu ${fmtScore(r.risk)}`} className="h-2 w-2 shrink-0 rounded-full ring-2 ring-rose-500" />}
-                    {r.penalty > 0 && <span className="text-[11px] text-rose-600">penalizat</span>}
-                    {r.unverified.length > 0 && (
-                      <span title={`Fără dovezi pentru: ${r.unverified.map(name).join(", ")}`} className="text-[11px] text-amber-600">
-                        ?
-                      </span>
-                    )}
-                  </span>
-                  <ScoreBar value={r.score} className="mt-1" />
-
-                </span>
-                <span className="w-14 text-right text-sm font-semibold">
-                  {hard ? <span className="text-xs font-semibold text-rose-700">exclus</span> : <LiveScore campaignId={campaignId} influencerId={id} score={r.score} />}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    );
-  }
-
-  const podium = rows.filter((r) => !(r.score === 0 && r.risk >= 1)).slice(0, 3);
+  const risk = riskReason(r);
+  const links = explain(r)?.penalties.length ?? 0;
+  const missing = r.unverified.map((id) => name(id).toLowerCase());
   return (
-    <div className="overflow-x-auto">
-      {podium.length > 0 && (
-        <div className="grid gap-3 p-4 sm:grid-cols-3">
-          {podium.map((r, i) => (
-            <Link
-              key={r.influencer.id}
-              href={`/influencer/${r.influencer.id}?campaign=${campaignId}`}
-              className={`flex items-center gap-3 rounded-2xl p-3 transition hover:brightness-[0.98] ${["bg-[#eef6ff]", "bg-[#f4f1ff]", "bg-[#effcf6]"][i]}`}
-            >
-              <span className="font-display text-3xl font-semibold text-ink/20">{i + 1}</span>
-              <Avatar handle={r.influencer.handle} name={r.influencer.displayName} size={44} roster={r.influencer.inRoster} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-display text-[15px] font-semibold text-ink">@{r.influencer.handle}</span>
-                <span className="block text-[11px] text-muted">
-                  fit {fmtScore(r.fit)}
-                  {r.risk >= RISK_THRESHOLD && <span className="text-rose-600">, risc {fmtScore(r.risk)}</span>}
-                </span>
-              </span>
-              <Ring value={r.score} size={48} stroke={5}>
-                <span className="text-xs">{fmtScore(r.score)}</span>
-              </Ring>
-            </Link>
+    <>
+      {risk ? <span className={`block ${risk.proven ? "text-flag" : "text-check"}`}>{risk.text}</span> : <span className="block text-muted">Nimic exclus găsit în clipuri</span>}
+      {!short && (links > 0 || missing.length > 0) && (
+        <span className="block text-muted">{[links > 0 && riskyLinks(links), missing.length > 0 && `${links ? "fără" : "Fără"} dovezi pentru ${missing.join(", ")}`].filter(Boolean).join("; ")}</span>
+      )}
+    </>
+  );
+}
+
+function FullList({ rows, campaignId, lambda, teamIds }: RankingProps) {
+  const [open, setOpen] = useState<string | null>(null);
+  const handles = new Map(rows.map((r) => [r.influencer.id, r.influencer.handle]));
+  const excluded = rows.filter(isExcluded);
+  const ranked = rows.filter((r) => !isExcluded(r));
+  const good = ranked.filter((r) => r.score >= CANDIDATE_MIN);
+  const low = ranked.filter((r) => r.score < CANDIDATE_MIN);
+
+  const list = (rs: RankingRow[], from: number | null) => (
+    <ol className="divide-y divide-line border-y border-line">
+      {rs.map((r, i) => (
+        <Row
+          key={r.influencer.id}
+          r={r}
+          rank={from === null ? null : from + i}
+          campaignId={campaignId}
+          lambda={lambda}
+          handles={handles}
+          inTeam={teamIds?.has(r.influencer.id)}
+          open={open === r.influencer.id}
+          onToggle={() => setOpen(open === r.influencer.id ? null : r.influencer.id)}
+        />
+      ))}
+    </ol>
+  );
+
+  return (
+    <div className="space-y-8">
+      {good.length > 0 ? (
+        <div>
+          <div className="hidden grid-cols-[1.5rem_4.5rem_1fr_4.5rem_4.5rem_4.5rem_6rem] gap-x-4 pb-2 text-right text-xs text-muted md:grid" aria-hidden>
+            <span className="col-start-4" title="Cât se potrivește cu ce cere brief-ul">
+              Potrivire
+            </span>
+            <span title="Cea mai gravă condiție exclusă, găsită în clipurile lui">Risc</span>
+            <span title="Risc venit de la conturile cu care apare des">Legături</span>
+            <span>Scor</span>
+          </div>
+          {list(good, 1)}
+        </div>
+      ) : (
+        <p className="text-sm text-muted">Niciun cont nu trece de scorul {fmtScore(CANDIDATE_MIN)}. Slăbește o condiție din brief sau verifică dovezile de mai jos.</p>
+      )}
+
+      {low.length > 0 && (
+        <Group title="Potrivire slabă sau risc mare" n={low.length} note={`Scor sub ${fmtScore(CANDIDATE_MIN)}. Nu intră în echipa propusă.`} rows={low}>
+          {list(low, good.length + 1)}
+        </Group>
+      )}
+      {excluded.length > 0 && (
+        <Group title="Excluși de brief" n={excluded.length} note="Au în clipuri ceva ce brief-ul interzice complet, deci nu primesc loc în clasament." rows={excluded} defaultOpen>
+          {list(excluded, null)}
+        </Group>
+      )}
+    </div>
+  );
+}
+
+/** Grupă pliabilă; închisă, arată câteva fețe, ca să se vadă cine e înăuntru. */
+function Group({ title, n, note, rows, defaultOpen, children }: { title: string; n: number; note: string; rows: RankingRow[]; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(!!defaultOpen);
+  return (
+    <section>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-end justify-between gap-4 pb-3 text-left">
+        <span>
+          <span className="block text-lg font-semibold text-ink">
+            {title} <span className="font-normal text-muted tabular-nums">{n}</span>
+          </span>
+          <span className="block text-sm text-muted">{note}</span>
+        </span>
+        <span className="flex h-11 shrink-0 items-center text-sm font-medium text-cobalt">{open ? "Ascunde" : "Arată"}</span>
+      </button>
+      {open ? (
+        children
+      ) : (
+        <button onClick={() => setOpen(true)} tabIndex={-1} aria-hidden className="grid w-full grid-cols-6 gap-1.5 md:grid-cols-12">
+          {rows.slice(0, 12).map((r, i) => (
+            <CreatorPhoto key={r.influencer.id} handle={r.influencer.handle} name={r.influencer.displayName} className={`rounded-md ${i >= 6 ? "max-md:hidden" : ""}`} />
           ))}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function Row({
+  r,
+  rank,
+  campaignId,
+  lambda,
+  handles,
+  inTeam,
+  open,
+  onToggle,
+}: {
+  r: RankingRow;
+  rank: number | null;
+  campaignId: string;
+  lambda?: number;
+  handles: Map<string, string>;
+  inTeam?: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const { id, handle, displayName, inRoster } = r.influencer;
+  const out = rank === null;
+  return (
+    <li id={`cont-${id}`} className="scroll-mt-20">
+      <button
+        onClick={onToggle}
+        aria-expanded={open}
+        className="grid w-full grid-cols-[1.25rem_4rem_1fr_auto] items-center gap-x-3 py-3 text-left hover:bg-wash md:grid-cols-[1.5rem_4.5rem_1fr_4.5rem_4.5rem_4.5rem_6rem] md:gap-x-4"
+      >
+        <span className="text-right text-sm text-muted tabular-nums">{rank ?? ""}</span>
+        <CreatorPhoto handle={handle} name={displayName} dim={out} className="w-full rounded-lg" />
+        <span className="min-w-0 self-center">
+          <span className="block truncate text-sm font-semibold text-ink md:text-base">{displayName || handle}</span>
+          <span className="block truncate text-xs text-muted">
+            @{handle}
+            {inTeam && ", în echipa propusă"}
+            {inRoster && ", în roster"}
+          </span>
+          <span className="mt-0.5 block text-xs leading-[1.45]">
+            <Reasons r={r} />
+          </span>
+        </span>
+        {[r.fit, r.risk, r.penalty].map((v, i) => (
+          <span key={i} className={`hidden text-right text-sm tabular-nums md:block ${v === 0 ? "text-muted" : "text-ink"}`}>
+            {fmtScore(v)}
+          </span>
+        ))}
+        <span className="self-center text-right">
+          {out ? (
+            <span className="text-sm font-semibold text-ink">Exclus</span>
+          ) : (
+            <>
+              <LiveScore campaignId={campaignId} influencerId={id} score={r.score} className="text-lg font-semibold text-ink" />
+              <span className="mt-1 hidden h-1.5 rounded-sm bg-wash md:block" aria-hidden>
+                <span className="block h-full rounded-sm bg-cobalt" style={{ width: `${Math.min(1, r.score) * 100}%` }} />
+              </span>
+            </>
+          )}
+          <span className="mt-1 block text-xs font-medium text-cobalt">{open ? "Ascunde" : "De ce?"}</span>
+        </span>
+      </button>
+      {open && (
+        <div className="pt-2 pb-8 md:pl-[8.5rem]">
+          <ScoreExplanation result={r} lambda={lambda} handles={handles} />
+          <Link href={`/influencer/${id}?campaign=${campaignId}`} className="mt-5 flex h-11 items-center justify-center rounded-full bg-wash text-sm font-medium text-ink hover:bg-line md:inline-flex md:px-5">
+            Vezi pagina lui {displayName || `@${handle}`}
+          </Link>
         </div>
       )}
-      <table className="w-full text-sm">
-        <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
-          <tr>
-            <th className="w-8 px-3 py-2 text-right font-medium">#</th>
-            <th className="px-3 py-2 text-left font-medium">Influencer</th>
-            <th className="px-3 py-2 text-right font-medium" title="Potrivirea cu criteriile cerute, ponderată">
-              Fit
-            </th>
-            <th className="px-3 py-2 text-right font-medium" title="Cea mai gravă condiție exclusă găsită în clipuri">
-              Risc
-            </th>
-            <th className="px-3 py-2 text-right font-medium" title="Din vecinii apropiați cu risc (un hop)">
-              Penalizare
-            </th>
-            <th className="w-36 px-3 py-2 text-right font-medium">Scor</th>
-            <th className="px-3 py-2 text-left font-medium" title="Criterii cerute fără dovezi în dosar; contează cu 0.5">
-              Neverificat
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {rows.map((r, i) => {
-            const id = r.influencer.id;
-            const expanded = open === id;
-            const hard = r.score === 0 && r.risk >= 1;
-            return (
-              <Fragment key={id}>
-                <tr onClick={() => setOpen(expanded ? null : id)} className={`cursor-pointer hover:bg-slate-50 ${expanded ? "bg-slate-50" : ""}`}>
-                  <td className="px-3 py-2 text-right text-xs tabular-nums text-slate-400">{i + 1}</td>
-                  <td className="px-3 py-2">
-                    <span className="flex items-center gap-1.5">
-                      <span className="text-slate-400">{expanded ? "▾" : "▸"}</span>
-                      <Avatar handle={r.influencer.handle} name={r.influencer.displayName} size={26} roster={r.influencer.inRoster} />
-                      <span className="font-medium text-ink">@{r.influencer.handle}</span>
-                      {teamIds?.has(id) && <span title="În echipa propusă" className="text-amber-500">★</span>}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-right text-xs"><span className="flex items-center justify-end gap-1.5"><span className="h-1.5 w-10 overflow-hidden rounded-full bg-canvas"><span className="block h-full rounded-full" style={{ width: `${Math.min(1, r.fit) * 100}%`, background: "#10b981" }} /></span><span className="w-8 tabular-nums">{fmtScore(r.fit)}</span></span></td>
-                  <td className={`px-3 py-2 text-right text-xs ${r.risk >= RISK_THRESHOLD ? "font-semibold text-rose-700" : ""}`}><span className="flex items-center justify-end gap-1.5"><span className="h-1.5 w-10 overflow-hidden rounded-full bg-canvas"><span className="block h-full rounded-full" style={{ width: `${Math.min(1, r.risk) * 100}%`, background: "#ef4444" }} /></span><span className="w-8 tabular-nums">{fmtScore(r.risk)}</span></span></td>
-                  <td className={`px-3 py-2 text-right text-xs ${r.penalty > 0 ? "text-rose-700" : ""}`}><span className="flex items-center justify-end gap-1.5"><span className="h-1.5 w-10 overflow-hidden rounded-full bg-canvas"><span className="block h-full rounded-full" style={{ width: `${Math.min(1, r.penalty) * 100}%`, background: "#f59e0b" }} /></span><span className="w-8 tabular-nums">{fmtScore(r.penalty)}</span></span></td>
-                  <td className="px-3 py-2">
-                    <span className="flex items-center justify-end gap-2">
-                      <ScoreBar value={r.score} className="w-16" />
-                      <span className="w-12 text-right font-semibold">
-                        {hard ? <span className="text-xs text-rose-700">exclus</span> : <LiveScore campaignId={campaignId} influencerId={id} score={r.score} />}
-                      </span>
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-xs text-amber-700">{r.unverified.map(name).join(", ")}</td>
-                </tr>
-                {expanded && (
-                  <tr>
-                    <td colSpan={7} className="space-y-3 border-t border-slate-100 bg-slate-50/50 px-6 py-4">
-                      <ScoreExplanation result={r} lambda={lambda} handles={handles} />
-                      <Link href={`/influencer/${id}?campaign=${campaignId}`} className="mt-3 inline-block text-sm text-sky-700 hover:underline">
-                        Deschide dosarul complet →
-                      </Link>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    </li>
+  );
+}
+
+/** Lista îngustă de lângă graf. */
+function CompactList({ rows, campaignId, selectedId, onSelect, teamIds }: RankingProps) {
+  return (
+    <ol className="divide-y divide-line">
+      {rows.map((r, i) => {
+        const id = r.influencer.id;
+        const out = isExcluded(r);
+        return (
+          <li key={id}>
+            <button
+              type="button"
+              onClick={() => onSelect?.(id)}
+              aria-pressed={selectedId === id}
+              className={`grid min-h-11 w-full grid-cols-[1.25rem_auto_1fr_auto] items-center gap-x-2.5 px-3 py-2.5 text-left hover:bg-wash ${selectedId === id ? "bg-wash" : ""}`}
+            >
+              <span className="text-right text-xs text-muted tabular-nums">{out ? "" : i + 1}</span>
+              <Avatar handle={r.influencer.handle} name={r.influencer.displayName} size={36} className={out ? "opacity-45 grayscale" : ""} />
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-ink">{r.influencer.displayName || r.influencer.handle}</span>
+                {teamIds?.has(id) && <span className="block text-xs text-muted">În echipa propusă</span>}
+                <span className="line-clamp-2 text-xs">
+                  <Reasons r={r} short />
+                </span>
+                {r.penalty > 0 && <span className="block text-xs text-muted">{riskyLinks(explain(r)?.penalties.length || 1)}</span>}
+              </span>
+              <span className="text-right text-sm font-semibold text-ink">{out ? "Exclus" : <LiveScore campaignId={campaignId} influencerId={id} score={r.score} />}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

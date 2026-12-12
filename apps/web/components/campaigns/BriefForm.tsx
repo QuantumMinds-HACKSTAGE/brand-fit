@@ -12,7 +12,10 @@ const EXAMPLE = {
     "Lansăm o piesă nouă pentru 16–24 de ani și căutăm creatori de lifestyle, dans și muzică, cu ton energic și umor. Evităm creatorii asociați cu pariuri sau alcool și pe cei care au promovat Red Bull în ultimele 90 de zile. Excludem conturile cu engagement suspect.",
 };
 
-/** Brief nou: textul liber e parsat de LLM în ParsedBrief (mutația createCampaign), apoi omul îl poate corecta. */
+// 16px pe telefon: sub atât, Safari mărește pagina la focus
+const field = "w-full rounded-xl bg-wash px-4 text-base text-ink placeholder:text-muted md:text-sm";
+
+/** Brief nou: textul liber e împărțit de model în cerințe și excluderi (createCampaign), apoi omul îl poate corecta. */
 export function BriefForm() {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -26,48 +29,42 @@ export function BriefForm() {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-3">
+    <form onSubmit={submit} className="space-y-5">
       <div>
-        <label htmlFor="c-name" className="mb-1 block text-sm font-medium text-ink">
+        <label htmlFor="c-name" className="mb-1.5 block text-sm font-medium text-ink">
           Nume
         </label>
-        <input
-          id="c-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          placeholder="de exemplu: Lansare băutură energizantă iarnă"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-        />
+        <input id="c-name" value={name} onChange={(e) => setName(e.target.value)} required placeholder="Lansare băutură energizantă, iarnă" className={`${field} h-12 md:h-11`} />
       </div>
       <div>
-        <label htmlFor="c-brief" className="mb-1 block text-sm font-medium text-ink">
+        <label htmlFor="c-brief" className="block text-sm font-medium text-ink">
           Brief
         </label>
+        <p className="mb-1.5 text-sm text-muted">Brandul, publicul, ce creatori căutați și ce nu acceptați. Fiecare lucru exclus se caută în clipurile tuturor.</p>
         <textarea
           id="c-brief"
           value={brief}
           onChange={(e) => setBrief(e.target.value)}
           required
-          rows={7}
-          placeholder="Brandul, publicul, ce fel de creatori căutați și ce nu acceptați, în cuvintele voastre: concurenți, alcool, pariuri, fast-food… Fiecare excludere se caută în clipurile influencerilor."
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm leading-relaxed"
+          rows={8}
+          placeholder="Căutăm creatori de lifestyle, cu umor. Evităm alcoolul, pariurile și conturile care promovează concurenți…"
+          className={`${field} py-3 leading-relaxed`}
         />
       </div>
       <ErrorBox error={state.error} />
-      <div className="flex items-center gap-2">
-        <Button type="submit" loading={state.fetching} disabled={!name.trim() || !brief.trim()}>
-          {state.fetching ? "Se parsează brief-ul…" : "Creează și parsează"}
-        </Button>
-        <Button
+      <div className="flex flex-col gap-2 md:flex-row-reverse md:justify-end">
+        <button
           type="button"
-          variant="ghost"
           onClick={() => {
             setName(EXAMPLE.name);
             setBrief(EXAMPLE.brief);
           }}
+          className="h-11 px-4 text-sm font-medium text-cobalt hover:underline"
         >
-          Completează un exemplu
+          Pune un exemplu
+        </button>
+        <Button type="submit" loading={state.fetching} disabled={!name.trim() || !brief.trim()} className="h-12 md:h-11 md:px-6">
+          {state.fetching ? "Citesc brief-ul…" : "Creează campania"}
         </Button>
       </div>
     </form>

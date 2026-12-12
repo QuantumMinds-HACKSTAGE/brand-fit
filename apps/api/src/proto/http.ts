@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { buildSchema, graphql } from "graphql";
 import { useServer } from "graphql-ws/use/ws";
 import { WebSocketServer } from "ws";
+import { serveMedia } from "./media";
 import { bus, rootValue } from "./server";
 import { db } from "./store";
 
@@ -41,7 +42,7 @@ async function* monitoringEvents(): AsyncGenerator<{ monitoringEvents: Record<st
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "content-type",
+  "Access-Control-Allow-Headers": "content-type, range",
 };
 
 const server = createServer((req, res) => {
@@ -55,6 +56,10 @@ const server = createServer((req, res) => {
     );
     return;
   }
+  if (req.method === "GET" && req.url?.startsWith("/media/")) {
+    void serveMedia(new URL(req.url, "http://localhost"), req.headers.range, res, cors);
+    return;
+  }
   if (!req.url?.startsWith("/graphql") || (req.method !== "POST" && req.method !== "GET")) {
     res.writeHead(404, cors).end();
     return;
@@ -62,7 +67,11 @@ const server = createServer((req, res) => {
   // urql trimite interogările prin GET (?query=&variables=&operationName=) și mutațiile prin POST
   const url = new URL(req.url, "http://localhost");
   let body = "";
-  req.on("data", (d) => (body += d));
+  req.on("data", (d) => {
+    body += d;
+    // un brief lung are câteva mii de caractere; peste atât nu e o cerere de la site
+    if (body.length > 200_000) req.destroy();
+  });
   req.on("end", async () => {
     try {
       const { query, variables, operationName } = (

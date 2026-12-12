@@ -1,0 +1,21 @@
+# Site-ul public (Next.js, build standalone).
+[Unit]
+Description=Brand-Fit web (site public)
+After=network.target brandfit-api.service
+
+[Service]
+User=www-data
+WorkingDirectory=/srv/brandfit/site/current/web/apps/web
+Environment=PORT=3010 HOSTNAME=127.0.0.1 NODE_ENV=production API_ORIGIN=http://127.0.0.1:4010 SITE_URL=https://brandfit.algoritmus.ro
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=/srv/brandfit/secrets
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target

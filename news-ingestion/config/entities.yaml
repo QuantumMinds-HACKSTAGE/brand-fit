@@ -120,9 +120,9 @@ entities:
     display_name: 'Zbir'
     kind: influencer
     handle: 'zb1r'
-    confidence: profile
+    confidence: confirmed
     aliases: ['Zbir', 'zb1r', '@zb1r']
-    query_terms: ['"Zbir"', '"zb1r"']
+    query_terms: ['"Zbir"']
     requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
   - id: vroomvroomvlog
@@ -348,15 +348,6 @@ entities:
     confidence: profile
     aliases: ['Granded', 'granded91', '@granded91']
     query_terms: ['"Granded"', '"granded91"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
-
-  - id: 1bisouuuh
-    display_name: 'Bisoù'
-    kind: influencer
-    handle: '1bisouuuh'
-    confidence: profile
-    aliases: ['Bisoù', '1bisouuuh', '@1bisouuuh']
-    query_terms: ['"Bisoù"', '"1bisouuuh"']
     requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
   - id: tonysaik

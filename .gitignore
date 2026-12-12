@@ -22,3 +22,4 @@ Thumbs.db
 
 # snapshot local al datelor de pe computebox (apps/api/scripts/snapshot.sh)
 apps/api/.data/
+.next-deploy/

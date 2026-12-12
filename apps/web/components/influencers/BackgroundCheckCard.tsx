@@ -2,162 +2,178 @@
 
 // Verificarea de fond a unui influencer (04, „Verificarea de fond"): semnalele standard plus întrebările din
 // brief-ul de urmărire, căutate în toate clipurile procesate. Nu depinde de vreo campanie și nu intră în scor.
-// Vizual: câte o plăcuță per flag, aprinsă în culoarea lui; rezumatul și citatele se deschid la click.
+// Un rând per semnal găsit, cu coperțile clipurilor; roșu doar ce e spus, scris sau marcat explicit.
 
 import { useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { BackgroundCheckDocument, RunBackgroundCheckDocument, type BackgroundCheckFieldsFragment } from "@/gql/graphql";
-import { fmtAgo, fmtDate, fmtDateTime } from "@/lib/format";
+import { fmtAgo } from "@/lib/format";
 import { useRefetchOnActivity } from "../activity/ActivityContext";
-import { Button, ErrorBox, EvidenceBadge } from "../ui";
-import { BRIEF_COLOR, FLAG_META, flagColor } from "../visual";
+import { CoverStrip, EvidenceList, FoldSection, clipsCount } from "../dossier/parts";
+import { ArrowIcon } from "../icons";
+import { Button, ErrorBox, Loading, isWeakEvidence } from "../ui";
 
 type Item = BackgroundCheckFieldsFragment["items"][number];
-const REVIEW_BELOW = 0.8;
 const isFound = (i: Item) => !!i.search && i.search.matches.length > 0 && i.search.status !== "DECLINED";
+
+/** Câte clipuri au o dovadă sigură (certitudine de cel puțin 0.8) și câte sunt doar potriviri de verificat. */
+const split = (i: Item) => {
+  const all = i.search?.matches ?? [];
+  const weak = all.filter((m) => isWeakEvidence(m.evidenceType)).length;
+  return { sure: all.length - weak, weak };
+};
+/** Promovarea comercială și întrebările echipei sunt informații, nu semnale de alarmă. */
+const isInfo = (i: Item) => i.key === "promovare" || i.source === "brief";
+
+function Counts({ item }: { item: Item }) {
+  const { sure, weak } = split(item);
+  return (
+    <span className="flex flex-wrap gap-x-3 text-sm">
+      {sure > 0 && <span className={isInfo(item) ? "text-cobalt" : "font-medium text-flag"}>{isInfo(item) ? clipsCount(sure) : `${sure} ${sure === 1 ? "confirmat" : "confirmate"}`}</span>}
+      {weak > 0 && <span className="text-check">{weak} de verificat</span>}
+    </span>
+  );
+}
 
 export function BackgroundCheckCard({ influencerId }: { influencerId: string }) {
   const [{ data, fetching, error }, refetch] = useQuery({ query: BackgroundCheckDocument, variables: { id: influencerId } });
   useRefetchOnActivity(refetch);
   const [run, runCheck] = useMutation(RunBackgroundCheckDocument);
-  const [open, setOpen] = useState<string | null>(null);
   const [summary, setSummary] = useState(false);
 
   const check = data?.influencer?.backgroundCheck;
   const pending = check?.status === "PENDING";
-  const standard = check?.items.filter((i) => i.source === "standard") ?? [];
-  const brief = check?.items.filter((i) => i.source === "brief") ?? [];
-  const found = check?.items.filter(isFound) ?? [];
-  const openItem = check?.items.find((i) => i.key === open) ?? null;
+  const items = check?.items ?? [];
+  const standard = items.filter((i) => i.source === "standard");
+  const brief = items.filter((i) => i.source === "brief");
+  const signals = standard.filter((i) => isFound(i) && !isInfo(i)).sort((a, b) => Number(split(b).sure > 0) - Number(split(a).sure > 0));
+  const promo = standard.filter((i) => isFound(i) && isInfo(i));
+  const missing = standard.filter((i) => !isFound(i));
+  const sure = signals.filter((i) => split(i).sure > 0).length;
 
   async function onRun() {
     await runCheck({ influencerId });
     refetch({ requestPolicy: "network-only" });
   }
 
+  const lead = !check ? null : pending ? (
+    "Pornește după procesarea clipurilor"
+  ) : (
+    <>
+      {sure > 0 && <span className="font-medium text-flag">{sure === 1 ? "1 semnal confirmat" : `${sure} semnale confirmate`}</span>}
+      {sure > 0 && signals.length > sure && ", "}
+      {signals.length > sure && <span className="text-check">{signals.length - sure} de verificat</span>}
+      {signals.length === 0 && "Niciun semnal găsit"} în {clipsCount(check.clipsSearched)}. Verificat {fmtAgo(check.checkedAt)}, nu ține de nicio campanie.
+    </>
+  );
+  const names = (list: Item[]) => list.map((i) => i.label.toLowerCase()).join(", ");
+  const phoneLead =
+    !check || pending || !signals.length ? (
+      pending || !check ? lead : `Niciun semnal găsit în ${clipsCount(check.clipsSearched)}`
+    ) : (
+      <>
+        {sure > 0 && <span className="block text-flag">Confirmat: {names(signals.slice(0, sure))}</span>}
+        {signals.length > sure && <span className="block text-check">De verificat: {names(signals.slice(sure))}</span>}
+        <span className="block">în {clipsCount(check.clipsSearched)}</span>
+      </>
+    );
+
   return (
-    <section className="rounded-2xl border border-line bg-white p-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-[17px] font-semibold tracking-tight text-ink">Verificare de fond</h2>
-          {check && (
-            <p className="text-xs text-muted" title={check.checkedAt ? fmtDateTime(check.checkedAt) : undefined}>
-              {pending ? "Pornește după procesarea clipurilor" : `${check.clipsSearched} clipuri, verificat ${fmtAgo(check.checkedAt)}. Nu ține de nicio campanie.`}
+    <FoldSection
+      title="Verificare de fond"
+      lead={lead}
+      phoneLead={phoneLead}
+      actions={
+        check && !pending ? (
+          <Button variant="secondary" loading={run.fetching} onClick={onRun}>
+            Rulează din nou
+          </Button>
+        ) : undefined
+      }
+    >
+      {!check ? (
+        fetching ? <Loading label="Se caută în clipuri…" /> : <ErrorBox error={error} />
+      ) : (
+        <div className="space-y-5">
+          <ErrorBox error={run.error} />
+          {(signals.length > 0 || promo.length > 0) && (
+            <ul className="divide-y divide-line border-y border-line md:border-t-0">
+              {[...signals, ...promo].map((i) => (
+                <ItemRow key={i.key} item={i} />
+              ))}
+            </ul>
+          )}
+
+          {missing.length > 0 && (
+            <p className="max-w-[75ch] text-sm leading-relaxed text-muted">
+              {pending ? "Vom căuta" : `Negăsite în ${clipsCount(check.clipsSearched)}`}: {missing.map((i) => i.label.toLowerCase()).join(", ")}.
+              {!pending && " Negăsit nu înseamnă exclus: căutăm doar ce se spune, se scrie sau se vede în clipurile procesate."}
             </p>
           )}
-        </div>
-        {check && !pending && (
-          <div className="flex items-center gap-3">
-            <span className={`font-display text-2xl font-semibold tabular-nums ${found.length ? "text-rose-600" : "text-emerald-600"}`}>
-              {found.length}
-              <span className="ml-1 text-sm font-normal text-muted">găsite</span>
-            </span>
-            <Button variant="secondary" loading={run.fetching} onClick={onRun}>
-              Rulează din nou
-            </Button>
-          </div>
-        )}
-      </header>
-
-      {!check ? (
-        fetching ? <p className="mt-3 text-sm text-muted">Se încarcă…</p> : <ErrorBox error={error} />
-      ) : (
-        <>
-          <ErrorBox error={run.error} />
-          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
-            {standard.map((i) => (
-              <Tile key={i.key} item={i} pending={pending} open={open === i.key} onClick={() => setOpen(open === i.key ? null : i.key)} />
-            ))}
-          </div>
 
           {brief.length > 0 && (
-            <div className="mt-4">
-              <h3 className="mb-2 text-sm font-medium text-ink">Din brief-ul de urmărire</h3>
-              <div className="flex flex-wrap gap-2">
-                {brief.map((i) => {
-                  const hit = isFound(i);
-                  return (
-                    <button
-                      key={i.key}
-                      disabled={!hit}
-                      onClick={() => setOpen(open === i.key ? null : i.key)}
-                      className={`flex items-center gap-2 rounded-full border px-3 py-1 text-left text-sm transition ${
-                        open === i.key ? "border-cobalt bg-cobalt text-white" : hit ? "border-cobalt/30 bg-cobalt/5 text-ink hover:border-cobalt" : "border-line text-muted"
-                      }`}
-                    >
-                      <span className="h-2 w-2 rounded-full" style={{ background: hit ? (open === i.key ? "#fff" : BRIEF_COLOR) : "#d5dbe7" }} />
-                      {i.label}
-                      <span className="text-xs tabular-nums opacity-70">{pending || !i.search ? "în așteptare" : hit ? i.search.matches.length : "nimic"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {openItem?.search && (
-            <div className="mt-4 rounded-xl p-4" style={{ background: `${flagColor(openItem.key)}12` }}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-display text-[15px] font-semibold text-ink">{openItem.label}</p>
-                <p className="text-xs text-muted">
-                  {openItem.search.matches.length} din {openItem.search.clipsSearched} clipuri, încredere {Math.round(openItem.confidence * 100)}%
-                  {openItem.confidence < REVIEW_BELOW && <span className="ml-1 font-semibold text-amber-700">de verificat</span>}
-                </p>
-              </div>
-              <ul className="mt-2 space-y-1.5">
-                {openItem.search.matches.map((m) => (
-                  <li key={m.video.id} className="flex items-start gap-2 text-sm">
-                    <a href={m.video.url} target="_blank" rel="noreferrer" className="w-24 shrink-0 text-cobalt hover:underline">
-                      {fmtDate(m.video.postedAt)}
-                    </a>
-                    <span className="min-w-0 flex-1 text-ink/80">{m.quote}</span>
-                    <EvidenceBadge type={m.evidenceType} />
-                  </li>
-                ))}
+            <div>
+              <h3 className="text-sm font-medium text-ink">Întrebările echipei</h3>
+              <ul className="mt-1 divide-y divide-line">
+                {brief.map((i) =>
+                  isFound(i) ? (
+                    <ItemRow key={i.key} item={i} />
+                  ) : (
+                    <li key={i.key} className="flex flex-wrap items-baseline justify-between gap-x-4 py-3 text-sm">
+                      <span className="text-ink">{i.label}</span>
+                      <span className="text-muted">{pending || !i.search ? "în așteptare" : i.search.status === "DECLINED" ? "nu se caută" : `negăsit în ${clipsCount(i.search.clipsSearched)}`}</span>
+                    </li>
+                  ),
+                )}
               </ul>
             </div>
           )}
 
           {check.summary && (
-            <div className="mt-4">
-              <p className={`text-sm leading-relaxed text-ink/80 ${summary ? "" : "line-clamp-2"}`}>{check.summary}</p>
-              <button onClick={() => setSummary(!summary)} className="mt-1 text-xs font-medium text-cobalt hover:underline">
-                {summary ? "Restrânge rezumatul" : "Citește rezumatul"}
+            <div>
+              <button type="button" onClick={() => setSummary(!summary)} aria-expanded={summary} className="min-h-11 text-sm font-medium text-cobalt hover:underline md:min-h-0">
+                {summary ? "Ascunde rezumatul" : "Citește rezumatul verificării"}
               </button>
+              {summary && (
+                <div className="mt-2 max-w-[75ch] space-y-2 text-sm leading-relaxed text-ink/80 [overflow-wrap:anywhere]">
+                  {/* un paragraf per semnal; textul vine din API într-un singur bloc */}
+                  {check.summary.split(/(?<=\.) (?=[A-ZĂÂÎȘȚ][^.:„”]{2,40}: apare |Negăsite: )/).map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                </div>
+              )}
             </div>
           )}
-        </>
+        </div>
       )}
-    </section>
+    </FoldSection>
   );
 }
 
-function Tile({ item, pending, open, onClick }: { item: Item; pending: boolean; open: boolean; onClick: () => void }) {
-  const hit = isFound(item);
-  const color = flagColor(item.key);
-  const n = item.search?.matches.length ?? 0;
-  const weak = hit && item.confidence < REVIEW_BELOW;
+function ItemRow({ item }: { item: Item }) {
+  const [open, setOpen] = useState(false);
+  const s = item.search!;
+  const matches = [...s.matches].sort((a, b) => Number(isWeakEvidence(a.evidenceType)) - Number(isWeakEvidence(b.evidenceType)));
   return (
-    <button
-      disabled={!hit}
-      onClick={onClick}
-      title={item.label}
-      className={`relative flex h-20 flex-col justify-between rounded-xl p-2.5 text-left transition disabled:cursor-default ${open ? "ring-2 ring-ink ring-offset-2" : ""} ${
-        hit ? "text-white hover:brightness-110" : pending ? "border border-dashed border-sky-200 text-sky-700" : "border border-line text-muted"
-      }`}
-      style={hit ? { background: color } : undefined}
-    >
-      <span className="text-xs font-semibold leading-tight">{FLAG_META[item.key]?.short ?? item.label}</span>
-      <span className="flex items-end justify-between">
-        {hit ? (
-          <>
-            <span className="font-display text-2xl leading-none font-semibold tabular-nums">{n}</span>
-            <span className="text-[10px] opacity-90">{weak ? "de verificat" : "clipuri"}</span>
-          </>
-        ) : (
-          <span className="text-[11px]">{pending ? "în așteptare" : "negăsit"}</span>
-        )}
-      </span>
-    </button>
+    <li>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="group flex min-h-16 w-full items-center gap-4 py-2.5 text-left">
+        <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-6">
+          <span className="block text-base font-medium text-ink group-hover:text-cobalt md:w-64">{item.label}</span>
+          <Counts item={item} />
+        </span>
+        <CoverStrip ids={matches.map((m) => m.video.id)} still max={5} className="max-sm:hidden" />
+        <CoverStrip ids={matches.map((m) => m.video.id)} still max={1} className="sm:hidden" />
+        <ArrowIcon className={`shrink-0 text-muted transition-transform ${open ? "-rotate-90" : "rotate-90"}`} />
+      </button>
+      {open && (
+        <div className="pb-4">
+          <p className="text-sm text-muted">
+            Apare în {clipsCount(matches.length)} din {s.clipsSearched}. Încredere {Math.round(item.confidence * 100)}%.
+            {split(item).weak > 0 && " De verificat: un cuvânt s-a potrivit sau ceva se vede doar în imagine, fără o confirmare."}
+          </p>
+          <EvidenceList evidence={matches} initial={6} />
+        </div>
+      )}
+    </li>
   );
 }

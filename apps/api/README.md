@@ -26,7 +26,7 @@ Datele personale: local se lucrează doar pe date fictive (conturi `mock.*`). Î
 Până la API-ul complet din `doc/01`, `src/proto/` servește schema GraphQL din `packages/shared` pe datele reale de pe computebox. Logica (dosar, muchii, scor, căutare în clipuri, monitorizare) e portată din `apps/web/mocks`, cu datele fictive înlocuite de snapshot-ul real. Modelul se apelează cu `claude -p` (Claude Code, abonamentul celui logat pe mașină), fără cheie API.
 
 ```bash
-bash apps/api/scripts/snapshot.sh                       # 1. copiază local, doar prin citire, datele de pe computebox (în apps/api/.data/, ignorat de git)
+bash apps/api/scripts/snapshot_box.sh                    # 1. copiază local, doar prin citire, datele de pe computebox (în apps/api/.data/, ignorat de git)
 pnpm --filter @brand-fit/api proto:dossiers             # 2. dosarele celor 12 influenceri din demo (ALL=1 pentru toți); rezultatul în .data/dossiers.json
 pnpm --filter @brand-fit/api proto                      # 3. serverul, pe http://localhost:4000/graphql
 ```

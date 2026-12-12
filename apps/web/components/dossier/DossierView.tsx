@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { PROFILE_THEME_LABEL } from "@/lib/format";
-import { VideoChips } from "../ui";
-import { CriterionSection, type DossierEntryView } from "./CriterionSection";
+import { Hint } from "../ui";
+import { CriterionSection, criterionName, isEmptyEntry, type DossierEntryView } from "./CriterionSection";
+import { CoverStrip, FoldSection } from "./parts";
 
 export interface ProfileSentenceView {
   theme: string;
@@ -11,8 +12,11 @@ export interface ProfileSentenceView {
   videos: { id: string; url: string }[];
 }
 
+const CONFIDENCE_HINT =
+  "Cât de bine e susținut criteriul, nu cât de bun e contul. O reclamă marcată cântărește 1, o mențiune explicită 0.8, ceva văzut doar în cadru 0.6, ceva ambiguu 0.3, iar fiecare dovadă se înjumătățește la 90 de zile. La cele calculate din metrici: clipuri folosite împărțit la 20.";
+
 /**
- * Dosarul (05): descrierea profilului, propoziție cu propoziție, cu clipurile-sursă; apoi câte o secțiune per criteriu,
+ * Dosarul (05): descrierea profilului, propoziție cu propoziție, cu clipurile-sursă; apoi câte un rând per criteriu,
  * în ordinea din config, cu criteriile calculate la final. Dosarul nu conține risc: riscul ține de o campanie.
  */
 export function DossierView({ profile, entries, highlight }: { profile: ProfileSentenceView[]; entries: DossierEntryView[]; highlight?: Set<string> }) {
@@ -24,9 +28,10 @@ export function DossierView({ profile, entries, highlight }: { profile: ProfileS
   }, [firstHighlight]);
 
   const llm = entries.filter((e) => e.criterion.source !== "COMPUTED");
-  const computed = entries.filter((e) => e.criterion.source === "COMPUTED");
-  const withInfo = llm.filter((e) => e.status !== "FARA_INFORMATII").length;
-  const urls = new Map(profile.flatMap((s) => s.videos.map((v) => [v.id, v.url] as const)));
+  const withInfo = entries.filter((e) => !isEmptyEntry(e));
+  const empty = entries.filter(isEmptyEntry);
+  const llmInfo = withInfo.filter((e) => e.criterion.source !== "COMPUTED");
+  const computed = withInfo.filter((e) => e.criterion.source === "COMPUTED");
 
   const section = (e: DossierEntryView) => (
     <CriterionSection
@@ -49,73 +54,57 @@ export function DossierView({ profile, entries, highlight }: { profile: ProfileS
   }
 
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl border border-line bg-white p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-[17px] font-semibold tracking-tight text-ink">Profil</h2>
-          <span className="text-xs text-muted">din clipuri; click pe o temă pentru detalii și surse</span>
-        </div>
-        {themes.length ? (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="not-last:max-md:mb-3 md:space-y-8">
+      <FoldSection
+        title="Profil"
+        phoneLead={themes.length > 0 ? <span className="line-clamp-2">{(themes.find((t) => t.theme === "teme") ?? themes[0]).sentences[0].text}</span> : undefined}
+        lead={themes.length ? "Cum vorbește, despre ce și pentru cine, cu clipurile din care reiese" : "Apare după ce există dovezi în dosar"}
+      >
+        {themes.length > 0 && (
+          <dl className="divide-y divide-line">
             {themes.map((t) => (
-              <ThemeTile key={t.theme} theme={t.theme} sentences={t.sentences} urls={urls} />
+              <div key={t.theme} className="py-4 first:pt-0 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:gap-4">
+                <dt className="text-sm font-medium text-ink">{PROFILE_THEME_LABEL[t.theme] ?? t.theme}</dt>
+                <dd className="mt-1 space-y-4 md:mt-0">
+                  {t.sentences.map((s, i) => (
+                    <div key={i} className="gap-6 lg:flex lg:items-start lg:justify-between">
+                      <p className="max-w-[65ch] text-sm leading-relaxed text-ink/80">{s.text}</p>
+                      <CoverStrip ids={s.videos.map((v) => v.id)} max={4} className="mt-2 shrink-0 lg:mt-0" />
+                    </div>
+                  ))}
+                </dd>
+              </div>
             ))}
-          </div>
-        ) : (
-          <p className="mt-2 text-sm text-muted">Profilul apare după ce există dovezi în dosar.</p>
+          </dl>
         )}
-      </section>
+      </FoldSection>
 
-      <section className="rounded-2xl border border-line bg-white p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-[17px] font-semibold tracking-tight text-ink">Dosar</h2>
-          <span className="text-xs text-muted">
-            {withInfo} din {llm.length} criterii au dovezi; bara arată încrederea
+      <FoldSection
+        title="Dosar"
+        hint={<Hint text={CONFIDENCE_HINT} />}
+        lead={`${llmInfo.length} din ${llm.length} criterii au dovezi în clipuri`}
+        defaultOpen={!!firstHighlight}
+      >
+        <div className="flex items-baseline justify-between gap-4 text-xs text-muted">
+          <span>Deschide un rând pentru dovezi</span>
+          <span className="flex items-center gap-1.5 pr-9.5">
+            încredere
+            <span className="md:hidden">
+              <Hint text={CONFIDENCE_HINT} />
+            </span>
           </span>
         </div>
-        <div className="mt-2 divide-y divide-line">{llm.map(section)}</div>
+        <div className="divide-y divide-line">{llmInfo.map(section)}</div>
         {computed.length > 0 && (
           <>
-            <h3 className="mt-4 mb-1 text-sm font-medium text-muted">Calculate din metrici</h3>
+            <h3 className="mt-6 text-sm font-medium text-muted">Calculate din metrici</h3>
             <div className="divide-y divide-line">{computed.map(section)}</div>
           </>
         )}
-      </section>
-    </div>
-  );
-}
-
-const THEME_STYLE: Record<string, { bg: string; fg: string; mark: string }> = {
-  vorbire: { bg: "#eef2ff", fg: "#3730a3", mark: "„”" },
-  teme: { bg: "#ecfeff", fg: "#155e75", mark: "#" },
-  formate: { bg: "#fdf4ff", fg: "#86198f", mark: "▶" },
-  campanii: { bg: "#fff7ed", fg: "#9a3412", mark: "★" },
-  audienta: { bg: "#f0fdf4", fg: "#166534", mark: "◎" },
-  muzica_limba: { bg: "#fefce8", fg: "#854d0e", mark: "♪" },
-};
-
-function ThemeTile({ theme, sentences, urls }: { theme: string; sentences: ProfileSentenceView[]; urls: Map<string, string> }) {
-  const [open, setOpen] = useState(false);
-  const st = THEME_STYLE[theme] ?? { bg: "#f3f5fa", fg: "#151a30", mark: "•" };
-  return (
-    <div className={`rounded-xl p-3 ${open ? "sm:col-span-2 lg:col-span-3" : ""}`} style={{ background: st.bg, color: st.fg }}>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="block w-full text-left">
-        <span className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/70 text-xs font-bold">{st.mark}</span>
-          <span className="font-display text-sm font-semibold">{PROFILE_THEME_LABEL[theme] ?? theme}</span>
-          {sentences.length > 1 && <span className="ml-auto text-[11px] opacity-70">{sentences.length}</span>}
-        </span>
-        {!open && <span className="mt-1.5 line-clamp-2 block text-[13px] leading-snug text-ink/80">{sentences[0].text}</span>}
-      </button>
-      {open && (
-        <ul className="mt-2 space-y-1.5">
-          {sentences.map((s, i) => (
-            <li key={i} className="text-sm leading-relaxed text-ink">
-              {s.text} <VideoChips ids={s.videos.map((v) => v.id)} urls={urls} max={4} />
-            </li>
-          ))}
-        </ul>
-      )}
+        {empty.length > 0 && (
+          <p className="mt-3 border-t border-line pt-3 text-sm text-muted">Nu sunt informații despre: {empty.map((e) => criterionName(e.criterion).toLowerCase()).join(", ")}.</p>
+        )}
+      </FoldSection>
     </div>
   );
 }

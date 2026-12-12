@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Pill } from "../ui";
 
 const TABS = [
-  { key: "detalii", label: "Brief și clasament", href: (id: string) => `/campaigns/${id}` },
+  { key: "detalii", label: "Clasament", href: (id: string) => `/campaigns/${id}` },
   { key: "graf", label: "Graf", href: (id: string) => `/campaigns/${id}/graf` },
 ] as const;
 
-/** Antetul comun al paginilor unei campanii: titlul, starea și tab-urile (06-frontend.md). */
+/** Antetul comun al paginilor unei campanii: titlul, starea și cele două vederi (06-frontend.md). */
 export function CampaignHeader({
   id,
   name,
@@ -26,28 +25,29 @@ export function CampaignHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between md:gap-8">
         <div className="min-w-0">
-          <Link href="/campaigns" className="text-xs text-slate-500 hover:text-slate-900">
-            ← Campanii
+          <Link href="/campaigns" className="-my-2 inline-flex h-11 items-center text-sm text-muted hover:text-ink md:my-0 md:h-auto">
+            Toate campaniile
           </Link>
-          <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-slate-900">
-            <span className="truncate">{name ?? "…"}</span>
-            {active != null && <Pill tone={active ? "emerald" : "slate"}>{active ? "activă" : "inactivă"}</Pill>}
-          </h1>
-          {meta && <div className="mt-0.5 text-sm text-slate-500">{meta}</div>}
+          <h1 className="text-2xl leading-tight font-semibold text-balance text-ink">{name ?? "…"}</h1>
+          {(meta || active === false) && (
+            <div className="mt-1 text-sm text-muted">
+              {active === false && <span className="text-check">Inactivă, deci nu mai e urmărită. </span>}
+              {meta}
+            </div>
+          )}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
-      <nav className="flex gap-1 border-b border-slate-200">
+      <nav className="mt-2 flex gap-5 border-b border-line md:mt-3">
         {TABS.map((t) => (
           <Link
             key={t.key}
             href={t.href(id)}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition ${
-              tab === t.key ? "border-slate-900 text-slate-900" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800"
-            }`}
+            aria-current={tab === t.key ? "page" : undefined}
+            className={`flex h-11 items-center border-b-2 text-sm ${tab === t.key ? "border-ink font-medium text-ink" : "border-transparent text-muted hover:text-ink"}`}
           >
             {t.label}
           </Link>
