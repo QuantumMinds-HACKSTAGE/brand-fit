@@ -85,6 +85,21 @@ Un singur proces pe computebox: `tools/stats/update.py --worker david-box --full
 6. Creșterea se calculează doar din măsurări aflate la cel puțin o oră distanță (`tools/dataset`).
 7. Procesul e pornit simplu, în fundal: nu repornește singur după un restart al computebox-ului.
 
+### Starea unei detecții vizuale și ce vede demo-ul
+
+Fiecare element din `detections/tiktok/<handle>/<video_id>.json` are un `status`:
+
+| `status` | Ce înseamnă | Cine îl pune |
+| --- | --- | --- |
+| `candidate` | Găsit de detector, neverificat | `tools/detect` |
+| `confirmed` | Un evaluator s-a uitat la cadre și a confirmat | `tools/label` |
+| `rejected` | Un evaluator s-a uitat și a respins | `tools/label` |
+
+1. **Demo-ul arată doar `confirmed`.** Prototipul (`apps/api/scripts/snapshot.sh`) citește numai din `detections/` și ia numai elementele cu `status = confirmed`, iar din fiecare doar `category`, `label`, `description`, `start`. La fel face `package.ts` (secțiunea 4). Candidații și respinsele nu apar nicăieri în aplicație.
+2. Un clip fără fișier de detecții nu a fost scanat. Un fișier cu lista goală înseamnă „scanat, nimic găsit”. Un fișier doar cu candidați înseamnă „scanat, neverificat”, nu „curat”.
+3. La 2026-12-12, din 308 candidați trecuți prin evaluare: 52 confirmați, 189 respinși, 67 neevaluați.
+4. Detectorul al doilea (`tools/detect2`) scrie separat, în `detections_v2/`, și marchează verdictul verificatorului său automat într-un câmp propriu, nu ca `confirmed`. Până nu sunt mutate în `detections/` cu `status = confirmed`, rezultatele lui nu se văd în demo. Dacă verdictul automat ajunge să conteze drept confirmare e decizia celor care construiesc aplicația.
+
 ## 3. Validarea unei înregistrări
 
 `package.ts` validează metadatele cu zod. O înregistrare invalidă nu se ignoră: se notează în `ingest_rejects` (`02`) cu etapa, un cod de motiv și câmpul vinovat, fără descriere, transcript sau nume. La o rulare ulterioară, dacă înregistrarea a devenit validă, rândul primește `resolved_at`.
