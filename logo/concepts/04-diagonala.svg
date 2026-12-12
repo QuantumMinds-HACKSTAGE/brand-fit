@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Brand-Fit: diagonală"><title>Brand-Fit: diagonală</title><defs><linearGradient id="pk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff3d8b"/><stop offset="1" stop-color="#d61f69"/></linearGradient><linearGradient id="ar" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8cc0"/><stop offset="1" stop-color="#d61f69"/></linearGradient></defs><path d="M236.9 121.5 C318.6 78.2 433.8 193.4 390.5 275.1" fill="none" stroke="url(#ar)" stroke-width="15" stroke-linecap="round"/><path d="M411.2 262.9 L390.5 275.1 L389.0 251.2" fill="none" stroke="url(#ar)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M275.1 390.5 C193.4 433.8 78.2 318.6 121.5 236.9" fill="none" stroke="#5b1a48" stroke-width="15" stroke-linecap="round"/><path d="M100.8 249.1 L121.5 236.9 L123.0 260.8" fill="none" stroke="#5b1a48" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><circle cx="160" cy="160" r="72" fill="url(#pk)"/><g transform="translate(116.08 118.96) scale(3.6600)" fill="none" stroke="#fff" stroke-width="2.164" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5" />
+  <path d="M20 21a8 8 0 0 0-16 0" /></g><circle cx="106.7" cy="106.7" r="30.2" fill="#fff" stroke="#fff" stroke-width="6.5"/><g transform="translate(88.88 88.88) scale(1.4868)" fill="none" stroke="#ff3d8b" stroke-width="3.632" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" />
+  <circle cx="12" cy="13" r="3" /></g><circle cx="352" cy="352" r="72" fill="#ffe3ef"/><g transform="translate(312.40 312.40) scale(3.3000)" fill="none" stroke="#5b1a48" stroke-width="2.400" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10h.01" />
+  <path d="M12 14h.01" />
+  <path d="M12 6h.01" />
+  <path d="M16 10h.01" />
+  <path d="M16 14h.01" />
+  <path d="M16 6h.01" />
+  <path d="M8 10h.01" />
+  <path d="M8 14h.01" />
+  <path d="M8 6h.01" />
+  <path d="M9 22v-3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+  <rect x="4" y="2" width="16" height="20" rx="2" /></g></svg>
