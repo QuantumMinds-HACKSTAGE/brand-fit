@@ -13,9 +13,11 @@ CREATE TABLE influencers (
   in_roster     BOOLEAN NOT NULL DEFAULT false,  -- false = nod extern, gri în UI
   is_analyzed   BOOLEAN NOT NULL DEFAULT false,  -- are dosar construit
   followers     BIGINT,
-  aliases       TEXT[] DEFAULT '{}',        -- nume rostite, alte handle-uri
+  aliases       TEXT[] DEFAULT '{}',        -- nume confirmate de un om (seeds-draft.csv); vezi „Potrivirea identității”
   UNIQUE (platform, handle)
 );
+-- in_roster: îl aleg utilizatorii platformei; implicit false, procesarea nu îl deduce.
+-- display_name vine din câmpul `channel` al metadatelor; e folosit și la potrivirea „@Nume” din descrieri.
 
 CREATE TABLE videos (
   id             TEXT PRIMARY KEY,          -- id-ul platformei
@@ -25,20 +27,21 @@ CREATE TABLE videos (
   posted_at      TIMESTAMPTZ NOT NULL,
   caption        TEXT,
   hashtags       TEXT[] DEFAULT '{}',
-  mentions       TEXT[] DEFAULT '{}',       -- handle-uri fără @
-  sound_id       TEXT,
+  mentions       TEXT[] DEFAULT '{}',       -- textul de după @ din descriere; pe TikTok e numele afișat, nu handle-ul
+  sound_id       TEXT,                      -- null pentru TikTok descărcat cu yt-dlp (nu dă ID de sunet)
   sound_title    TEXT,
+  sound_key      TEXT,                      -- titlu + artist normalizate; după el se recunoaște sunetul comun
   collab_handles TEXT[] DEFAULT '{}',
   duet_of        TEXT,                      -- handle sau null
   stitch_of      TEXT,
-  metrics        JSONB NOT NULL,            -- {views, likes, comments, shares}
+  metrics        JSONB NOT NULL,            -- {views, likes, comments, shares, saves}; shares = repost_count din yt-dlp
   transcript     TEXT,
   top_comments   JSONB DEFAULT '[]',        -- [{text, likes}]
   processed_at   TIMESTAMPTZ                -- null = neprocesat (rezervat pentru demo live)
 );
 
 CREATE TABLE criteria (
-  id             TEXT PRIMARY KEY,          -- ex: brand_safety
+  id             TEXT PRIMARY KEY,          -- ex: nisa_teme
   name           TEXT NOT NULL,
   question       TEXT NOT NULL,
   type           TEXT NOT NULL,             -- text | scale | list | flags
@@ -54,9 +57,18 @@ CREATE TABLE dossier_entries (
   summary            TEXT,
   value              JSONB,                 -- forma depinde de criteria.type
   confidence         REAL NOT NULL DEFAULT 0,
-  evidence           JSONB NOT NULL DEFAULT '[]',  -- [{video_id, quote, posted_at}]
+  evidence           JSONB NOT NULL DEFAULT '[]',  -- [{video_id, item, quote, evidence_type, posted_at}], unic pe (video_id, item)
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (influencer_id, criterion_id)
+);
+-- value se calculează mereu din evidence (vezi 05, „Update per clip”): ștergerea dovezilor unui clip
+-- și recalcularea readuc exact starea de dinainte.
+
+CREATE TABLE influencer_profiles (
+  influencer_id      INT PRIMARY KEY REFERENCES influencers(id),
+  sentences          JSONB NOT NULL DEFAULT '[]',  -- ProfileDescription.sentences: [{theme, text, video_ids}]
+  based_on           TIMESTAMPTZ NOT NULL,         -- cel mai nou dossier_entries.updated_at folosit
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE interactions (
@@ -66,9 +78,17 @@ CREATE TABLE interactions (
   dst_id         INT REFERENCES influencers(id),
   type           TEXT NOT NULL,             -- co_appearance | duet_stitch | mention | shared_sound | shared_brand
   source         TEXT NOT NULL,             -- metadata | llm
+  match_method   TEXT NOT NULL,             -- handle | display_name | alias: cum a fost recunoscut dst_id
   ts             TIMESTAMPTZ NOT NULL,
   evidence_text  TEXT
 );
+
+-- O singură apropiere per clip și pereche orientată (problems.md, 17): la conflict se păstrează
+-- tipul mai puternic, co_appearance > duet_stitch > mention. Afinitatea (sunet, brand) se numără separat.
+CREATE UNIQUE INDEX interactions_proximity ON interactions (video_id, src_id, dst_id)
+  WHERE type IN ('co_appearance', 'duet_stitch', 'mention');
+CREATE UNIQUE INDEX interactions_affinity ON interactions (video_id, src_id, dst_id, type)
+  WHERE type IN ('shared_sound', 'shared_brand');
 
 CREATE TABLE edges (
   src_id     INT REFERENCES influencers(id),
@@ -158,8 +178,35 @@ CREATE TABLE clip_searches (
   searched_as         TEXT NOT NULL,          -- ce s-a căutat efectiv; diferă de question doar la reframed
   answer              TEXT NOT NULL,          -- textul afișat, inclusiv „Nu sunt informații despre …”
   clips_searched      INT NOT NULL,
-  matches             JSONB NOT NULL DEFAULT '[]',  -- [{video_id, quote}]
+  matches             JSONB NOT NULL DEFAULT '[]',  -- [{video_id, quote, evidence_type}]
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Riscul pentru campanii: condițiile excluse din brief, căutate în clipuri (04, 14).
+-- Rezultatul se păstrează per (condiție, clip), ca o condiție deja căutată să se refolosească între campanii.
+
+CREATE TABLE condition_checks (
+  condition_key  TEXT NOT NULL,             -- searched_as normalizat (fără diacritice, litere mici)
+  video_id       TEXT REFERENCES videos(id),
+  matched        BOOLEAN NOT NULL,
+  quote          TEXT,                      -- obligatoriu când matched
+  evidence_type  TEXT,                      -- reclama_marcata | mentiune_explicita | frame | ambiguu
+  checked_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (condition_key, video_id)
+);
+
+-- Procesarea datelor (03): o înregistrare invalidă nu se ignoră, se notează aici cu motivul.
+-- Fără date personale: doar ID-ul clipului (numele fișierului), etapa, motivul și câmpul vinovat.
+
+CREATE TABLE ingest_rejects (
+  video_id     TEXT NOT NULL,               -- numele fișierului sursă, fără extensie
+  stage        TEXT NOT NULL,               -- meta | transcript | detections | comments | package | load | dossier
+  reason       TEXT NOT NULL,               -- cod scurt, de exemplu missing_timestamp, duplicate_video_id
+  detail       JSONB NOT NULL DEFAULT '{}', -- {field, expected}; niciodată descrierea, transcriptul sau numele
+  first_seen   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at  TIMESTAMPTZ,                 -- completat când o rulare ulterioară găsește înregistrarea validă
+  PRIMARY KEY (video_id, stage)
 );
 ```
 
@@ -167,7 +214,7 @@ CREATE TABLE clip_searches (
 
 ### VideoPackage (Ingestie → Dosar și Graf)
 
-Salvat în `data/packages/{video_id}.json`.
+Salvat în `{DATA_ROOT}/packages/{platform}/{handle}/{video_id}.json` (structura din `11-infrastructura.md`), construit de `package.ts` din metadate, transcript, detecții și comentarii. Se rescrie doar dacă s-a schimbat conținutul.
 
 ```json
 {
@@ -178,17 +225,27 @@ Salvat în `data/packages/{video_id}.json`.
   "posted_at": "2026-11-28T18:42:00Z",
   "caption": "text caption",
   "hashtags": ["fyp"],
-  "mentions": ["alt.creator"],
+  "mentions": ["Alt Creator"],
   "collab_handles": [],
   "duet_of": null,
   "stitch_of": null,
-  "sound": {"id": "123", "title": "Titlu piesă", "author": "Artist"},
-  "metrics": {"views": 120000, "likes": 9800, "comments": 310, "shares": 120},
+  "sound": {"id": null, "title": "Titlu piesă", "author": "Artist", "key": "titlu piesa|artist"},
+  "metrics": {"views": 120000, "likes": 9800, "comments": 310, "shares": 120, "saves": 40},
   "transcript": {"language": "ro", "text": "transcript complet", "segments": [{"start": 0.0, "end": 3.2, "text": "..."}]},
-  "frames": ["data/media/7301234567890/frames/01.jpg"],
+  "detections": [{"category": "alcool", "label": "pahar de bere", "description": "Creatorul ține un pahar de bere.", "start": 12.0, "frame": "frames/tiktok/exemplu.creator/7301234567890/000013.jpg"}],
+  "frames": ["frames/tiktok/exemplu.creator/7301234567890/000013.jpg"],
   "top_comments": [{"text": "comentariu", "likes": 52}]
 }
 ```
+
+Reguli pentru TikTok descărcat cu `yt-dlp` (03):
+
+1. `mentions` = textul de după `@` din descriere. Pe TikTok acesta e de obicei **numele afișat**, care poate avea spații, nu handle-ul. Legătura cu un influencer se face la potrivirea identității, nu aici.
+2. `collab_handles`, `duet_of`, `stitch_of` și `sound.id` nu există în metadate: rămân `[]` sau `null`. `sound.key` este titlul și artistul normalizate.
+3. `transcript` este `null` dacă fișierul de transcriere lipsește (netranscris încă). Un clip fără vorbire are `text` gol.
+4. `detections` conține doar detecțiile `confirmed` din VisualDetections; lista e goală dacă fișierul lipsește sau nu are nimic confirmat.
+5. `frames`: cel mult 8, căi relative la `DATA_ROOT`. Întâi cadrele detecțiilor confirmate, apoi cadre la intervale egale din folderul `frames/` al clipului, dacă există. Postările carusel foto (doar audio) au `frames` gol și sunt valide.
+6. `top_comments` vine din `comments/{platform}/{handle}/{video_id}.json`, dacă există (problems.md, 2); altfel `[]`.
 
 ### Transcript (speech to text → pachet)
 
@@ -242,11 +299,11 @@ Pe computebox: `/srv/brandfit/detections/{platform}/{handle}/{video_id}.json`. P
 }
 ```
 
-`category` este unul dintre flag-urile `brand_safety` din `04-criterii.md`, sau `logo_brand`. `logo_brand` nu e un flag de risc: marchează un logo sau un produs de marcă vizibil în cadru; la etichetare, `label` primește numele mărcii. Servește criteriului `colaborari_comerciale` (ce mărci apar la un influencer, inclusiv concurenți ai brandului din brief). Pentru `logo_brand`, detecția poate avea și câmpul opțional `text`, cu textul citit din cadru. `frame` este relativ la `/srv/brandfit/`. `status` este `candidate` (găsit de model, neverificat), `confirmed` sau `rejected` (după etichetare). La etichetare se completează `label` (ce se vede, pe scurt, de exemplu „deget mijlociu”), `description` (o propoziție) și `labeled_by`.
+`category` este una dintre categoriile din vocabularul vizual din `04-criterii.md`. Categoriile descriu ce se vede, nu sunt risc: riscul vine doar din condițiile scrise în brief. `logo_brand` marchează un logo sau un produs de marcă vizibil în cadru; la etichetare, `label` primește numele mărcii. Servește criteriului `colaborari_comerciale` (ce mărci apar la un influencer, inclusiv concurenți ai brandului din brief). Pentru `logo_brand`, detecția poate avea și câmpul opțional `text`, cu textul citit din cadru. `frame` este relativ la `/srv/brandfit/`. `status` este `candidate` (găsit de model, neverificat), `confirmed` sau `rejected` (după etichetare). La etichetare se completează `label` (ce se vede, pe scurt, de exemplu „deget mijlociu”), `description` (o propoziție) și `labeled_by`.
 
 Reguli:
 
-1. Doar detecțiile `confirmed` pot ajunge dovadă într-un `DossierDiff`. Un `candidate` nu se afișează ca semnal.
+1. Doar detecțiile `confirmed` intră în `VideoPackage`, deci pot ajunge dovadă într-un `DossierDiff` sau într-o căutare în clipuri. Un `candidate` nu se afișează ca semnal.
 2. Un fișier cu `detections` gol înseamnă „scanat, nimic găsit”. Un fișier lipsă înseamnă „nescanat”.
 3. Detectorul caută obiecte, gesturi și simboluri în cadru. Nu identifică persoane și nu deduce atribute personale. `simbol_religios` spune că simbolul apare în clip, nu spune nimic despre om.
 
@@ -257,17 +314,53 @@ Reguli:
   "video_id": "7301234567890",
   "updates": [
     {
-      "criterion_id": "brand_safety",
+      "criterion_id": "colaborari_comerciale",
       "action": "add",
-      "value": {"flags": ["alcool"]},
-      "summary": "Apare consumând bere într-un skit la petrecere.",
-      "quote": "fragment din transcript sau descrierea frame-ului"
+      "item": "Superbet",
+      "summary": "Reclamă marcată la Superbet, cu cod promoțional în descriere.",
+      "quote": "descriere: „#reclamă cod BONUS100 pe Superbet”",
+      "evidence_type": "reclama_marcata"
+    },
+    {
+      "criterion_id": "ton_limbaj",
+      "action": "reinforce",
+      "item": null,
+      "summary": "Vorbește colocvial, cu umor, fără limbaj vulgar.",
+      "quote": "transcript: „hai că v-am zis că azi e haos” (sec. 4)",
+      "evidence_type": "mentiune_explicita"
     }
   ]
 }
 ```
 
-`action` este `add` (informație nouă), `reinforce` (confirmă ce există) sau `contradict` (contrazice o informație existentă). Un criteriu care nu apare în `updates` rămâne neschimbat. Merger-ul respinge orice update fără `quote`.
+`action` este `add` (informație nouă), `reinforce` (confirmă ce există) sau `contradict` (contrazice o informație existentă); e informativ, pentru că `value` se calculează din dovezi (05). `item` este elementul din listă pentru criteriile `list` și `null` pentru criteriile `text`. Un criteriu care nu apare în `updates` rămâne neschimbat.
+
+`evidence_type` se alege dintr-o listă închisă, iar codul îi dă certitudinea (problems.md, 12):
+
+| evidence_type | Când | Certitudine |
+| --- | --- | --- |
+| reclama_marcata | #ad, #reclamă, parteneriat plătit, cod promoțional | 1.0 |
+| mentiune_explicita | Spus sau scris explicit în transcript sau descriere | 0.8 |
+| frame | Vizibil doar în cadru (inclusiv o detecție confirmată) | 0.6 |
+| ambiguu | Poate fi interpretat și altfel | 0.3 |
+
+Merger-ul respinge, cu motivul notat în `ingest_rejects` (etapa `dossier`): update fără `quote`, `criterion_id` necunoscut sau calculat, `evidence_type` în afara listei, `video_id` diferit de clipul procesat.
+
+### ProfileDescription (LLM → profil)
+
+Descrierea detaliată a influencerului, 6–10 propoziții grupate pe teme, regenerată din `dossier_entries` după fiecare clip care a schimbat ceva (05). Se salvează în `influencer_profiles`.
+
+```json
+{
+  "influencer_id": 12,
+  "sentences": [
+    {"theme": "vorbire", "text": "Vorbește colocvial, cu umor, mai ales în română.", "video_ids": ["7301234567890", "7299..."]},
+    {"theme": "campanii", "text": "A făcut reclame marcate pentru o casă de pariuri și pentru un operator telecom.", "video_ids": ["7290..."]}
+  ]
+}
+```
+
+`theme` este unul dintre: `vorbire`, `teme`, `formate`, `campanii`, `audienta`, `muzica_limba`. Fiecare propoziție trebuie să aibă cel puțin un `video_id`, iar toate trebuie să fie printre dovezile din dosar; altfel propoziția se respinge. Câmpul GraphQL `dossierSummary` afișează propozițiile una după alta.
 
 ### InteractionCandidate (LLM → graf)
 
@@ -280,7 +373,23 @@ Reguli:
 }
 ```
 
-Graful acceptă un candidat doar dacă `name_or_handle` se potrivește cu `handle` sau `aliases` ale unui influencer.
+Graful acceptă un candidat doar dacă `name_or_handle` se potrivește cu un influencer analizat, după regulile de mai jos.
+
+### Potrivirea identității (metadate și LLM → graf)
+
+Un nume (din `mentions`, dintr-un `@Nume` din descriere sau dintr-un `InteractionCandidate`) se leagă de un influencer doar prin potrivire exactă, după normalizare (fără diacritice, litere mici, spații comprimate). Fără potrivire aproximativă și fără recunoaștere facială.
+
+| Metodă (`match_method`) | Se potrivește cu | Folosită automat |
+| --- | --- | --- |
+| `handle` | handle-ul contului | da |
+| `display_name` | numele afișat (`channel` din metadate) | doar dacă are cel puțin 5 caractere și nu se potrivește și cu alt cont |
+| `alias` | un alias confirmat de un om în `seeds-draft.csv` | da |
+
+1. În descriere, căutarea merge invers: pentru fiecare influencer cunoscut se caută `@` urmat de handle, nume afișat sau alias, urmat de un caracter care nu e literă sau cifră. Așa se prind și numele afișate cu spații.
+2. Un nume care se potrivește cu mai mulți influenceri nu se leagă de niciunul; se notează în `ingest_rejects` cu motivul `ambiguous_name`.
+3. Auto-mențiunile (influencerul își pomenește propriul nume) se ignoră.
+4. Numele care nu se potrivesc nu devin noduri. Ele intră în raportul de snowball: numele taguite de cel puțin 2 conturi analizate diferite, din care echipa alege ce conturi adaugă la descărcare (03).
+5. Interacțiunile din metadate se pot regenera oricând din `videos`, de exemplu după ce un om confirmă un alias: se șterg cele cu `source = metadata` și se recalculează, apoi se recalculează muchiile.
 
 ### ParsedBrief (LLM → scorare)
 
@@ -288,14 +397,15 @@ Graful acceptă un candidat doar dacă `name_or_handle` se potrivește cu `handl
 {
   "campaign_name": "Lansare băutură energizantă iarnă",
   "brand": "BrandX",
-  "audience": {"age_range": "16-24", "countries": ["RO"], "language": "ro"},
+  "audience": {"age_range": "18-24", "countries": ["RO"], "language": "ro"},
   "required": [
     {"criterion_id": "nisa_teme", "desired": "lifestyle, sport, gaming", "weight": 1.0},
     {"criterion_id": "ton_limbaj", "desired": "energic, umor, fără limbaj vulgar excesiv", "weight": 0.6}
   ],
   "excluded": [
-    {"criterion_id": "brand_safety", "condition": "alcool sau pariuri", "severity": 0.8, "hard": false},
-    {"criterion_id": "colaborari_comerciale", "condition": "promovează Red Bull sau Monster în ultimele 90 de zile", "severity": 1.0, "hard": true}
+    {"criterion_id": null, "condition": "alcool sau pariuri", "severity": 0.8, "hard": false},
+    {"criterion_id": null, "condition": "promovează Red Bull sau Monster în ultimele 90 de zile", "severity": 1.0, "hard": true},
+    {"criterion_id": "autenticitate", "condition": "anomalii de engagement", "severity": 0.6, "hard": false}
   ],
   "sensitivity": "mica",
   "lambda": 0.3
@@ -303,6 +413,10 @@ Graful acceptă un candidat doar dacă `name_or_handle` se potrivește cu `handl
 ```
 
 `sensitivity` este `mica` (λ = 0.3), `medie` (λ = 0.6) sau `mare` (λ = 0.9).
+
+Excluderile sunt scrise liber de brand (04). Cu `criterion_id: null`, condiția se caută în clipurile fiecărui influencer analizat, cu mecanismul din `14-cautare-clipuri.md`, iar rezultatul se păstrează în `condition_checks`. Singurul `criterion_id` permis în `excluded` este un criteriu calculat cu `is_risk = true` (azi doar `autenticitate`), pentru care se folosește scorul calculat. O condiție despre convingeri sau atribute personale se reformulează sau se refuză, ca în `14`.
+
+**DE ACTUALIZAT în cod la faza de scorare:** `packages/shared/src/schemas/brief.ts` (câmpul `criterion_id` devine opțional) și mock-urile site-ului.
 
 ### ScoreResult (scorare → API → UI)
 
@@ -316,9 +430,9 @@ Graful acceptă un candidat doar dacă `name_or_handle` se potrivește cu `handl
   "unverified": ["valori_asumate"],
   "explanation": {
     "fit_breakdown": [{"criterion_id": "nisa_teme", "match": 0.9, "weight": 1.0, "video_ids": ["7301..."]}],
-    "own_risk": {"criterion_id": "brand_safety", "severity": 0.8, "confidence": 0.12, "video_ids": ["7299..."]},
+    "own_risk": {"criterion_id": null, "condition": "alcool sau pariuri", "severity": 0.8, "confidence": 0.12, "video_ids": ["7299..."]},
     "penalties": [
-      {"neighbor_id": 7, "w": 0.78, "neighbor_risk": 0.6, "delta": -0.10, "reason": "brand_safety: pariuri", "video_ids": ["7290...", "7295..."]}
+      {"neighbor_id": 7, "w": 0.78, "neighbor_risk": 0.6, "delta": -0.10, "reason": "pariuri", "video_ids": ["7290...", "7295..."]}
     ],
     "text": "Potrivire mare pe nișă și ton. −0.10: colaborări repetate cu Y (3 clipuri), care promovează site-uri de pariuri."
   }
@@ -346,12 +460,12 @@ Primul pas al unei căutări în clipuri: întrebarea omului devine o întrebare
 ```json
 {
   "matches": [
-    {"video_id": "7301234567890", "quote": "„vorbim azi despre alegeri și despre ce au promis partidele” (sec. 12)"}
+    {"video_id": "7301234567890", "quote": "„vorbim azi despre alegeri și despre ce au promis partidele” (sec. 12)", "evidence_type": "mentiune_explicita"}
   ]
 }
 ```
 
-Un clip intră în rezultat doar dacă are `quote`, iar `video_id` trebuie să fie unul dintre clipurile trimise. Numărul de clipuri găsite și de clipuri căutate vine din cod.
+Un clip intră în rezultat doar dacă are `quote`, iar `video_id` trebuie să fie unul dintre clipurile trimise. `evidence_type` folosește lista de la DossierDiff; din ea se calculează încrederea când căutarea servește unei excluderi din brief. Numărul de clipuri găsite și de clipuri căutate vine din cod.
 
 ## API GraphQL
 

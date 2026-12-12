@@ -1,6 +1,6 @@
 # Prompt: căutare în clipuri (v1)
 
-**Folosit de:** `apps/api/src/services/search/clipSearch.ts`, la mutațiile `searchClips` și `addCustomCriterion`, și de monitorizare pentru criteriile urmărite.
+**Folosit de:** `apps/api/src/services/search/clipSearch.ts`, la mutațiile `searchClips` și `addCustomCriterion`, de monitorizare pentru criteriile urmărite și de scorare, pentru condițiile excluse din brief (`04`).
 **Model:** model mic și rapid (de exemplu Claude Haiku 5.5).
 **Două apeluri:** planul (o dată per întrebare), apoi căutarea (pe loturi de 10 clipuri).
 **Output:** `ClipQueryPlan` și `ClipMatches` din `02-contracte-api-si-date.md`, JSON strict.
@@ -43,7 +43,8 @@ Reguli:
 4. Nu identifici persoane după față. Numești pe cineva doar dacă e taguit, menționat sau numit în clip.
 5. O potrivire falsă e mai gravă decât una ratată: la ambiguitate, nu incluzi clipul.
 6. Folosești doar video_id-urile din lot. Dacă niciun clip nu se potrivește, întorci "matches": [].
-7. Răspunzi doar cu JSON valid.
+7. Pentru fiecare potrivire alegi "evidence_type": "reclama_marcata", "mentiune_explicita", "frame" sau "ambiguu". La ezitare, tipul mai slab.
+8. Răspunzi doar cu JSON valid.
 ```
 
 ### User (șablon)
@@ -55,7 +56,7 @@ CLIPURI
 --- id: {video_id} · data: {posted_at}
 descriere: {caption}
 transcript: {transcript_text}
-frame-uri: {frame_descriptions}
+detecții vizuale confirmate: {detections}
 comentarii de top: {top_comments}
 --- ...
 

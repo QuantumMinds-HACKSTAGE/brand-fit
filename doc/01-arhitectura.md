@@ -14,8 +14,8 @@ Totul e scris în TypeScript, într-un monorepo cu pnpm workspaces: site-ul (Nex
 | Bază de date | Postgres 16, Drizzle ORM și drizzle-kit pentru migrații | Schema scrisă în TypeScript, SQL clar |
 | Graf în memorie | graphology | Echivalentul networkx în TypeScript |
 | LLM | `@anthropic-ai/sdk` | Răspunsuri JSON validate cu zod |
-| Colectare | `apify-client`, `googleapis` (YouTube), fetch pentru Spotify | Clienți oficiali |
-| Media | ffmpeg și yt-dlp instalate în imaginea Docker, apelate cu `execa` | Unelte standard, stabile |
+| Colectare | `yt-dlp` prin `tools/download/dl.py`, transcriere cu ElevenLabs Scribe (`tools/transcribe`), detector vizual (`tools/detect`); scripturi Python, separate de API | Fără cost și fără conturi de platformă; vezi `03` |
+| Teste | `vitest`; local, Postgres rulat în proces cu PGlite (`@electric-sql/pglite`) | Testele și debugging-ul merg fără Docker sau Postgres instalat |
 | Paralelism | `p-queue` cu concurență limitată | Fără Redis sau alt serviciu în plus |
 | Programare | `node-cron` | Rularea săptămânală de monitorizare |
 | Rulare scripturi | `tsx` | TypeScript direct, fără build |
@@ -25,11 +25,9 @@ Totul e scris în TypeScript, într-un monorepo cu pnpm workspaces: site-ul (Nex
 
 ```mermaid
 flowchart LR
-  A[Apify / YouTube API / Spotify API] --> B[Date brute JSON<br/>data/raw]
-  B --> C[Descărcare clip<br/>yt-dlp]
-  C --> D[ffmpeg<br/>audio + frame-uri]
-  D --> E[Speech to text<br/>transcript]
-  B --> F[VideoPackage]
+  A[yt-dlp: clip + metadate<br/>meta/] --> E[Speech to text<br/>transcripts/]
+  A --> D[Detector vizual<br/>detections/ + frames/]
+  A --> F[VideoPackage<br/>packages/]
   E --> F
   D --> F
   F --> G[LLM: update dosar<br/>DossierDiff]
@@ -109,20 +107,20 @@ brand-fit/
             alert.ts
         services/
           ingestion/
-            apify.ts
-            youtube.ts
-            spotify.ts
-            download.ts               yt-dlp
-            media.ts                  ffmpeg: audio și frame-uri
-            stt.ts                    speech to text
-            package.ts                construiește VideoPackage
+            readers.ts                citește meta, transcrieri, detecții, comentarii din DATA_ROOT
+            package.ts                construiește VideoPackage, idempotent
+            loader.ts                 upsert în influencers și videos
+            rejects.ts                scrie în ingest_rejects
+            snowball.ts               raportul de nume taguite de ≥2 conturi
           dossier/
             extractor.ts              apel LLM, întoarce DossierDiff
             merger.ts                 aplică diff-ul în dossier_entries
+            profile.ts                descrierea de 6–10 propoziții, cu surse
             renderer.ts               JSON -> text, regula „Nu sunt informații”
             metrics.ts                criteriile calculate
           graph/
             store.ts                  graful graphology, încărcat din DB
+            identity.ts               potrivirea „@Nume” și a numelor rostite cu influencerii
             interactions.ts           din metadate și din LLM
             edges.ts                  formula w_ij
             scoring.ts                fit, risk, penalty, score, explanation
@@ -143,9 +141,8 @@ brand-fit/
         config/
           criteria.yaml               criteriile din 04
       scripts/
-        seedSnowball.ts               seeds.csv -> data/accounts.csv
-        ingestAll.ts                  ingestia pentru toată lista
-        processAll.ts                 procesare cronologică per influencer
+        ingest.ts                     pachete + încărcare în DB + raportul de snowball
+        process.ts                    interacțiuni, muchii, dosare: cronologic per influencer
         loadFixtures.ts               încarcă un snapshot de demo în DB
         exportDemoCache.ts            salvează răspunsurile API pentru fallback
         seeds.csv
@@ -173,11 +170,14 @@ brand-fit/
     Dockerfile.api                    Node 22 + ffmpeg + yt-dlp
     Dockerfile.web
     Caddyfile
-  data/                               NU intră în git; pe server e volum Docker
-    raw/{platform}/{handle}/{timestamp}.json
-    media/{video_id}/video.mp4, audio.wav, frames/NN.jpg
-    transcripts/{video_id}.json
-    packages/{video_id}.json
+  DATA_ROOT (pe computebox /srv/brandfit; NU intră în git; structura din 11)
+    videos/{platform}/{handle}/{video_id}.mp4
+    meta/{platform}/{handle}/{video_id}.json         metadate yt-dlp
+    transcripts/{platform}/{handle}/{video_id}.json
+    detections/{platform}/{handle}/{video_id}.json
+    frames/{platform}/{handle}/{video_id}/NNNNNN.jpg
+    comments/{platform}/{handle}/{video_id}.json
+    packages/{platform}/{handle}/{video_id}.json      VideoPackage
   package.json
   pnpm-workspace.yaml
   tsconfig.base.json
@@ -187,7 +187,7 @@ brand-fit/
 
 ## Serverul Hetzner
 
-Un singur VPS rulează tot prin `infra/docker-compose.yml`: Postgres, API-ul, site-ul și Caddy, care face HTTPS automat pe domeniu și trimite mai departe și conexiunile WebSocket pentru subscriptions. Un VPS cu 4 vCPU și 8 GB RAM ajunge pentru setul de demo; ffmpeg este partea cea mai grea, iar `p-queue` limitează câte procese rulează simultan. Folderul `data/` este un volum pe disc. La circa 1.000 de clipuri, trebuie prevăzuți aproximativ 10 GB.
+Un singur VPS rulează tot prin `infra/docker-compose.yml`: Postgres, API-ul, site-ul și Caddy, care face HTTPS automat pe domeniu și trimite mai departe și conexiunile WebSocket pentru subscriptions. Folderul de date este `DATA_ROOT` (`/srv/brandfit` pe computebox).
 
 IP-ul, domeniul, specificațiile și lista cheilor SSH sunt în [11-infrastructura.md](11-infrastructura.md). Serverul real are 16 vCPU și 61 GB RAM, fără GPU. Cheile API stau doar în `.env` pe server, niciodată în git.
 

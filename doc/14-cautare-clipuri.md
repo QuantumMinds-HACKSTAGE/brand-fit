@@ -2,12 +2,14 @@
 
 Pe dosarul fiecărui influencer, omul poate pune o întrebare în limbaj natural despre clipurile lui, de exemplu „Apar subiecte politice?” sau „Promovează băuturi energizante?”. Sistemul caută în toate clipurile procesate și răspunde cu clipurile găsite, fiecare cu un citat. Întrebarea se poate salva ca **criteriu urmărit**: monitorizarea o verifică pe fiecare clip nou și dă alertă când găsește ceva.
 
-Criteriile din `04-criterii.md` rămân cele care intră în scor. Criteriile custom sunt per influencer, nu intră în scor și servesc la verificări punctuale cerute de un brand.
+Criteriile custom sunt per influencer, nu intră în scor și servesc la verificări punctuale cerute de un brand.
+
+Același mecanism calculează riscul pentru campanii: fiecare condiție exclusă din brief („alcool sau pariuri”, „promovează Pepsi”) se caută în clipurile tuturor influencerilor analizați, iar rezultatul se păstrează per (condiție, clip) în `condition_checks` (`02`). O condiție deja căutată se refolosește între campanii; un clip nou se verifică doar pe condițiile campaniilor active. Fiecare potrivire are `evidence_type`, din care se calculează încrederea (`05`).
 
 ## Ce se întâmplă la o căutare
 
 1. **Planul** (`ClipQueryPlan`, un apel LLM): întrebarea devine o întrebare despre conținut. Rezultatul poate fi `ok`, `reframed` sau `declined` (vezi mai jos).
-2. **Căutarea** (`ClipMatches`): clipurile procesate ale influencerului, cu transcript, descriere, comentarii de top și descrierile frame-urilor, se trimit în loturi de 10 clipuri. Modelul întoarce doar clipurile relevante, fiecare cu un citat.
+2. **Căutarea** (`ClipMatches`): clipurile procesate ale influencerului, cu transcript, descriere, comentarii de top și detecțiile vizuale confirmate, se trimit în loturi de 10 clipuri. Modelul întoarce doar clipurile relevante, fiecare cu un citat și tipul dovezii.
 3. **Validarea în cod**: se păstrează doar potrivirile cu `quote` și cu un `video_id` din lot.
 4. **Răspunsul**: numărul de clipuri vine din cod. Fără potriviri, textul e fix: `Nu sunt informații despre „{searched_as}” în {n} clipuri analizate.`
 

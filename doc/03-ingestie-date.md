@@ -1,76 +1,80 @@
-# 03. Ingestia datelor
+# 03. Ingestia și procesarea datelor
 
-Rezultatul final al ingestiei este un `VideoPackage` per clip în `data/packages/`, conform `02-contracte-api-si-date.md`. Restul echipei lucrează doar pe pachete, nu pe datele brute.
+Rezultatul final al ingestiei este un `VideoPackage` per clip, conform `02-contracte-api-si-date.md`, plus rândurile din `influencers` și `videos`. Restul echipei lucrează doar pe pachete și pe baza de date, nu pe fișierele brute.
+
+În hackathon colectăm doar TikTok. Instagram, YouTube și Spotify sunt în roadmap; enum-ul `Platform` rămâne (problems.md, 24).
+
+Toate căile de mai jos sunt relative la `DATA_ROOT`, singura variabilă de mediu pentru date. Pe computebox `DATA_ROOT=/srv/brandfit`; structura e cea din `11-infrastructura.md`. Local se lucrează pe date fictive.
 
 ## 1. Lista de conturi
 
-1. Seed: 8–10 conturi Global Records, scrise în `apps/api/scripts/seeds.csv` (handle, platformă, nume afișat, aliasuri).
-2. Prima rulare: metadatele ultimelor 20–30 de clipuri pentru fiecare seed.
-3. Snowball: din `mentions` și `collab_handles` numărăm de câte ori apare fiecare handle. Cele cu cel puțin 2 apariții intră pe listă. Ținta este 30–40 de conturi care chiar sunt legate între ele.
-4. Grup de benchmark: aproximativ 10 creatori români din afara labelului, aleși manual, ca scorul să aibă referință.
-5. Excludem orice cont care pare a fi al unui minor. Când nu e clar, contul nu intră în demo.
+1. Lista este `tools/download/accounts.txt`, un handle pe linie.
+2. Snowball: procesarea scrie un raport cu numele taguite în descrieri de cel puțin 2 conturi analizate diferite, care nu sunt pe listă. Echipa alege din raport ce conturi adaugă în `accounts.txt` (problems.md, 3).
+3. `in_roster` îl aleg utilizatorii platformei (Global Records decide pe cine urmărește); procesarea pune implicit `false` și nu îl deduce.
+4. Aliasuri: numele afișat din metadate se folosește automat la potrivire, cu excepțiile din `02` („Potrivirea identității”). Coloana `aliases` din `doc/seeds-draft.csv` păstrează aliasurile confirmate de un om, separate prin `;`.
+5. Toate conturile din listă se procesează (decizia din 2026-12-12). Regula pentru demo rămâne: un cont care pare al unui minor nu apare pe ecran în demo; verificarea ține de rolul Pitch.
 
-Conturile analizate au `is_analyzed = true`. Handle-urile întâlnite doar în mențiuni intră în `influencers` cu `is_analyzed = false` și apar ca noduri externe.
+Conturile analizate au `is_analyzed = true`. Numele taguite care nu se potrivesc cu un cont analizat nu devin noduri; intră doar în raportul de snowball.
 
 ## 2. Surse
 
-| Platformă | Sursă | Ce luăm |
+| Ce | De unde | Unde ajunge |
 | --- | --- | --- |
-| TikTok | Actor Apify pentru profil și clipuri | Clipuri, caption, hashtag-uri, mențiuni, sunet, duet/stitch, metrici, comentarii de top |
-| Instagram | Actor Apify pentru profil și reels | Reels, caption, mențiuni, colab, metrici, comentarii de top |
-| YouTube | YouTube Data API v3 (oficial) | Shorts și clipuri, metrici, comentarii |
-| Spotify | Spotify Web API (oficial) | Followeri și popularitate, doar pentru artiști |
+| Clipul | `tools/download/dl.py` (yt-dlp, varianta 1080p) | `videos/tiktok/<handle>/<video_id>.mp4` (sau `.m4a`/`.mp3` pentru carusel foto) |
+| Metadatele | același script, `--write-info-json` | `meta/tiktok/<handle>/<video_id>.json` |
+| Transcrierea | `tools/transcribe/transcribe.py` (ElevenLabs Scribe v3) | `transcripts/tiktok/<handle>/<video_id>.json` (contractul `Transcript` din `02`) |
+| Detecții vizuale și cadre | `tools/detect/detect.py` | `detections/tiktok/<handle>/<video_id>.json`, `frames/tiktok/<handle>/<video_id>/` (contractul `VisualDetections` din `02`) |
+| Comentarii | o trecere separată cu yt-dlp `--skip-download --write-comments` (problems.md, 2), încă nerulată | `comments/tiktok/<handle>/<video_id>.json` |
 
-**DE COMPLETAT** Numele exacte ale actorilor Apify folosiți și câmpurile lor de output, după prima rulare.
+Fișierele brute nu se modifică niciodată; tot ce urmează se poate regenera din ele.
 
-Datele brute se salvează exact cum vin, în `data/raw/{platform}/{handle}/{timestamp}.json`. Nu le modificăm niciodată; tot ce urmează se poate regenera din ele.
+### Ce dau metadatele yt-dlp pentru TikTok
 
-## 3. Clipurile
+Verificat pe 2.564 de clipuri, pe 2026-12-12.
 
-Descărcarea se face cu opțiunea de download din actorul Apify, dacă există, sau cu yt-dlp pe URL. Fișierul ajunge în `data/media/{video_id}/video.mp4`.
+| Există | Lipsește |
+| --- | --- |
+| `id`, `timestamp`, `description` (cu hashtag-uri și `@Nume`), `view_count`, `like_count`, `comment_count`, `repost_count` (distribuiri), `save_count`, `track`, `artist`, `uploader` (handle-ul), `channel` (numele afișat), `duration` | handle-urile celor taguiți, colab, duet, stitch, ID-ul sunetului, followeri, comentarii |
 
-Audio pentru transcriere, mono la 16 kHz:
+Consecințe:
 
-```bash
-ffmpeg -y -i video.mp4 -vn -ac 1 -ar 16000 audio.wav
-```
+1. În descriere, `@` e urmat de obicei de **numele afișat**, nu de handle, iar numele poate avea spații. De aceea legătura se face căutând numele cunoscute (`02`, „Potrivirea identității”). Pe datele din 2026-12-12 asta dă doar 10 mențiuni între conturile din listă (5 perechi): graful din metadate e rar. Se îmbogățește cu numele rostite găsite de LLM în transcrieri (`prompts/extragere-interactiuni.md`).
+2. Colab, duet, stitch și followerii lipsesc până la o altă sursă. Am decis să nu folosim Apify (decizii.md).
+3. Sunetul comun se recunoaște după titlu și artist normalizate (`sound.key`).
 
-Frame-uri la schimbare de scenă, maxim 8, lățime 512 px:
+## 3. Validarea unei înregistrări
 
-```bash
-ffmpeg -y -i video.mp4 -vf "select='gt(scene,0.3)',scale=512:-1" -vsync vfr -frames:v 8 frames/%02d.jpg
-```
+`package.ts` validează metadatele cu zod. O înregistrare invalidă nu se ignoră: se notează în `ingest_rejects` (`02`) cu etapa, un cod de motiv și câmpul vinovat, fără descriere, transcript sau nume. La o rulare ulterioară, dacă înregistrarea a devenit validă, rândul primește `resolved_at`.
 
-Dacă ies mai puțin de 4 frame-uri, completăm cu frame-uri la intervale fixe:
+| Motiv | Când |
+| --- | --- |
+| `invalid_json` | Fișierul nu se poate citi ca JSON |
+| `missing_field` | Lipsește `id`, `timestamp` sau `uploader` |
+| `id_mismatch` | `id` din fișier diferă de numele fișierului |
+| `handle_mismatch` | `uploader` diferă de folderul contului |
+| `invalid_metrics` | O cifră lipsește, nu e număr întreg sau e negativă |
+| `duplicate_video_id` | Același ID apare sub două conturi; se păstrează prima apariție |
+| `invalid_transcript` | Fișierul de transcriere există, dar nu respectă contractul |
+| `invalid_detections` | Fișierul de detecții există, dar nu respectă contractul |
 
-```bash
-ffmpeg -y -i video.mp4 -vf "fps=1/3,scale=512:-1" -frames:v 8 frames/f%02d.jpg
-```
+Lipsa transcrierii, a detecțiilor sau a comentariilor nu e eroare: înseamnă că etapa nu a rulat încă.
 
-## 4. Speech to text
+## 4. Construirea pachetului și încărcarea
 
-Se ocupă deja un membru al echipei. Contractul de output este fișierul `data/transcripts/{video_id}.json`:
+1. `package.ts` unește metadatele, transcrierea, detecțiile confirmate, cadrele și comentariile într-un `VideoPackage`, după regulile din `02`, și îl scrie în `packages/tiktok/<handle>/<video_id>.json`.
+2. Rularea e idempotentă: pachetul se rescrie doar dacă s-a schimbat conținutul. Când apare transcrierea unui clip, pachetul lui se rescrie la următoarea rulare.
+3. `loader.ts` face upsert în `influencers` (după `(platform, handle)`) și în `videos` (după `id`). Actualizează metadatele și cifrele, dar nu atinge `processed_at`. O a doua rulare pe aceleași date nu schimbă nimic.
 
-```json
-{"video_id": "7301234567890", "language": "ro", "text": "transcript complet", "segments": [{"start": 0.0, "end": 3.2, "text": "..."}]}
-```
-
-Clipurile fără vorbire au `text` gol, nu lipsesc. Un fișier lipsă înseamnă că transcrierea nu a rulat încă.
-
-## 5. Construirea pachetului
-
-`apps/api/src/services/ingestion/package.ts` unește metadatele normalizate, transcriptul și lista de frame-uri într-un `VideoPackage`. Se rulează idempotent: dacă pachetul există și sursele nu s-au schimbat, nu se rescrie.
-
-## 6. Clipuri rezervate pentru demo
+## 5. Clipuri rezervate pentru demo
 
 Pentru 3–4 influenceri aleși pentru povestea demo-ului, ultimele 2 clipuri se încarcă în `videos` cu `processed_at = null`. Pachetele lor sunt gata, deci procesarea live durează doar cât apelurile LLM. Aceleași clipuri sunt „postările noi” pentru rularea de monitorizare în `DEMO_MODE` (vezi `10-monitorizare.md`).
 
 Monitorizarea săptămânală refolosește exact pașii din această pagină, doar pentru clipurile apărute de la ultima rulare.
 
-## 7. Ordinea de rulare
+## 6. Ordinea de rulare
 
-1. `pnpm tsx scripts/seedSnowball.ts` produce `data/accounts.csv`.
-2. `pnpm tsx scripts/ingestAll.ts` descarcă metadate, clipuri, audio și frame-uri, în paralel pe conturi.
-3. Transcrierea rulează pe `data/media/*/audio.wav`.
-4. `package.ts` construiește pachetele pe măsură ce transcrierile sunt gata.
-5. `pnpm tsx scripts/processAll.ts` procesează pachetele cronologic, per influencer.
+1. `python tools/download/dl.py --worker <nume>` descarcă clipurile și metadatele, distribuit pe mașinile echipei.
+2. `tools/transcribe/transcribe.py` transcrie, cele mai noi clipuri întâi.
+3. `tools/detect/detect.py` scanează cadrele; detecțiile se etichetează (`confirmed` sau `rejected`).
+4. `pnpm --filter @brand-fit/api ingest` construiește pachetele și le încarcă în baza de date; scrie raportul de snowball.
+5. `pnpm --filter @brand-fit/api process` construiește interacțiunile, muchiile și dosarele, cronologic per influencer, doar pentru clipurile cu transcriere.

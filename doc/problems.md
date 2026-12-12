@@ -2,6 +2,19 @@
 
 Stare la 2026-12-12, după citirea întregii documentații, a codului din `apps/web` și `packages/shared` și a `tools/download/dl.py`. Fiecare problemă are cauza, efectul și o reparare propusă. Repararea care schimbă un contract se face întâi în `02-contracte-api-si-date.md`, iar o decizie nouă intră în `decizii.md`.
 
+## Rezolvate în documentație pe 2026-12-12 (Vlad)
+
+| # | Cum |
+| --- | --- |
+| 1 | Parțial: fără Apify (decizii.md); mențiunile se potrivesc cu numele afișate cunoscute (`02`, „Potrivirea identității”). Graful din metadate rămâne rar până la numele rostite din transcrieri |
+| 2 | Parțial: pachetul citește comentariile din `comments/` dacă există (`02`, `03`); trecerea yt-dlp pentru comentarii încă nu rulează |
+| 3 | Raportul de snowball din procesare (`03`); toate conturile se procesează, verificarea de vârstă rămâne doar pentru demo (decizii.md) |
+| 7 | Sursa unică e structura din `11`, prin `DATA_ROOT`; `01` și `03` rescrise |
+| 12 | Încrederea după tipul dovezii, noisy-OR (`05`, `02` DossierDiff, prompturile) |
+| 17 | Indici unici pe interacțiuni (`02`) |
+| 19 | Aliasuri automate din numele afișat, cu excepții; coloana `aliases` în `seeds-draft.csv` (`02`, `03`) |
+| 22 | Parțial: dovezile sub 0.8 se afișează „de verificat” (`05`) |
+
 ## Rezumat
 
 | # | Problemă | Gravitate | Rol | Când |
