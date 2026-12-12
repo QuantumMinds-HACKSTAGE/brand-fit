@@ -12,6 +12,7 @@ import { matchEntry, needlesFor, slugify, spanFromUrl } from '../adapters/sitema
 import { loadLexicon, sentiment } from '../signals/sentiment.js';
 import { Corpus, nameTerms, salience, terms } from '../signals/tfidf.js';
 import { tokens } from '../signals/text.js';
+import { creatorTone } from '../signals/tone.js';
 import { politeGet } from '../pipeline/fetch.js';
 import {
   HostUnavailable, NetworkOffline, classifyError, classifyStatus, configureNet, hostReport, wasOffline,
@@ -166,6 +167,22 @@ console.log('\nsignals: TF-IDF and sentiment (local, no API)');
   const one = sentiment('Seara a fost un succes.', lex);
   eq('one sentiment word is too little to call (neutral)', one.label, 'neutral');
   eq('"atacant" (football) is not "atac"', sentiment('Atacantul a marcat, atacantul a jucat.', lex).neg_hits, 0);
+
+  // Press-tone note: one value per subject story, 1-10, none under 3 stories.
+  const sig = (id: string, score: number, around = true) => [id, {
+    sentiment: {
+      article: { label: 'neutral', score: 0 },
+      around: around ? { x: { label: score > 0 ? 'positive' : score < 0 ? 'negative' : 'neutral', score } } : {},
+    },
+  }] as const;
+  const map = new Map([sig('a', 0.5), sig('b', -0.5), sig('c', 1 / 3), sig('d', -0.9), sig('e', 0, false)]) as unknown as Parameters<typeof creatorTone>[1];
+  const cl = (id: string, subject = true) => ({ is_primary_subject: subject, canonical: { id } });
+  const three = creatorTone([cl('a'), cl('b'), cl('c'), cl('d', false), cl('new')], map, 'x');
+  eq('note = 5.5 + 4.5 x mean, passing mentions ignored', [three.status, three.note, three.stories], ['scored', 6, 3]);
+  eq('stories stored after the last run are counted as unscored', three.unscored, 1);
+  eq('under 3 stories: "insufficient", never a note', [creatorTone([cl('a'), cl('c')], map, 'x').status, creatorTone([cl('a'), cl('c')], map, 'x').note], ['insufficient', null]);
+  eq('no offsets: falls back to the whole-article tone', creatorTone([cl('e')], map, 'x').counts.neutral, 1);
+  eq('nothing analysed: status none', creatorTone([], map, 'x').status, 'none');
 
   eq('tokenizer = build.py TOKEN (3+ letters, no digits)', tokens('zb1r Selly și-a 12ab abc'), ['Selly', 'abc']);
   eq('stop words removed before bigrams, as scikit-learn', terms('Selly și Zbîr'), ['selly', 'zbîr', 'selly zbîr']);

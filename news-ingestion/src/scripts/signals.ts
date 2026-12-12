@@ -11,6 +11,8 @@ import { loadConfig } from '../config.js';
 import { analysisFile, abs } from '../paths.js';
 import { ArticleSignals } from '../schema.js';
 import { allArticles, buildSignals } from '../signals/build.js';
+import { creatorTone } from '../signals/tone.js';
+import { articlesFor, toClusters } from '../read.js';
 import { readFile } from 'node:fs/promises';
 
 const args = process.argv.slice(2);
@@ -35,6 +37,10 @@ if (show) {
   for (const s of rows) counts[(s.sentiment.around[show] ?? s.sentiment.article).label]++;
   console.log(`\n${config.entityById.get(show)!.display_name}: ${rows.length} article(s) · around the name: ` +
     `${counts.negative} negative · ${counts.mixed} mixed · ${counts.neutral} neutral · ${counts.positive} positive\n`);
+  const tone = creatorTone(toClusters(await articlesFor(show, 36_500)), new Map(rows.map((r) => [r.article_id, r])), show);
+  console.log(tone.status === 'scored'
+    ? `press tone note: ${tone.note}/10 over ${tone.stories} subject story cluster(s) (5.5 = neutral; tone of the words, not a verdict)\n`
+    : `press tone note: none (${tone.stories} subject story cluster(s), 3 needed)\n`);
   console.log('  date        salience  tone (around name)   title / top terms');
   for (const s of rows.slice(0, 40)) {
     const a = titles.get(s.article_id);

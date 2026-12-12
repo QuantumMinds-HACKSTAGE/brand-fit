@@ -118,6 +118,11 @@ contract `ArticleSignals`):
   `score = (pos−neg)/(pos+neg+2)`. `around` scores the text within 300 chars of
   the name.
 - It measures the tone of the text. It is NOT a risk input.
+- **Press-tone note** (`src/signals/tone.ts`): `5.5 + 4.5 × mean(score)` over
+  the creator's subject story clusters, on a 1–10 scale. Under 3 stories it gives
+  `insufficient`. An unconfirmed name shows `x.x?`. It is computed on read and
+  shown in the UI list and panel, and in `signals --show`. The UI button calls
+  `POST /api/signals`.
 
 **Press brief** (`npm run brief`, or "Generate brief" in the UI, writes
 `data/briefs/<id>.json`):
@@ -155,6 +160,8 @@ contract `ArticleSignals`):
   - TF-IDF and sentiment.
   - Per-site failover and outage resume.
   - UI: name form, brief panel, signals on cards, reconnect banner.
+  - UI layout: creator list, news and log scroll separately. The list has a
+    filter, sorting and a tone note per creator, and stories can be sorted by tone.
 - Not done or open:
   - No real AI brief has been generated yet (no credentials on the dev machine).
   - Wrong-person matches to check:

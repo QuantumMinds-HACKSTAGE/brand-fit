@@ -43,6 +43,8 @@ import { applyNameChanges, validateName } from '../names.js';
 import { configureNet } from '../pipeline/net.js';
 import { analysisFile } from '../paths.js';
 import type { ArticleSignals } from '../schema.js';
+import { buildSignals } from '../signals/build.js';
+import { TONE_NOTE, TONE_PARAMS, creatorTone } from '../signals/tone.js';
 
 // ANTHROPIC_API_KEY for the brief may live in news-ingestion/.env (git-ignored).
 if (existsSync('.env')) process.loadEnvFile('.env');
@@ -144,6 +146,7 @@ async function appendEntity(entity: EntityT): Promise<void> {
  * ------------------------------------------------------------------ */
 
 async function overview(): Promise<unknown> {
+  const signals = await signalsById();
   const entities = [];
   for (const entity of config.entities) {
     // The whole store, not a window: search pages bring in older coverage.
@@ -161,6 +164,7 @@ async function overview(): Promise<unknown> {
       clusters: clusters.length,
       subject_clusters: clusters.filter((c) => c.is_primary_subject).length,
       latest: clusters[0]?.published_at ?? null,
+      tone: creatorTone(clusters, signals, entity.id),
     });
   }
 
@@ -181,6 +185,7 @@ async function overview(): Promise<unknown> {
 
   return {
     entities,
+    tone: { ...TONE_PARAMS, note: TONE_NOTE, signals_built_at: await signalsBuiltAt() },
     store: { ...stats, ...side, ...size },
     sources: {
       total: config.sources.length,
@@ -455,6 +460,20 @@ async function signalsById(): Promise<Map<string, ArticleSignals>> {
   }
 }
 
+async function signalsBuiltAt(): Promise<string | null> {
+  try { return (await stat(join(STORE_ROOT, analysisFile.signals))).mtime.toISOString(); } catch { return null; }
+}
+
+/**
+ * One rebuild at a time. The file is rebuilt whole (IDF depends on every
+ * article), about 4 s per thousand articles; a second click joins the first.
+ */
+let signalsBuild: Promise<Awaited<ReturnType<typeof buildSignals>>> | null = null;
+function rebuildSignals(): Promise<Awaited<ReturnType<typeof buildSignals>>> {
+  signalsBuild ??= buildSignals(config).finally(() => { signalsBuild = null; });
+  return signalsBuild;
+}
+
 /** What a card shows: this creator's salience and the tone around their name. */
 function cardSignals(sgl: ArticleSignals | undefined, entityId: string): unknown {
   if (!sgl) return null;
@@ -503,6 +522,8 @@ const server = createServer((req, res) => {
         const signals = await signalsById();
         json(res, 200, {
           entity: config.entityById.get(entityId),
+          // Over the window shown, so it matches the cards below it.
+          tone: creatorTone(clusters, signals, entityId),
           clusters: clusters.map((c) => ({
             cluster_id: c.cluster_id,
             is_primary_subject: c.is_primary_subject,
@@ -532,6 +553,19 @@ const server = createServer((req, res) => {
             })),
           })),
         });
+        return;
+      }
+
+      if (req.method === 'POST' && path === '/api/signals') {
+        // Sentiment + TF-IDF for every stored article (local, no API, no
+        // cost), then the note of the creator asked about.
+        const entityId = url.searchParams.get('entity');
+        const built = await rebuildSignals();
+        const signals = await signalsById();
+        const tone = entityId && config.entityById.has(entityId)
+          ? creatorTone(toClusters(await articlesFor(entityId, ALL_TIME_DAYS)), signals, entityId)
+          : null;
+        json(res, 200, { ...built, tone });
         return;
       }
 

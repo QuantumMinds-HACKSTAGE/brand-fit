@@ -49,22 +49,51 @@
   header {
     border-bottom: 1px solid var(--rule); background: var(--surface);
     padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 14px 28px;
-    align-items: baseline; position: sticky; top: 0; z-index: 10;
+    align-items: baseline; flex: none; z-index: 10;
   }
   h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
   h1 span { color: var(--faint); font-weight: 400; }
   .stats { display: flex; flex-wrap: wrap; gap: 4px 20px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
   .stats b { color: var(--soft); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-  /* ---------- layout ---------- */
-  .wrap { display: grid; grid-template-columns: 290px minmax(0,1fr) 380px; gap: 0; align-items: start; }
-  @media (max-width: 1180px) { .wrap { grid-template-columns: 260px minmax(0,1fr); } #run { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--rule); } }
-  @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } aside { border-right: 0 !important; border-bottom: 1px solid var(--rule); } }
+  /* ---------- layout ----------
+     An app shell: the page itself never scrolls. The creator list, the news
+     and the live-search log each scroll on their own, so picking a creator
+     never loses your place in the stories, and the reverse. */
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  .wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0,1fr) 360px; }
+  aside, main, #run { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  aside { background: var(--surface); border-right: 1px solid var(--rule); display: flex; flex-direction: column; overflow: hidden; }
+  #run { border-left: 1px solid var(--rule); }
+  main { padding: 0 22px 60px; min-width: 0; }
+  @media (max-width: 1180px) {
+    .wrap { grid-template-columns: 280px minmax(0,1fr); }
+    #run { display: none; }
+    #run.open { display: block; position: fixed; right: 0; top: 0; bottom: 0; width: min(380px, 92vw); z-index: 20; background: var(--surface); box-shadow: -8px 0 24px rgba(0,0,0,.18); }
+    .runtoggle { display: inline-block !important; }
+  }
+  @media (max-width: 760px) {
+    body { overflow: auto; display: block; }
+    .wrap { display: block; }
+    aside { border-right: 0; border-bottom: 1px solid var(--rule); max-height: 45vh; }
+    main { overflow: visible; }
+  }
+  .runtoggle { display: none; }
 
-  aside, #run { border-right: 1px solid var(--rule); min-height: calc(100vh - 56px); }
-  #run { border-right: 0; border-left: 1px solid var(--rule); }
-  aside { background: var(--surface); }
-  main { padding: 18px 20px 60px; min-width: 0; }
+  /* creator panel: a fixed head (filter, sort), the list, a fold-out form */
+  .ahead { flex: none; padding: 12px 14px 10px; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 8px; }
+  .ahead .row { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+  .ahead .sec { padding: 0; border: 0; }
+  .ahead .ctl { display: flex; gap: 6px; }
+  .ahead input { flex: 1; padding: 5px 8px; }
+  .ahead select { width: auto; padding: 5px 6px; font-size: 12px; }
+  #ents { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  details.fold { flex: none; border-top: 1px solid var(--rule); max-height: 60%; overflow-y: auto; }
+  details.fold > summary { list-style: none; cursor: pointer; padding: 11px 16px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); display: flex; justify-content: space-between; }
+  details.fold > summary::-webkit-details-marker { display: none; }
+  details.fold > summary::after { content: '+'; }
+  details.fold[open] > summary::after { content: '−'; }
 
   .sec {
     font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em;
@@ -82,6 +111,15 @@
   .ent .nm { font-weight: 600; font-size: 14px; }
   .ent .meta { font-family: var(--mono); font-size: 11px; color: var(--faint); display: flex; gap: 10px; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .ent .meta .s { color: var(--accent); }
+  .ent .meta { flex-wrap: wrap; row-gap: 0; }
+  .ent .meta span { white-space: nowrap; }
+  .ent { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 10px; align-items: center; }
+  .note10 { font-family: var(--mono); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 38px; text-align: center; padding: 3px 5px; border-radius: 3px; background: var(--sunk); color: var(--faint); }
+  .note10.positive { background: var(--ok-bg); color: var(--ok); }
+  .note10.negative { background: var(--crit-bg); color: var(--crit); }
+  .note10.neutral { background: var(--accent-bg); color: var(--accent); }
+  .note10.na { font-weight: 400; font-size: 11px; }
+  .note10.unv { background: none; border: 1px dashed currentColor; opacity: .8; }
   .ent .nm { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
   .conf { font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; font-weight: 400; padding: 1px 5px; border: 1px solid currentColor; border-radius: 2px; }
   .conf.derived { color: var(--faint); }
@@ -118,7 +156,9 @@
   .terms { color: var(--faint); font-family: var(--mono); font-size: 11px; margin-top: 4px; }
 
   /* ---------- toolbar ---------- */
-  .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 16px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 0 -22px 16px; padding: 14px 22px 12px;
+    position: sticky; top: 0; z-index: 5; background: var(--ground); border-bottom: 1px solid var(--rule-soft); }
+  .bar .grow { flex: 1; }
   .bar h2 { font-size: 19px; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
   .bar .aka { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
   .toggle { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--soft); cursor: pointer; }
@@ -174,6 +214,22 @@
   .namefix .lbl { flex: 1 1 100%; color: var(--soft); }
   .namefix .res { flex: 1 1 100%; font-family: var(--mono); font-size: 11.5px; color: var(--soft); }
 
+  /* ---------- press tone ---------- */
+  .tone { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 14px 18px; margin: 0 0 14px; max-width: 900px; }
+  .tone .big { display: flex; flex-direction: column; align-items: center; min-width: 84px; }
+  .tone .big b { font-size: 34px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tone .big span { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-top: 4px; }
+  .tone .big.positive b { color: var(--ok); } .tone .big.negative b { color: var(--crit); } .tone .big.neutral b { color: var(--accent); }
+  .tone .big.na b { font-size: 18px; color: var(--faint); font-weight: 500; }
+  .tone .mid { flex: 1 1 300px; min-width: 0; }
+  .tone h3 { margin: 0 0 3px; font-size: 15px; }
+  .tone p { margin: 0; font-size: 12.5px; color: var(--soft); }
+  .dist { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--sunk); margin: 8px 0 5px; }
+  .dist i { display: block; }
+  .dist .positive { background: var(--ok); } .dist .neutral { background: var(--rule); } .dist .mixed { background: var(--warn); } .dist .negative { background: var(--crit); }
+  .legend { font-family: var(--mono); font-size: 11px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .legend .stale { color: var(--warn); }
+
   /* ---------- press brief ---------- */
   .brief { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 16px 18px; margin: 0 0 18px; max-width: 900px; }
   .brief h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
@@ -223,10 +279,22 @@
 
 <div class="wrap">
   <aside>
-    <div class="sec">Tracked creators</div>
+    <div class="ahead">
+      <div class="row"><span class="sec">Tracked creators</span><span class="date" id="entcount"></span></div>
+      <div class="ctl">
+        <input id="filter" type="search" placeholder="Filter by name or handle" autocomplete="off" aria-label="Filter creators">
+        <select id="sort" aria-label="Sort creators" title="Sort creators">
+          <option value="coverage">coverage</option>
+          <option value="tone-asc">tone: lowest</option>
+          <option value="tone-desc">tone: highest</option>
+          <option value="name">name</option>
+        </select>
+      </div>
+    </div>
     <div id="ents"></div>
 
-    <div class="sec">Add a creator</div>
+    <details class="fold" id="addfold">
+    <summary>Add a creator</summary>
     <form id="add">
       <div>
         <label for="nm">Name as the press writes it</label>
@@ -246,27 +314,31 @@
       </div>
       <p class="hint">A common or short name needs context words, or it matches
         unrelated people who share it. Saved to <code>config/entities.yaml</code>,
-        then searched immediately.</p>
-      <button class="btn" type="submit" id="addbtn">Add and search</button>
+        searched immediately, then given a press-tone note.</p>
+      <button class="btn" type="submit" id="addbtn">Add, search and score</button>
       <p class="err" id="adderr" hidden></p>
     </form>
-
-    <div class="sec">Trusted sources</div>
-    <div id="srcs" style="padding:4px 16px 30px"></div>
+    </details>
   </aside>
 
   <main>
     <div class="bar" id="bar"></div>
     <div id="namefix"></div>
+    <div id="tone"></div>
     <div id="brief"></div>
     <div class="cards" id="cards"></div>
   </main>
 
   <section id="run">
     <div class="inner">
-      <div class="sec" style="padding-left:0;padding-top:4px">Live search</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="sec" style="padding-left:0;padding-top:4px;border:0">Live search</div>
+        <button class="btn ghost runtoggle" type="button" onclick="document.getElementById('run').classList.remove('open')">Close</button>
+      </div>
       <div class="tally" id="tally" hidden></div>
       <div id="log"><div class="st">Pick a creator and press Search, or add a new one.</div></div>
+      <details style="margin-top:18px"><summary class="sec" style="padding-left:0;cursor:pointer">Trusted sources</summary>
+        <div id="srcs" style="padding:6px 0 10px"></div></details>
     </div>
   </section>
 </div>
@@ -313,7 +385,24 @@ async function serverDown() {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmtDate = (iso) => (iso ? iso.slice(0, 10) : '—');
 
-let state = { entities: [], sources: null, current: null, subjectOnly: true, stream: null };
+let state = { entities: [], sources: null, current: null, subjectOnly: true, stream: null,
+  filter: '', sort: 'coverage', cardSort: 'newest', clusters: [], toneInfo: null };
+
+/* ---------------- press tone note (computed on the server, src/signals/tone.ts) ---------------- */
+
+/** Colour band of a note: same ±0.22 mean as the 6.5 / 4.5 marks. */
+function toneClass(t) {
+  if (!t || t.status !== 'scored') return 'na';
+  return t.note >= 6.5 ? 'positive' : t.note <= 4.5 ? 'negative' : 'neutral';
+}
+/** A name nobody checked may have pulled in a namesake's press. */
+const unverified = (e) => e && e.confidence && e.confidence !== 'confirmed';
+function toneBadge(t, e) {
+  if (!t || t.status === 'none') return `<span class="note10 na" title="No analysed story where this creator is the subject">–</span>`;
+  if (t.status === 'insufficient') return `<span class="note10 na" title="Only ${t.stories} analysed stor${t.stories === 1 ? 'y' : 'ies'}: too few for a note">few</span>`;
+  if (unverified(e)) return `<span class="note10 unv ${toneClass(t)}" title="Press tone ${t.note}/10 over ${t.stories} stories - but the name is not checked, so some stories may be about a namesake">${t.note.toFixed(1)}?</span>`;
+  return `<span class="note10 ${toneClass(t)}" title="Press tone ${t.note}/10 over ${t.stories} stories (tone of the words, not a verdict)">${t.note.toFixed(1)}</span>`;
+}
 
 /* The view lives in the hash, so a link to "what the store holds on Tzanca,
    passing mentions included" is shareable and survives a reload. */
@@ -347,23 +436,8 @@ async function loadOverview(keep) {
     `dead-letter <b>${s.dlq}</b>`,
   ].join('');
 
-  $('ents').innerHTML = d.entities.map((e) => `
-    <button class="ent" data-id="${esc(e.id)}" aria-current="${e.id === state.current}">
-      <div class="nm">${esc(e.display_name)}${
-        e.confidence === 'handle' ? '<span class="conf handle" title="Only a TikTok handle is known - no press name to search for">handle only</span>'
-        : e.confidence === 'profile' ? '<span class="conf derived" title="Name taken from their public TikTok profile">profile name</span>'
-        : e.confidence === 'derived' ? '<span class="conf derived" title="Name inferred from the handle, not verified">name inferred</span>' : ''}</div>
-      <div class="meta">
-        <span>${e.kind}</span>
-        <span class="s">${e.subject_clusters} subject</span>
-        <span>${e.clusters} cluster${e.clusters === 1 ? '' : 's'}</span>
-        <span>${fmtDate(e.latest)}</span>
-      </div>
-    </button>`).join('') || '<div class="empty" style="padding:14px 16px">No creators yet.</div>';
-
-  for (const btn of document.querySelectorAll('.ent')) {
-    btn.addEventListener('click', () => selectEntity(btn.dataset.id));
-  }
+  state.toneInfo = d.tone;
+  renderEntities();
 
   $('srcs').innerHTML = d.sources.list.map((x) => `
     <div style="display:flex;gap:7px;align-items:baseline;padding:2px 0;font-size:12px">
@@ -379,6 +453,45 @@ async function loadOverview(keep) {
     selectEntity(exists ? want.id : d.entities[0].id);
   }
 }
+
+const fold = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function renderEntities() {
+  const q = fold(state.filter.trim());
+  const tv = (e) => (e.tone && e.tone.status === 'scored' ? e.tone.note : null);
+  let list = state.entities.filter((e) => !q || fold(`${e.display_name} ${e.handle ?? ''} ${e.aliases.join(' ')}`).includes(q));
+  if (state.sort === 'name') list = [...list].sort((a, b) => a.display_name.localeCompare(b.display_name, 'ro'));
+  if (state.sort.startsWith('tone')) {
+    const dir = state.sort === 'tone-asc' ? 1 : -1;
+    // Creators without a note go last either way: no note is not a middle note.
+    list = [...list].sort((a, b) => (tv(a) === null) - (tv(b) === null) || dir * ((tv(a) ?? 0) - (tv(b) ?? 0)));
+  }
+  const scored = state.entities.filter((e) => tv(e) !== null).length;
+  $('entcount').textContent = `${list.length}${list.length !== state.entities.length ? ` of ${state.entities.length}` : ''} · ${scored} scored`;
+
+  $('ents').innerHTML = list.map((e) => `
+    <button class="ent" data-id="${esc(e.id)}" aria-current="${e.id === state.current}">
+      <div>
+      <div class="nm">${esc(e.display_name)}${
+        e.confidence === 'handle' ? '<span class="conf handle" title="Only a TikTok handle is known - no press name to search for">handle only</span>'
+        : e.confidence === 'profile' ? '<span class="conf derived" title="Name taken from their public TikTok profile">profile name</span>'
+        : e.confidence === 'derived' ? '<span class="conf derived" title="Name inferred from the handle, not verified">name inferred</span>' : ''}</div>
+      <div class="meta" title="${esc(e.kind)}${e.handle ? ` · @${esc(e.handle)}` : ''}">
+        <span class="s">${e.subject_clusters} subject</span>
+        <span>${e.clusters} cluster${e.clusters === 1 ? '' : 's'}</span>
+        <span>${fmtDate(e.latest)}</span>
+      </div>
+      </div>
+      ${toneBadge(e.tone, e)}
+    </button>`).join('') || `<div class="empty" style="padding:14px 16px">${state.entities.length ? 'No creator matches the filter.' : 'No creators yet.'}</div>`;
+
+  for (const btn of document.querySelectorAll('.ent')) {
+    btn.addEventListener('click', () => selectEntity(btn.dataset.id));
+  }
+}
+
+$('filter').addEventListener('input', (ev) => { state.filter = ev.target.value; renderEntities(); });
+$('sort').addEventListener('change', (ev) => { state.sort = ev.target.value; renderEntities(); });
 
 window.addEventListener('hashchange', () => {
   const want = readHash();
@@ -399,11 +512,81 @@ async function selectEntity(id) {
   const r = await api(`/api/clusters?entity=${encodeURIComponent(id)}&days=${state.days || 36500}`);
   const d = await r.json();
   if (d.error) { $('cards').innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
+  if (state.current !== id) return;
+  const switched = state.entity?.id !== id;
   state.entity = d.entity;
+  state.clusters = d.clusters;
   renderBar(d.entity, d.clusters);
   renderNameFix(d.entity);
+  renderTone(d.entity, d.tone);
   loadBrief(id);
   renderCards(d.clusters);
+  if (switched) document.querySelector('main').scrollTop = 0;
+}
+
+/* ---------------- press tone panel ---------------- */
+
+function renderTone(entity, t) {
+  const n = t.counts;
+  const total = n.positive + n.neutral + n.mixed + n.negative;
+  const pct = (k) => (total ? (100 * n[k]) / total : 0);
+  const cls = toneClass(t);
+  const min = state.toneInfo?.min_stories ?? 3;
+  const big = t.status === 'scored'
+    ? `<div class="big ${cls}"><b>${t.note.toFixed(1)}</b><span>of 10</span></div>`
+    : `<div class="big na"><b>${t.status === 'insufficient' ? 'too few' : 'no note'}</b><span>${t.stories} of ${min} stories</span></div>`;
+  const what = t.status === 'scored'
+    ? `Mean tone ${t.mean >= 0 ? '+' : ''}${t.mean.toFixed(2)} of the words around “${esc(entity.display_name)}” in ${t.stories} stor${t.stories === 1 ? 'y' : 'ies'} where they are the subject. 5.5 is neutral.`
+    : t.status === 'insufficient'
+      ? `Only ${t.stories} analysed stor${t.stories === 1 ? 'y' : 'ies'} with this creator as the subject. Under ${min} there is no note: little coverage is not good coverage.`
+      : t.unscored
+        ? 'Stories are stored but not analysed yet. Run the sentiment analysis to get a note.'
+        : 'No stored story has this creator as the subject. Search the press first, then run the sentiment analysis.';
+  const label = t.status === 'none' && !t.unscored ? 'Run sentiment analysis' : t.unscored ? 'Analyse new stories' : 'Re-run sentiment analysis';
+  $('tone').innerHTML = `<div class="tone">
+    ${big}
+    <div class="mid">
+      <h3>Press tone</h3>
+      <p>${what}</p>
+      ${t.status === 'scored' && unverified(entity) ? `<p style="color:var(--warn);margin-top:4px">The name “${esc(entity.display_name)}” has not been checked by a person, so some of these stories may be about somebody else with that name. Confirm the name above before relying on this note.</p>` : ''}
+      ${total ? `<div class="dist" title="${n.positive} positive · ${n.neutral} neutral · ${n.mixed} mixed · ${n.negative} negative">${['positive', 'neutral', 'mixed', 'negative'].map((k) => n[k] ? `<i class="${k}" style="width:${pct(k)}%"></i>` : '').join('')}</div>` : ''}
+      <div class="legend">
+        ${total ? `<span>${n.positive} positive</span><span>${n.neutral} neutral</span><span>${n.mixed} mixed</span><span>${n.negative} negative</span>` : ''}
+        ${t.unscored ? `<span class="stale">${t.unscored} new stor${t.unscored === 1 ? 'y' : 'ies'} not analysed yet</span>` : ''}
+        <span title="${esc(state.toneInfo?.note ?? '')}">tone of the words, not a verdict or a risk score</span>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-end">
+      <button class="btn ${t.unscored || t.status === 'none' ? '' : 'ghost'}" id="tonebtn" title="Sentiment + TF-IDF over every stored article (local word lists, no AI, no cost), then this creator's note">${label}</button>
+      <span class="date" id="tonest">${state.toneInfo?.signals_built_at ? `last run ${state.toneInfo.signals_built_at.slice(0, 16).replace('T', ' ')}` : 'never run'}</span>
+    </div>
+  </div>`;
+  $('tonebtn').addEventListener('click', () => runSignals(entity.id));
+}
+
+/** Rebuild signals for the whole store, then refresh the list and this creator. */
+async function runSignals(entityId) {
+  const btn = $('tonebtn');
+  if (btn) btn.disabled = true;
+  const t0 = Date.now();
+  const say = (text) => { const el = $('tonest'); if (el) el.textContent = text; };
+  const tick = setInterval(() => say(`analysing every stored article… ${Math.round((Date.now() - t0) / 1000)}s`), 500);
+  try {
+    const r = await api(`/api/signals?entity=${encodeURIComponent(entityId)}`, { method: 'POST' });
+    const d = await r.json();
+    clearInterval(tick);
+    if (!r.ok) { say(`! ${d.error}`); if (btn) btn.disabled = false; return null; }
+    await loadOverview(true);
+    if (state.current) await selectEntity(state.current);
+    say(`analysed ${d.articles} article(s) in ${(d.ms / 1000).toFixed(1)}s`);
+    logLine('ph', `sentiment analysis: ${d.articles} article(s) · ${d.tone?.status === 'scored' ? `note ${d.tone.note.toFixed(1)}/10 over ${d.tone.stories} stories` : `no note (${d.tone?.stories ?? 0} stories)`}`);
+    return d;
+  } catch (e) {
+    clearInterval(tick);
+    say(`! ${e.message}`);
+    if (btn) btn.disabled = false;
+    return null;
+  }
 }
 
 const CONF_NOTE = {
@@ -552,8 +735,17 @@ function renderBar(entity, clusters) {
     <select id="win" class="win" title="Show coverage from">
       <option value="36500">all time</option><option value="365">last year</option><option value="60">last 60 days</option>
     </select>
-    <button class="btn ghost" id="searchbtn">Search the press</button>`;
+    <select id="csort" class="win" title="Order of the stories">
+      <option value="newest">newest first</option><option value="tone-asc">most negative tone first</option>
+      <option value="tone-desc">most positive tone first</option><option value="salience">most about them first</option>
+    </select>
+    <span class="grow"></span>
+    <button class="btn ghost" id="searchbtn">Search the press</button>
+    <button class="btn ghost runtoggle" id="runtoggle" title="Show the live search log">Log</button>`;
   $('win').value = String(state.days || 36500);
+  $('csort').value = state.cardSort;
+  $('csort').addEventListener('change', (ev) => { state.cardSort = ev.target.value; renderCards(clusters); });
+  $('runtoggle').addEventListener('click', () => $('run').classList.toggle('open'));
   $('win').addEventListener('change', (ev) => { state.days = Number(ev.target.value); selectEntity(entity.id); });
   $('so').addEventListener('change', (ev) => {
     state.subjectOnly = ev.target.checked;
@@ -564,7 +756,13 @@ function renderBar(entity, clusters) {
 }
 
 function renderCards(clusters) {
-  const shown = state.subjectOnly ? clusters.filter((c) => c.is_primary_subject) : clusters;
+  let shown = state.subjectOnly ? clusters.filter((c) => c.is_primary_subject) : clusters;
+  const tone = (c) => c.canonical.signals?.tone.score;
+  if (state.cardSort !== 'newest') {
+    const key = state.cardSort === 'salience' ? (c) => -(c.canonical.signals?.salience ?? -1)
+      : state.cardSort === 'tone-asc' ? (c) => tone(c) ?? 9 : (c) => -(tone(c) ?? -9);
+    shown = [...shown].sort((a, b) => key(a) - key(b) || b.published_at.localeCompare(a.published_at));
+  }
   // Creators from the roster get the name form above instead; this note is
   // left for entries added by hand without a handle.
   const note = state.entity && !state.entity.handle && CONF_NOTE[state.entity.confidence]
@@ -594,6 +792,8 @@ function renderCards(clusters) {
           c.is_primary_subject ? 'subject' : 'passing mention'}</span>
         ${flags}
         <span class="date">${fmtDate(a.published_at)}</span>
+        ${a.signals ? `<span class="sent ${esc(a.signals.tone.label)}" style="margin-left:auto" title="Tone of the words ${a.signals.tone.around_name ? 'within 300 characters of the name' : 'in the article'} (local word list, not a verdict)">tone ${esc(a.signals.tone.label)} ${a.signals.tone.score >= 0 ? '+' : ''}${a.signals.tone.score.toFixed(2)}</span>`
+          : '<span class="sent neutral" style="margin-left:auto" title="Stored after the last sentiment analysis">not analysed</span>'}
       </div>
       <h3><a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.title)}</a></h3>
       ${a.excerpt ? `<p class="ex">${esc(a.excerpt.slice(0, 220))}…</p>` : ''}
@@ -602,8 +802,7 @@ function renderCards(clusters) {
         ${m ? `<span>${m.count} mention${m.count === 1 ? '' : 's'}, first at ${
           (m.first_offset_ratio * 100).toFixed(0)}%${m.in_headline ? ', in headline' : ''}</span>` : ''}
         <span>${a.word_count} words</span>
-        ${a.signals ? `<span title="TF-IDF: share of this article's weight on the creator's name">salience ${a.signals.salience.toFixed(3)}</span>
-        <span class="sent ${esc(a.signals.tone.label)}" title="Tone of the words ${a.signals.tone.around_name ? 'within 300 characters of the name' : 'in the article'} (local word list, not a verdict)">${esc(a.signals.tone.label)} ${a.signals.tone.score >= 0 ? '+' : ''}${a.signals.tone.score.toFixed(2)}</span>` : ''}
+        ${a.signals ? `<span title="TF-IDF: share of this article's weight on the creator's name">salience ${a.signals.salience.toFixed(3)}</span>` : ''}
         <span>${esc(c.cluster_id)}</span>
       </div>
       ${a.signals ? `<div class="terms">${esc(a.signals.top_terms.join(' · '))}${a.signals.evidence.length
@@ -641,6 +840,7 @@ function runSearch(entityId) {
   const btn = $('searchbtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Searching…'; }
 
+  $('run').classList.add('open');
   logLine('ph', `searching for ${entityId}`);
   const es = new EventSource(`/api/search?entity=${encodeURIComponent(entityId)}&days=60`);
   state.stream = es;
@@ -670,7 +870,9 @@ function runSearch(entityId) {
     es.close(); state.stream = null;
     const b = $('searchbtn');
     if (b) { b.disabled = false; b.textContent = 'Search the press'; }
-    loadOverview(true).then(() => { if (state.current) selectEntity(state.current); });
+    // New stories have no tone yet: analyse them, which also refreshes the view.
+    if (t.stored > 0) runSignals(entityId);
+    else loadOverview(true).then(() => { if (state.current) selectEntity(state.current); });
   });
   es.onerror = () => {
     logLine('er', 'connection to the local server dropped - articles stored so far are kept; press Search again once it is back');
@@ -707,7 +909,7 @@ $('add').addEventListener('submit', async (ev) => {
   } catch (error) {
     errEl.textContent = String(error); errEl.hidden = false;
   } finally {
-    btn.disabled = false; btn.textContent = 'Add and search';
+    btn.disabled = false; btn.textContent = 'Add, search and score';
   }
 });
 

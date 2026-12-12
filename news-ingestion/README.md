@@ -550,6 +550,18 @@ words, not a judgment of the person.** It is not a risk input (see `CONTRACT-PRO
 Health, religion, orientation, ethnicity and politics words are left out of the lists on
 purpose (`doc/04-criterii.md`).
 
+**Press-tone note** (`src/signals/tone.ts`, shown in the UI and by `--show`). One number
+per creator, on the 1–10 scale, computed on read and never stored:
+`note = 5.5 + 4.5 × mean(score)`, one score per story cluster where the creator is the
+subject (the canonical article's `around` score, or `article` when the mentions have no
+offsets). 5.5 is neutral. Fewer than 3 such stories gives no note (`insufficient`),
+because little coverage is not good coverage. A name that a person has not confirmed
+shows the note as `6.4?`, since a namesake's stories may be in it. Like the scores it
+averages, it is the tone of the words, not a verdict and not a risk input. In the UI, the
+**Run sentiment analysis** button (`POST /api/signals?entity=<id>`) rebuilds the file for
+the whole store, then returns that creator's note. A search in the UI runs it on its own
+when it stored something.
+
 ---
 
 ## When a site, or the connection, fails
