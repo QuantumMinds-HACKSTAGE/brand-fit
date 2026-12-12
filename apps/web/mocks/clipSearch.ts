@@ -184,7 +184,8 @@ export function runSearch(influencerId: number, question: string, customCriterio
       ? `Apare în ${matches.length} din ${n} clipuri analizate.`
       : `Nu sunt informații despre „${plan.searched_as}” în ${n} clipuri analizate.`;
     status = plan.status === "reframed" ? "reframed" : matches.length ? "found" : "not_found";
-    answer = plan.status === "reframed" ? `${found} ${NO_CONVICTIONS}; citatele arată doar ce se spune în clipuri.` : found;
+    answer =
+      plan.status !== "reframed" ? found : matches.length ? `${found} ${NO_CONVICTIONS}; citatele arată doar ce se spune în clipuri.` : `${found} ${NO_CONVICTIONS}.`;
   }
 
   const row: ClipSearchRow = {
