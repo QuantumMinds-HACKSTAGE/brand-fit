@@ -214,6 +214,18 @@ const fmtDate = (iso) => (iso ? iso.slice(0, 10) : '—');
 
 let state = { entities: [], sources: null, current: null, subjectOnly: true, stream: null };
 
+/* The view lives in the hash, so a link to "what the store holds on Tzanca,
+   passing mentions included" is shareable and survives a reload. */
+function readHash() {
+  const [id, mode] = decodeURIComponent(location.hash.slice(1)).split('/');
+  return { id: id || null, subjectOnly: mode !== 'all' };
+}
+function writeHash() {
+  if (!state.current) return;
+  const next = `#${encodeURIComponent(state.current)}${state.subjectOnly ? '' : '/all'}`;
+  if (location.hash !== next) history.replaceState(null, '', next);
+}
+
 /* ---------------- overview ---------------- */
 
 async function loadOverview(keep) {
@@ -256,13 +268,27 @@ async function loadOverview(keep) {
       <span class="date">${x.feeds ? x.feeds + 'f' : '—'}${x.searchable ? ' +s' : ''}</span>
     </div>`).join('');
 
-  if (!keep && !state.current && d.entities.length) selectEntity(d.entities[0].id);
+  if (!keep && !state.current && d.entities.length) {
+    const want = readHash();
+    const exists = want.id && d.entities.some((e) => e.id === want.id);
+    state.subjectOnly = want.subjectOnly;
+    selectEntity(exists ? want.id : d.entities[0].id);
+  }
 }
+
+window.addEventListener('hashchange', () => {
+  const want = readHash();
+  if (!want.id) return;
+  state.subjectOnly = want.subjectOnly;
+  if (want.id !== state.current) selectEntity(want.id);
+  else selectEntity(state.current);
+});
 
 /* ---------------- clusters ---------------- */
 
 async function selectEntity(id) {
   state.current = id;
+  writeHash();
   for (const btn of document.querySelectorAll('.ent')) {
     btn.setAttribute('aria-current', String(btn.dataset.id === id));
   }
@@ -283,6 +309,7 @@ function renderBar(entity, clusters) {
     <button class="btn ghost" id="searchbtn">Search last 60 days</button>`;
   $('so').addEventListener('change', (ev) => {
     state.subjectOnly = ev.target.checked;
+    writeHash();
     renderCards(clusters);
   });
   $('searchbtn').addEventListener('click', () => runSearch(entity.id));
