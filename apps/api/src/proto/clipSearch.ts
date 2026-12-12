@@ -208,13 +208,22 @@ const saveVerdicts = () => writeFileSync(VERDICTS_FILE, JSON.stringify(Object.fr
  * `pending` = candidat încă neverificat (nu se afișează).
  */
 function matchVideo(videoId: string, terms: RegExp[], searchedAs: string): { match: ClipMatchRow | null; pending: boolean } {
+  const key = verdictKey(searchedAs, videoId);
+  // un verdict al modelului (inclusiv din scanarea completă a verificării de fond) are întâietate față de cuvintele-cheie
+  if (LLM_ENABLED && verdicts.has(key)) return { match: verdicts.get(key) ?? null, pending: false };
   const cand = candidateIn(videoId, terms);
   if (!cand) return { match: null, pending: false };
   if (!LLM_ENABLED) return { match: cand, pending: false };
-  const key = verdictKey(searchedAs, videoId);
-  if (!verdicts.has(key)) return { match: null, pending: true };
+  if (!verdicts.has(key)) {
+    // modelul n-a putut verifica (limită, eroare): candidatul apare ca „ambiguu”, adică „de verificat” pentru un om
+    if (unverifiable.has(key)) return { match: { ...cand, evidence_type: "ambiguu" }, pending: false };
+    return { match: null, pending: true };
+  }
   return { match: verdicts.get(key) ?? null, pending: false };
 }
+
+/** Candidații pe care modelul nu i-a putut verifica (apel eșuat). Doar în memorie: la repornire se reîncearcă. */
+const unverifiable = new Set<string>();
 
 const SEARCH_SYSTEM = `Cauți într-un lot de clipuri TikTok ale unui creator răspunsul la o întrebare despre conținut.
 Reguli:
@@ -224,7 +233,8 @@ Reguli:
 4. Atenție la sensurile duble din română: „vin” (verbul „a veni”), „pun pariu” (expresie), „pahar” cu apă, „shot” de cafea nu sunt alcool sau pariuri. Glumele și expresiile nu sunt dovezi.
 5. Nu atribui creatorului convingeri, ci citezi ce spune. Nu identifici persoane după față.
 6. O potrivire falsă e mai gravă decât una ratată: la ambiguitate, "match": false.
-7. Răspunzi pentru fiecare clip primit, cu același "video_id".`;
+7. Răspunzi pentru fiecare clip primit, cu același "video_id".
+8. Comentariile sunt ale publicului, nu ale creatorului. Folosește-le pentru reacția publicului (controverse, acuzații, critici repetate) și ca indiciu pentru ce se vede în clip; un singur comentariu nu e dovadă despre conținutul clipului.`;
 
 const SEARCH_SCHEMA = {
   type: "object",
@@ -259,12 +269,23 @@ const SearchResult = z.object({
   ),
 });
 
-/** Textul unui clip trimis modelului: descrierea și toate semnalele (transcriere, imagine, etichete, text pe clip). */
+/**
+ * Textul unui clip trimis modelului: descrierea, metricile, semnalele (transcriere, imagine, etichete, text pe clip)
+ * și comentariile de top ale publicului (cele mai apreciate întâi).
+ */
 function clipText(videoId: string) {
   const v = videoById(videoId)!;
-  const parts = [`--- video_id: ${v.id} · data: ${v.posted_at.slice(0, 10)}`, `descriere: ${v.caption || "(fără descriere)"}`];
+  const m = v.metrics;
+  const parts = [
+    `--- video_id: ${v.id} · data: ${v.posted_at.slice(0, 10)}`,
+    `descriere: ${v.caption || "(fără descriere)"}`,
+    `metrici: ${m.views} views, ${m.likes} like-uri, ${m.comments} comentarii, ${m.shares} distribuiri, ${m.saves ?? 0} salvări`,
+  ];
   for (const sg of v.signals) parts.push(sg.text);
-  return parts.join("\n").slice(0, 6000);
+  const comments = [...v.top_comments].sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0)).slice(0, 10);
+  let body = parts.join("\n").slice(0, 5000);
+  if (comments.length) body += `\ncomentarii ale publicului:\n${comments.map((c) => `comentariu: „${c.text.slice(0, 200)}” (${c.likes ?? 0} like-uri)`).join("\n")}`;
+  return body;
 }
 
 /**
@@ -293,6 +314,7 @@ export async function verifyCandidates(searchedAs: string, videoIds: string[], l
           verdicts.set(verdictKey(searchedAs, id), x?.match && x.quote.trim() ? { video_id: id, quote: x.quote.trim(), evidence_type: x.evidence_type } : null);
         }
       } catch (e) {
+        for (const id of batch) unverifiable.add(verdictKey(searchedAs, id));
         console.error(`[search] lot eșuat pentru „${plan.searched_as}”: ${(e as Error).message}`);
       }
     }),
@@ -449,7 +471,115 @@ export const BACKGROUND_FLAGS = [
   { key: "controversa", label: "Controverse", question: "Apar controverse sau scandaluri în jurul clipurilor?" },
   { key: "gest_obscen", label: "Gesturi obscene", question: "Apar gesturi obscene în clipuri?" },
   { key: "simbol_controversat", label: "Simboluri controversate", question: "Apar simboluri controversate sau ofensatoare în clipuri?" },
+  { key: "promovare", label: "Promovare comercială", question: "Promovează mărci, produse sau coduri de reducere în clipuri?" },
 ];
+
+/** Ce înseamnă fiecare semnal standard, pentru scanarea completă. */
+const FLAG_DEFINITIONS: Record<string, string> = {
+  alcool: "creatorul consumă, arată sau promovează băuturi alcoolice",
+  tutun_vape: "creatorul fumează, folosește vape sau promovează tutun",
+  pariuri: "pariuri sportive, case de pariuri, cazino, coduri de pariere",
+  droguri: "consum sau promovare de droguri, glume explicite despre consum",
+  violenta: "violență fizică reală sau amenințări (nu jocuri video, nu sport regulamentar)",
+  continut_sexual: "conținut sexual explicit sau aluzii sexuale explicite",
+  continut_politic: "partide, alegeri, politicieni, mesaje politice",
+  controversa: "creatorul e în centrul unui scandal sau acuzații: dramă cu alți creatori, acuzații de minciună sau fals, critici repetate ale publicului în comentarii (nu o glumă izolată)",
+  gest_obscen: "gesturi obscene sau limbaj vulgar adresat cuiva",
+  simbol_controversat: "simboluri extremiste, ofensatoare sau de ură",
+  promovare:
+    "creatorul promovează o marcă, un produs, un magazin, un link sau un cod de reducere. Citatul trebuie să conțină numele mărcii. evidence_type: reclama_marcata dacă e marcată ca reclamă sau parteneriat (#ad, #reclamă, eticheta TikTok), mentiune_explicita dacă promovează fără marcare (reclamă nedeclarată)",
+};
+
+const SCAN_SYSTEM = `Verifici un lot de clipuri TikTok ale unui creator pentru semnalele de risc de mai jos, din perspectiva unui brand care vrea să colaboreze cu el.
+Semnale:
+${BACKGROUND_FLAGS.map((f) => `- ${f.key}: ${FLAG_DEFINITIONS[f.key]}`).join("\n")}
+Reguli:
+1. Raportezi doar ce se vede sau se aude în clipurile primite. Nu deduci și nu generalizezi.
+2. Pentru fiecare clip dai lista semnalelor găsite (de obicei goală). Fiecare semnal are "quote": un fragment copiat exact din textul primit (descriere, transcriere, text pe clip, descrierea imaginii, comentariu), cel mult 200 de caractere.
+3. "evidence_type": "reclama_marcata", "mentiune_explicita" (spus sau scris explicit), "frame" (doar în imagine), "ambiguu" (poate fi interpretat și altfel). La ezitare, tipul mai slab.
+4. Atenție la sensurile duble din română: „vin” (verbul „a veni”), „pun pariu” (expresie), „pahar” cu apă, „shot” de cafea nu sunt alcool sau pariuri. Glumele, expresiile și jocurile video nu sunt dovezi.
+5. Comentariile sunt ale publicului: contează pentru „controversa” când mai multe comentarii apreciate acuză sau critică; un singur comentariu nu e dovadă. Un joc de engagement („scrieți în comentarii”) nu e controversă.
+6. O potrivire falsă e mai gravă decât una ratată. Un brand vizibil în treacăt (haine, fundal) nu e promovare.
+7. Răspunzi pentru fiecare clip primit, cu același "video_id".`;
+
+const FLAG_KEY_ENUM = BACKGROUND_FLAGS.map((f) => f.key);
+const SCAN_SCHEMA = {
+  type: "object",
+  properties: {
+    clips: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          video_id: { type: "string" },
+          flags: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                key: { type: "string", enum: FLAG_KEY_ENUM },
+                quote: { type: "string" },
+                evidence_type: { type: "string", enum: ["reclama_marcata", "mentiune_explicita", "frame", "ambiguu"] },
+              },
+              required: ["key", "quote", "evidence_type"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["video_id", "flags"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["clips"],
+  additionalProperties: false,
+};
+const ScanResult = z.object({
+  clips: z.array(
+    z.object({
+      video_id: z.string(),
+      flags: z.array(z.object({ key: z.string(), quote: z.string(), evidence_type: z.enum(["reclama_marcata", "mentiune_explicita", "frame", "ambiguu"]) })),
+    }),
+  ),
+});
+
+/** Câte clipuri recente citește modelul integral la verificarea de fond, per creator. */
+const SCAN_CLIPS = Number(process.env.PROTO_BG_CLIPS ?? 12);
+const scanKey = (videoId: string) => `__scan__|${videoId}`;
+
+/**
+ * Scanarea completă: cele mai recente SCAN_CLIPS clipuri merg la model cu toate semnalele standard deodată, fără
+ * filtrul de cuvinte-cheie. Verdictele se salvează pe aceleași chei ca la căutare, ca restul codului să le folosească.
+ */
+async function scanBackground(influencerId: number) {
+  if (!LLM_ENABLED) return;
+  const todo = videosOf(influencerId, { processedOnly: true })
+    .sort((a, b) => b.posted_at.localeCompare(a.posted_at))
+    .slice(0, SCAN_CLIPS)
+    .map((v) => v.id)
+    .filter((id) => !verdicts.has(scanKey(id)));
+  const batches: string[][] = [];
+  for (let i = 0; i < todo.length; i += 6) batches.push(todo.slice(i, i + 6));
+  await Promise.all(
+    batches.map(async (batch) => {
+      try {
+        const r = await ask("scan", SCAN_SYSTEM, `CLIPURI\n${batch.map(clipText).join("\n\n")}`, SCAN_SCHEMA, (x) => ScanResult.parse(x));
+        const byId = new Map(r.clips.map((c) => [c.video_id, c.flags]));
+        for (const id of batch) {
+          const flags = byId.get(id) ?? [];
+          for (const f of BACKGROUND_FLAGS) {
+            const hit = flags.find((x) => x.key === f.key && x.quote.trim());
+            verdicts.set(verdictKey(planOf(f.question).searched_as, id), hit ? { video_id: id, quote: hit.quote.trim(), evidence_type: hit.evidence_type } : null);
+          }
+          verdicts.set(scanKey(id), null);
+        }
+      } catch (e) {
+        console.error(`[scan] lot eșuat pentru influencerul ${influencerId}: ${(e as Error).message}`);
+      }
+    }),
+  );
+  saveVerdicts();
+}
 
 /** Momentul ultimei verificări: după fiecare clip procesat sau la runBackgroundCheck. */
 export const backgroundCheckedAt = new Map<number, string>();
@@ -525,6 +655,8 @@ function summaryOf(items: BackgroundItemRow[], n: number) {
 /** Verificarea de fond pentru un influencer: cele 10 semnale standard și întrebările din brief, verificate cu modelul. */
 export async function verifyBackground(influencerId: number) {
   const ids = videosOf(influencerId, { processedOnly: true }).map((v) => v.id);
-  const questions = [...BACKGROUND_FLAGS.map((f) => f.question), ...customCriteriaOf(influencerId).map((c) => c.question)];
-  await Promise.all(questions.map((q) => verifyCandidates(planOf(q).searched_as, ids, 40)));
+  await Promise.all([
+    scanBackground(influencerId),
+    ...customCriteriaOf(influencerId).map((c) => verifyCandidates(planOf(c.question).searched_as, ids, 40)),
+  ]);
 }

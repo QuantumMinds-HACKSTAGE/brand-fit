@@ -10,6 +10,8 @@ import { DATA_DIR } from "./paths";
 
 const CACHE_DIR = join(DATA_DIR, "llm-cache");
 const MODEL = process.env.PROTO_MODEL ?? "opus";
+/** Efortul de gândire (low, medium, high); gol = implicitul CLI-ului. */
+const EFFORT = process.env.PROTO_EFFORT ?? "";
 const MAX_PARALLEL = Number(process.env.PROTO_LLM_PARALLEL ?? 4);
 const TIMEOUT_MS = 180_000;
 
@@ -38,6 +40,7 @@ function runClaude(system: string, prompt: string, schema: object): Promise<unkn
     "--tools", "",
     "--model", MODEL,
     "--no-session-persistence",
+    ...(EFFORT ? ["--effort", EFFORT] : []),
   ];
   return new Promise((resolve, reject) => {
     const child = spawn("claude", args, { stdio: ["pipe", "pipe", "pipe"] });
@@ -55,7 +58,14 @@ function runClaude(system: string, prompt: string, schema: object): Promise<unkn
     });
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (code !== 0) return reject(new Error(`claude -p a ieșit cu ${code}: ${err.slice(0, 300)}`));
+      if (code !== 0) {
+        // la eroare de API (de exemplu limita abonamentului) motivul e în JSON-ul de pe stdout, nu pe stderr
+        let reason = err.slice(0, 300);
+        try {
+          reason = String((JSON.parse(out) as { result?: string }).result ?? reason).slice(0, 300);
+        } catch {}
+        return reject(new Error(`claude -p a ieșit cu ${code}: ${reason}`));
+      }
       try {
         const r = JSON.parse(out) as { is_error?: boolean; structured_output?: unknown; result?: string };
         if (r.is_error) return reject(new Error(`claude -p: ${String(r.result).slice(0, 300)}`));

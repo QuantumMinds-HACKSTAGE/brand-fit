@@ -19,6 +19,7 @@ export const FLAG_META: Record<string, { color: string; short: string }> = {
   controversa: { color: "#f97316", short: "Controverse" },
   gest_obscen: { color: "#be185d", short: "Obscen" },
   simbol_controversat: { color: "#475569", short: "Simboluri" },
+  promovare: { color: "#0ea5e9", short: "Promovare" },
 };
 export const BRIEF_COLOR = "#2e5bff";
 export const flagColor = (key: string) => FLAG_META[key]?.color ?? BRIEF_COLOR;
