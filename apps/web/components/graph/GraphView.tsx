@@ -202,7 +202,7 @@ export function GraphView({
     });
 
     // noduri noi: layout complet dacă nu avem poziții, altfel lângă un vecin
-    const hasAnySaved = cy.nodes().some((n) => !!saved[n.id()]);
+    const hasAnySaved = nodes.some((n) => !!saved[n.id]);
     if (unplaced.length && !hasAnySaved) {
       const layout = cy.layout({
         name: "cose",
@@ -220,12 +220,16 @@ export function GraphView({
     } else if (unplaced.length) {
       for (const id of unplaced) {
         const node = cy.getElementById(id);
-        const anchor = node.neighborhood("node").filter((x) => !unplaced.includes(x.id())).first();
-        const base = anchor.nonempty() ? anchor.position() : { x: 0, y: 0 };
+        const anchor = node.neighborhood().nodes().filter((x) => !unplaced.includes(x.id())).first();
+        const base = anchor.nonempty() ? (anchor as unknown as cytoscape.NodeSingular).position() : { x: 0, y: 0 };
         node.position({ x: base.x + (Math.random() - 0.5) * 120, y: base.y + (Math.random() - 0.5) * 120 });
       }
       savePositions(cy);
     }
+
+    // prima populare din poziții salvate (revenire pe pagină): încadrează tot graful
+    const firstFill = prevWeights.current === null && nodes.length > 0;
+    if (firstFill && hasAnySaved) cy.fit(undefined, 40);
 
     // muchii noi sau întărite: pulsează (momentul live din demo)
     const prev = prevWeights.current;
@@ -236,7 +240,7 @@ export function GraphView({
         if (before === undefined || e.weight - before > 0.005) flash(cy.getElementById(key));
       }
     }
-    prevWeights.current = new Map(edges.map((e) => [edgeKey(e.source, e.target), e.weight]));
+    if (nodes.length) prevWeights.current = new Map(edges.map((e) => [edgeKey(e.source, e.target), e.weight]));
   }, [nodes, edges, hasCampaign]);
 
   // echipa propusă: evidențiere
@@ -290,5 +294,10 @@ export function GraphView({
     layout.run();
   }, [layoutNonce]);
 
-  return <div ref={container} className="absolute inset-0" />;
+  // Cytoscape forțează position: relative pe containerul lui, deci poziționarea stă pe un div exterior.
+  return (
+    <div className="absolute inset-0">
+      <div ref={container} className="h-full w-full" />
+    </div>
+  );
 }

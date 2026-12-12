@@ -21,7 +21,7 @@ function run(op: Operation): Source<OperationResult> {
 
     if (op.kind === "subscription") {
       const unsubscribe = bus.subscribe((event) => {
-        void emit(execute({ schema, document: op.query, rootValue: { monitoringEvents: event }, variableValues: op.variables }));
+        void emit(execute({ schema, document: op.query, rootValue: { monitoringEvents: event }, variableValues: op.variables as Record<string, unknown> }));
       });
       return () => {
         cancelled = true;
@@ -31,7 +31,7 @@ function run(op: Operation): Source<OperationResult> {
 
     // întârziere mică, ca stările de încărcare să fie vizibile în dezvoltare
     const timer = setTimeout(() => {
-      void emit(execute({ schema, document: op.query, rootValue, variableValues: op.variables })).then(() => observer.complete());
+      void emit(execute({ schema, document: op.query, rootValue, variableValues: op.variables as Record<string, unknown> })).then(() => observer.complete());
     }, 120 + Math.random() * 200);
     return () => {
       cancelled = true;

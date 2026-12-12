@@ -144,10 +144,12 @@ export function LiveScore({ campaignId, influencerId, score, className = "" }: {
 
 /** Link-uri spre clipuri; pentru ID-urile fără URL cunoscut afișează doar ID-ul. */
 export function VideoChips({ ids, urls, max = 4 }: { ids: string[]; urls?: Map<string, string>; max?: number }) {
-  if (!ids.length) return null;
+  // același clip poate fi dovadă de mai multe ori (mai multe elemente din același criteriu)
+  const unique = [...new Set(ids)];
+  if (!unique.length) return null;
   return (
     <span className="inline-flex flex-wrap gap-1">
-      {ids.slice(0, max).map((id, i) => {
+      {unique.slice(0, max).map((id, i) => {
         const url = urls?.get(id);
         return url ? (
           <a key={id} href={url} target="_blank" rel="noreferrer" className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700 ring-1 ring-inset ring-sky-200 hover:bg-sky-100">
@@ -159,7 +161,7 @@ export function VideoChips({ ids, urls, max = 4 }: { ids: string[]; urls?: Map<s
           </span>
         );
       })}
-      {ids.length > max && <span className="text-[11px] text-slate-400">+{ids.length - max}</span>}
+      {unique.length > max && <span className="text-[11px] text-slate-400">+{unique.length - max}</span>}
     </span>
   );
 }
