@@ -4,6 +4,7 @@ O linie per decizie. Cea mai nouă sus. Înainte să redeschideți o discuție, 
 
 | Data | Decizie | Motiv | Cine |
 | --- | --- | --- | --- |
+| 2026-12-12 | Clipurile TikTok se descarcă cu `yt-dlp`, distribuit pe mașinile echipei (`tools/download/dl.py`), toate postările de la 2026-09-12, varianta 1080p; totul ajunge pe computebox în `/srv/brandfit` | Fără cost, fără conturi TikTok; varianta 1080p e singura cu audio de 64 kbps | David |
 | 2026-12-12 | Pagina de probă de pe `brandfit.algoritmus.ro` rulează pe nginx instalat direct pe gazdă, cu certificat Let's Encrypt (certbot). Rămâne de ales la deploy-ul aplicației: nginx ca reverse proxy sau Caddy în Compose | Aveam nevoie de domeniu și HTTPS funcționale înainte să existe aplicația | David |
 | 2026-12-12 | API GraphQL (Mercurius peste Fastify, schema SDL în `packages/shared`, graphql-codegen, urql); Postgres rămâne baza de date; graful tot în memorie | Site-ul cere dintr-o interogare datele legate; alerte live prin subscription | Andrei |
 | 2026-12-12 | Monitorizare automată o dată pe săptămână (luni 06:00), plus actualizare la cerere per influencer sau pentru toate conturile | Cost mic pe date publice; la cerere acoperă nevoile urgente | Andrei |

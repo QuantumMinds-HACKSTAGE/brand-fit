@@ -16,7 +16,9 @@ Teste cu `yt-dlp` 2026.11.23 și `curl_cffi` 0.17.0, de pe un IP rezidențial, f
 | Viteză de descărcare | 24–95 s per clip (4–9 MB), fără paralelism |
 | Metadate în `.info.json` | vizualizări, aprecieri, comentarii, redistribuiri, dată, descriere, sunet; fără subtitrări |
 
-**Netestat:** același lucru de pe IP-ul Hetzner al computebox-ului, și comportamentul la mii de cereri. IP-urile de datacenter sunt de obicei limitate mai repede.
+Test de pe computebox (IP Hetzner), tot fără cont: listarea `@zb1r` (1.450 de postări, 197 din ultimele 3 luni) a durat 48 s, iar două clipuri de 8 și 20 MB s-au descărcat în 1–2 s fiecare. Computebox-ul este de departe cea mai rapidă mașină pentru descărcare.
+
+**Netestat:** comportamentul la mii de cereri de pe același IP.
 
 Concluzii din teste:
 
@@ -30,6 +32,8 @@ Concluzii din teste:
 Selly: 45 de postări și 48 de minute în 2 luni. Pentru 36 de conturi, ordinul de mărime este 1.500–4.000 de clipuri și 30–80 de ore de audio (**DE CONFIRMAT** după listarea tuturor conturilor, circa 1 oră). Spațiu: sub 50 GB la 1080p.
 
 ## Descărcare: recomandare
+
+Implementarea este în `tools/download/` (vezi `tools/download/README.md`): o singură comandă per mașină, cu împărțirea automată a conturilor între colegi.
 
 **`yt-dlp` cu `curl_cffi`, în doi pași, cu coadă proprie.**
 
