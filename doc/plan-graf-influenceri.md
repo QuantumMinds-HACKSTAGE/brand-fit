@@ -58,25 +58,38 @@ shared\_sound și shared\_brand nu înseamnă apropiere. Le păstrăm ca muchii 
 
 ## Ponderea muchiilor
 
-Ponderea w\_ij ∈ \[0,1\] se calculează din interacțiuni, nu o pune modelul. Fiecare interacțiune contribuie cu greutatea tipului ei, înmulțită cu un decay de vechime, iar suma trece printr-o saturație exponențială:
+Ponderea w\_ij ∈ \[0,1\] se calculează în cod din interacțiuni, nu o pune modelul. Contează **doar cât de recent e ultimul clip** în care cei doi apar legați pozitiv, nu câte clipuri sunt:
 
 ```latex
-w_{ij} = 1 - \exp\Big(-\alpha \sum_{k} g_{tip(k)} \cdot 0.5^{\,v_k / T}\Big)
+w_{ij} = 0.5^{\,\Delta_{ij} / T}
 ```
 
-Unde v\_k este vârsta interacțiunii în zile, T este timpul de înjumătățire, iar α controlează cât de repede se saturează.
+Unde Δ\_ij este numărul de zile de la ultimul clip cu o interacțiune pozitivă între i și j, în oricare direcție (i îl pomenește pe j sau invers), iar T este timpul de înjumătățire.
 
-| Parametru | Valoare de start | Efect |
+1. **Interacțiuni pozitive:** `co_appearance`, `mention` și `duet_stitch`. Toate cântăresc la fel: o co-apariție e echivalentă cu o mențiune. Tipul rămâne în `interactions` doar pentru afișare.
+2. **Conflictele nu se salvează** (clasificarea relației, mai sus), deci nu creează și nu reîmprospătează o muchie.
+3. **Numărul de clipuri nu intră în pondere.** Un singur clip de ieri și zece clipuri, ultimul de ieri, dau același w. Numărul se păstrează în `breakdown` și se afișează în UI, ca informație pentru om.
+4. **Ponderea nu se stochează ca un contor care scade zilnic.** Se recalculează din data ultimei interacțiuni, deci T se poate schimba fără reprocesare.
+
+| Parametru | Valoare | Efect |
 | --- | --- | --- |
-| g co\_appearance | 1.0 | Cea mai puternică dovadă de apropiere |
-| g duet\_stitch | 0.6 | Interacțiune directă, dar fără colaborare |
-| g mention | 0.4 | Legătură declarată public |
-| g shared\_sound | 0.0 (afinitate separată) | Nu indică apropiere |
-| g shared\_brand | 0.0 (afinitate separată) | Nu indică apropiere |
-| T | 90 zile | O colaborare de acum 3 luni contează jumătate |
-| α | 0.5 | O co-apariție azi dă 0.39, trei dau 0.78, cinci dau 0.92 |
+| T | 60 de zile | Un clip de acum 2 luni contează jumătate |
+| Prag de afișare | w ≥ 0.1 | Muchia apare în graf circa 6,5 luni (200 de zile) după ultimul clip |
+| Prag de penalizare | w ≥ 0.2 | Muchia poate penaliza circa 4,5 luni (139 de zile) după ultimul clip |
 
-Valorile sunt de start și se ajustează pe datele reale, uitându-ne la 5–10 perechi pe care le știm apropiate sau nu. Muchiile sub 0.1 nu se afișează și nu se folosesc la penalizare.
+| Ultimul clip împreună | w |
+| --- | --- |
+| azi | 1.00 |
+| acum 7 zile | 0.92 |
+| acum 30 de zile | 0.71 |
+| acum 60 de zile | 0.50 |
+| acum 90 de zile | 0.35 |
+| acum 120 de zile | 0.25 |
+| acum 180 de zile | 0.13 |
+
+Afinitatea (sunet sau brand comun, muchie punctată în UI) se calculează la fel, din ultimul clip cu sunet sau brand comun, separat de w, și nu se folosește la penalizare.
+
+T se poate ajusta pe datele reale, uitându-ne la 5–10 perechi pe care le știm apropiate sau nu.
 
 ## Scorul pentru campanie
 

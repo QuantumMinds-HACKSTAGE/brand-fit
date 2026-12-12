@@ -195,7 +195,8 @@ def do_stats(handle: str, box: Box, since: int) -> bool:
     posts = list_posts(handle, since)
     if posts is None:
         return False
-    ok = ingest(box, "ingest_stats", {"handle": handle, "taken_at": taken_at, "profile": prof, "posts": posts})
+    ok = ingest(box, "ingest_stats", {"handle": handle, "taken_at": taken_at, "since": iso(since),
+                                     "profile": prof, "posts": posts})
     log(f"[{handle}] {prof['followers']} followers, {len(posts)} posts" + ("" if ok else ": DATABASE WRITE FAILED"))
     return ok
 
