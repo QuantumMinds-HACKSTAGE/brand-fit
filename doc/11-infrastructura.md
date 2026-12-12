@@ -38,26 +38,40 @@ Storage Box-ul acceptă doar un set restrâns de comenzi (`ls`, `df`, `du`, `cp`
 
 ## Chei SSH
 
-O cheie per persoană. Cheia privată nu se trimite nimănui și nu intră în git. Lista crește pe măsură ce intră colegi.
+O cheie per persoană. Cheia privată nu se trimite nimănui și nu intră în git. Lista crește pe măsură ce intră colegi. Regula: fiecare cheie din tabel are acces la ambele mașini.
 
 | Persoană | Cheie publică | Computebox (`root`) | Storage Box |
 | --- | --- | --- | --- |
 | David | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII4Pc7KqrJ9RBWQGHPY3p14VcqbRwKtvPhZNNbH3xVO5 brandfit` | da | da |
-| Iosif | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMp9Nl6mzbVOYENq5e/gY4lrHJ4VVBrYQJfaFsAa/DL3 brandfit` | da (adăugată 2026-12-12) | nu încă |
+| Iosif | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMp9Nl6mzbVOYENq5e/gY4lrHJ4VVBrYQJfaFsAa/DL3 brandfit` | da | da |
 
-Pe computebox, cheile stau în `/root/.ssh/authorized_keys`. Copii de siguranță dinaintea modificărilor: `authorized_keys.bak_1212` și `authorized_keys.bak_1212_brandfit`.
+Pe computebox, cheile stau în `/root/.ssh/authorized_keys`; pe Storage Box, în `.ssh/authorized_keys`. Copii de siguranță dinaintea modificărilor: `authorized_keys.bak_1212` și `authorized_keys.bak_1212_brandfit` pe computebox, `authorized_keys.bak_1212_brandfit` pe Storage Box.
 
 Ambele mașini au și chei mai vechi, care nu țin de brand-fit (Mac mini-ul lui David, `grile-scraper-20261203`, și pe Storage Box: `limburg-storagebox`, `aws-storagebox`, `psbox`, `research-box`). Nu le ștergeți.
 
-Adăugarea unei chei noi pe computebox:
+Adăugarea unei chei noi, pe ambele mașini. Întâi copia de siguranță, apoi adăugarea; fișierul nu se rescrie de mână.
 
 ```bash
-echo 'ssh-ed25519 AAAA... brandfit-nume' >> /root/.ssh/authorized_keys
+# computebox
+ssh root@195.201.29.65 "cp -p /root/.ssh/authorized_keys /root/.ssh/authorized_keys.bak_$(date +%m%d_%H%M) \
+  && echo 'ssh-ed25519 AAAA... brandfit-nume' >> /root/.ssh/authorized_keys"
+
+# Storage Box: nu are shell, deci fișierul se descarcă, se completează și se urcă înapoi
+SB=u709354@u709354.your-storagebox.de
+ssh -p 23 $SB "cp .ssh/authorized_keys .ssh/authorized_keys.bak_$(date +%m%d_%H%M)"
+scp -P 23 $SB:.ssh/authorized_keys ak
+echo 'ssh-ed25519 AAAA... brandfit-nume' >> ak      # terminații LF, nu CRLF
+scp -P 23 ak $SB:.ssh/authorized_keys
+ssh -p 23 $SB "ls .ssh"                              # verifică imediat că încă poți intra
 ```
+
+O greșeală în fișierul de pe Storage Box blochează accesul tuturor; atunci se repară doar din panoul Hetzner.
 
 ## Ce era deja pe mașini
 
 Ambele mașini sunt refolosite. Conțin munca anterioară a lui David, fără legătură cu brand-fit. **Nu modificați și nu ștergeți nimic din ce nu e al proiectului.**
+
+**Pentru agenți (Claude, Codex etc.) și colegi: ignorați complet datele vechi.** Nu le listați, nu le căutați, nu le citiți. Sunt circa 3,7 TB pe Storage Box și 40 GB pe computebox; explorarea lor e timp pierdut și nu ajută proiectul cu nimic. Lucrați doar în folderele brand-fit de mai jos. Aceeași instrucțiune este pe mașini, în `/root/BRANDFIT_README.md` (computebox) și `brandfit/README.md` (Storage Box).
 
 Computebox:
 
@@ -71,7 +85,33 @@ Storage Box:
 - `deployer/` conține arhivele vechi (indexul: `deployer/OFFLOAD_INDEX.md`; copia computebox-ului: `deployer/research/box_1212/`).
 - `dfast1106/`, `dfast1107/`: date vechi.
 
-Datele brand-fit stau separat: pe computebox în `/var/www/brandfit` (site) și, pentru rest, într-un folder dedicat (**DE STABILIT**, propunere: `/srv/brandfit`); pe Storage Box într-un folder `brandfit/` la rădăcină.
+## Unde stau datele brand-fit
+
+Computebox: `/srv/brandfit/` pentru date de lucru (descărcări în curs, audio, transcrieri, checkout-ul repo-ului) și `/var/www/brandfit/` pentru site.
+
+Storage Box: folderul `brandfit/`, pentru păstrare pe termen lung.
+
+```
+brandfit/
+  README.md
+  videos/<platforma>/<handle>/<video_id>.mp4        descărcări brute
+  meta/<platforma>/<handle>/<video_id>.json         metadate per clip (descriere, cifre, dată)
+  audio/<platforma>/<handle>/<video_id>.<ext>       audio extras cu ffmpeg
+  transcripts/<platforma>/<handle>/<video_id>.json  rezultatul speech to text
+  frames/<platforma>/<handle>/<video_id>/           cadre extrase, dacă e nevoie
+  db-backups/                                       dump-uri Postgres
+  tmp/                                              provizoriu; se poate șterge oricând
+```
+
+`<platforma>` este `tiktok`, `instagram` sau `youtube`. `<handle>` este numele contului fără `@`, cu litere mici. Același `<video_id>` apare în toate ramurile, deci fișierele unui clip se găsesc doar după id.
+
+Copiere de pe computebox:
+
+```bash
+rsync -a /srv/brandfit/videos/ storagebox:brandfit/videos/
+```
+
+Computebox-ul are deja o cheie proprie (`research-box`) autorizată pe Storage Box și aliasul `storagebox` în `/root/.ssh/config`, deci `rsync` merge fără parolă (verificat pe 2026-12-12).
 
 ## Site-ul de probă
 
