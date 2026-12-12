@@ -4,6 +4,10 @@
 #   bash infra/deploy_news.sh          # codul și config-ul; articolele colectate pe server rămân
 #   bash infra/deploy_news.sh data     # înlocuiește și articolele de pe server cu cele locale (doar nume confirmate)
 #
+# Instalează și brandfit-news-update.timer: din 3 în 3 ore, știrile noi pentru toți creatorii (infra/news_update.sh).
+#   journalctl -u brandfit-news-update      # ce a găsit fiecare rundă
+#   systemctl start brandfit-news-update    # o rundă acum
+#
 # Pe server: /srv/brandfit/site/news-app (codul, cu `npm ci` acolo), /srv/brandfit/site/news/{config,data} (config și
 # articole, comune cu API-ul), /srv/brandfit/site/tools (lista de conturi și stopwords, citite de news-ingestion).
 
@@ -27,7 +31,7 @@ mkdir -p "$OUT/app" "$OUT/tools/download" "$OUT/tools/dataset"
 cp -r news-ingestion/src news-ingestion/package.json news-ingestion/package-lock.json news-ingestion/tsconfig.json "$OUT/app/"
 cp tools/download/accounts.txt "$OUT/tools/download/"
 cp tools/dataset/stopwords.txt "$OUT/tools/dataset/"
-cp infra/brandfit-news.service "$OUT/"
+cp infra/brandfit-news.service infra/brandfit-news-update.service infra/brandfit-news-update.timer infra/news_update.sh "$OUT/"
 
 tar cz -C "$OUT" . | "${SSH[@]}" "set -e
   T=\$(mktemp -d); trap 'rm -rf \$T' EXIT; tar xz --no-same-owner -C \$T
@@ -47,7 +51,9 @@ tar cz -C "$OUT" . | "${SSH[@]}" "set -e
   ln -sfn ../news/data $SITE/news-app.new/data
   chmod -R a+rX $SITE/news-app.new $SITE/tools
   rm -rf $SITE/news-app.old; [ -d $SITE/news-app ] && mv $SITE/news-app $SITE/news-app.old; mv $SITE/news-app.new $SITE/news-app; rm -rf $SITE/news-app.old
-  cp \$T/brandfit-news.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable -q brandfit-news && systemctl restart brandfit-news
+  cp \$T/brandfit-news.service \$T/brandfit-news-update.service \$T/brandfit-news-update.timer /etc/systemd/system/
+  install -m 755 \$T/news_update.sh $SITE/news-update.sh
+  systemctl daemon-reload && systemctl enable -q brandfit-news && systemctl restart brandfit-news && systemctl enable -q --now brandfit-news-update.timer
   systemctl restart brandfit-api
   for i in \$(seq 40); do curl -fs -m 3 -o /dev/null 127.0.0.1:4321/ && { echo 'news ok'; exit 0; }; sleep 1; done
   journalctl -u brandfit-news -n 30 --no-pager; exit 1"

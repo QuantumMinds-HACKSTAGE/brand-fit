@@ -3,8 +3,8 @@ găsite doar după numele de familie (un alt „Șelaru” nu e Selly). Fals poz
 
   python infra/pack_news.py <folder ieșire> [--config-only]
 
-Pe server, config/entities.yaml păstrează doar creatorii confirmați: serverul de știri de acolo nu poate colecta
-articole pentru un nume ghicit. Cu --config-only se scrie doar config/ (datele colectate pe server rămân).
+Pe server, config/entities.yaml are toți creatorii, dar cei neconfirmați se caută doar după handle, cu context de
+rețele sociale: serverul de știri nu poate colecta articole pentru un nume ghicit. Cu --config-only se scrie doar config/ (datele colectate pe server rămân).
 """
 import json, os, re, shutil, sys
 
@@ -16,9 +16,28 @@ BARE = {"Șelaru", "Selaru", "Şelaru"}
 
 shutil.copytree(f"{src}/config", f"{out}/config")
 head, _, body = ents.partition("\nentities:\n")
-blocks = re.split(r"\n(?=  - id: )", "\n" + body)
-keep = [b.strip("\n") for b in blocks if (m := re.match(r"\s*- id: (\S+)", b)) and m.group(1) in confirmed]
-open(f"{out}/config/entities.yaml", "w", encoding="utf-8", newline="\n").write(head + "\nentities:\n" + "\n\n".join(keep) + "\n")
+blocks = [b.strip("\n") for b in re.split(r"\n(?=  - id: )", "\n" + body) if b.strip()]
+# Toți creatorii apar în Presă. Cei fără nume de presă confirmat se caută pe server doar după handle și doar în articole
+# despre rețele sociale: un nume ghicit („Alexandru Bălan”) ar aduce știri despre altcineva.
+CONTEXT = "['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']"
+def guarded(block):
+    eid = re.match(r"\s*- id: (\S+)", block).group(1)
+    if eid in confirmed:
+        # nici la un nume confirmat, un singur cuvânt (un nume de familie ca „Șelaru”) nu e lăsat fără context
+        if re.search(r"\n    requires_context: \[\]", block):
+            name = (re.search(r"\n    display_name: '([^']*)'", block) or re.search(r"- id: (\S+)", block)).group(1).lower()
+            handle = (re.search(r"\n    handle: '([^']+)'", block) or re.search(r"- id: (\S+)", block)).group(1).lower()
+            def keep(alias):
+                a = alias.strip("'").lower().lstrip("@")
+                return " " in a or a in (name, handle)
+            block = re.sub(r"\n    aliases: \[(.*)\]", lambda m: "\n    aliases: [" + ", ".join(x for x in re.findall(r"'[^']*'", m.group(1)) if keep(x)) + "]", block)
+        return block
+    handle = (re.search(r"\n    handle: '([^']+)'", block) or re.search(r"- id: (\S+)", block)).group(1)
+    block = re.sub(r"\n    aliases: .*", f"\n    aliases: ['{handle}', '@{handle}']", block)
+    block = re.sub(r"\n    query_terms: .*", f"\n    query_terms: ['\"{handle}\"']", block)
+    block = re.sub(r"\n    requires_context: .*", f"\n    requires_context: {CONTEXT}", block)
+    return block
+open(f"{out}/config/entities.yaml", "w", encoding="utf-8", newline="\n").write(head + "\nentities:\n" + "\n\n".join(map(guarded, blocks)) + "\n")
 if config_only:
     print(f"config only; confirmed: {' '.join(sorted(confirmed))}")
     sys.exit(0)

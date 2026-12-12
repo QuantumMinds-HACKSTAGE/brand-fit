@@ -19,6 +19,23 @@ export const GRAPHQL_WS_URL = process.env.NEXT_PUBLIC_GRAPHQL_WS_URL ?? absolute
  * Clientul și schimbul SSR. Pe server, paginile aduc datele dinainte (lib/ssr.ts) și le pun în `ssr` (app/providers.tsx,
  * Seed); în browser aceleași date servesc prima randare, ca HTML-ul de pe server și cel din browser să fie identice.
  */
+/**
+ * fetch cu răbdare: cât timp API-ul repornește (o publicare nouă, 1–3 s), nginx răspunde 502 sau conexiunea cade.
+ * Cererea se reîncearcă de câteva ori, pe la 0,5–4 s, înainte să apară „Ceva nu a mers”.
+ */
+const patientFetch: typeof fetch = async (input, init) => {
+  for (let attempt = 0; ; attempt++) {
+    const last = attempt >= 6 || init?.signal?.aborted;
+    try {
+      const res = await fetch(input, init);
+      if (last || ![502, 503, 504].includes(res.status)) return res;
+    } catch (e) {
+      if (last) throw e;
+    }
+    await new Promise((r) => setTimeout(r, Math.min(4000, 500 * 2 ** attempt)));
+  }
+};
+
 export function makeClient(): { client: Client; ssr: ReturnType<typeof ssrExchange> } {
   const browser = typeof window !== "undefined";
   const ssr = ssrExchange({ isClient: browser });
@@ -52,7 +69,7 @@ export function makeClient(): { client: Client; ssr: ReturnType<typeof ssrExchan
   // POST pentru toate operațiile: serverul prototip (apps/api/src/proto/http.ts) nu acceptă GET pe /graphql.
   // cache-first: o pagină deja văzută nu mai cere datele din nou; mutațiile invalidează rezultatele cu aceleași tipuri,
   // iar monitorizarea reface explicit query-urile (useRefetchOnActivity, network-only).
-  return { client: new Client({ url: GRAPHQL_URL, exchanges, requestPolicy: "cache-first", preferGetMethod: false }), ssr };
+  return { client: new Client({ url: GRAPHQL_URL, exchanges, requestPolicy: "cache-first", preferGetMethod: false, ...(browser && { fetch: patientFetch }) }), ssr };
 }
 
 export type { SSRData };

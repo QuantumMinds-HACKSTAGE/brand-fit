@@ -2,7 +2,8 @@
 
 // Un punct pentru fiecare clip, la data lui. Scara e logaritmică: un clip viral nu le turtește pe celelalte.
 // Culoarea arată siguranța semnalului, iar punctul gol pe dinăuntru eticheta de reclamă, ca să nu mai ceară o culoare.
-// Rotița mouse-ului mărește axa timpului în jurul cursorului (axa vizualizărilor rămâne fixă, ca punctele să nu sară).
+// Rotița mouse-ului mărește axa timpului în jurul cursorului, iar mărit, graficul se trage stânga–dreapta cu mouse-ul
+// (axa vizualizărilor rămâne fixă, ca punctele să nu sară).
 
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { fmtCount, fmtDate } from "@/lib/format";
@@ -93,6 +94,9 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
       const t0 = clamp(at - fraction * span, domain.t0, domain.t1 - span);
       return { t0, t1: t0 + span };
     });
+  // tragerea cu mouse-ul: unde a început, ce interval era atunci și dacă s-a mișcat destul ca să nu fie click
+  const drag = useRef<{ x: number; t0: number; t1: number; moved: boolean } | null>(null);
+  const [dragging, setDragging] = useState(false);
   const zoomRef = useRef(zoomAt);
   zoomRef.current = zoomAt;
 
@@ -127,7 +131,33 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
     });
     return best < 0 ? null : best;
   };
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType !== "touch" && e.button === 0 && zoom) {
+      drag.current = { x: e.clientX, t0: zoom.t0, t1: zoom.t1, moved: false };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    onMove(e);
+  };
+  const onUp = (e: PointerEvent) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    // click-ul de după o tragere nu deschide clipul
+    if (drag.current?.moved) setTimeout(() => (drag.current = null), 0);
+    else drag.current = null;
+    setDragging(false);
+  };
   const onMove = (e: PointerEvent) => {
+    const d = drag.current;
+    if (d && e.buttons & 1) {
+      const dx = e.clientX - d.x;
+      if (!d.moved && Math.abs(dx) < 4) return;
+      d.moved = true;
+      if (!dragging) setDragging(true);
+      setActive(null);
+      const span = d.t1 - d.t0;
+      const t0 = clamp(d.t0 - (dx / (width - m.left - m.right)) * span, domain.t0, domain.t1 - span);
+      setZoom({ t0, t1: t0 + span });
+      return;
+    }
     touch.current = e.pointerType === "touch";
     if (touch.current) {
       const hit = nearest(e, 80);
@@ -143,6 +173,12 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
     else if (e.key === "+" || e.key === "=") zoomAt(0.6, 0.5);
     else if (e.key === "-" || e.key === "_") zoomAt(1 / 0.6, 0.5);
     else if (e.key === "0") setZoom(null);
+    else if ((e.key === "PageUp" || e.key === "PageDown") && zoom) {
+      // tastatura: o jumătate de interval înapoi sau înainte
+      const span = zoom.t1 - zoom.t0;
+      const t0 = clamp(zoom.t0 + (e.key === "PageDown" ? 0.5 : -0.5) * span, domain.t0, domain.t1 - span);
+      setZoom({ t0, t1: t0 + span });
+    }
     else if (e.key === "Enter" && active != null) open(points[active].id);
     else return;
     e.preventDefault();
@@ -151,7 +187,7 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
   const p = active != null ? points[active] ?? null : null;
   const best = points[top] ?? null;
   const medY = yOf(med);
-  const summary = `Vizualizări pe clip, ${count(clips.length, "clip", "clipuri")}. Mediana ${fmtCount(med)}${best ? `, cel mai văzut ${fmtCount(best.views)}` : ""}. Săgețile trec de la un clip la altul, Enter îl deschide; rotița mouse-ului sau + și − măresc axa timpului, 0 o readuce întreagă.`;
+  const summary = `Vizualizări pe clip, ${count(clips.length, "clip", "clipuri")}. Mediana ${fmtCount(med)}${best ? `, cel mai văzut ${fmtCount(best.views)}` : ""}. Săgețile trec de la un clip la altul, Enter îl deschide; rotița mouse-ului sau + și − măresc axa timpului, iar mărit, graficul se trage cu mouse-ul sau cu PageUp și PageDown; 0 îl readuce întreg.`;
 
   return (
     <div>
@@ -159,6 +195,7 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
         <div className="mb-1 flex items-center justify-end gap-3 text-xs text-muted">
           <span className="tabular-nums">
             {dayFmt.format(zoom.t0)} – {dayFmt.format(zoom.t1)}, {count(points.length, "clip", "clipuri")}
+            <span className="max-md:hidden">. Trage graficul ca să te muți în timp</span>
           </span>
           <button onClick={() => setZoom(null)} className="min-h-8 rounded-full bg-wash px-3 font-medium text-ink hover:bg-line">
             Tot intervalul
@@ -173,11 +210,13 @@ export function ViewsChart({ clips, domain }: { clips: Clip[]; domain: Domain })
             aria-label={summary}
             tabIndex={0}
             className="absolute inset-0 rounded-sm"
-            style={{ touchAction: "pan-y", cursor: p ? "pointer" : "default" }}
-            onPointerDown={onMove}
+            style={{ touchAction: "pan-y", cursor: dragging ? "grabbing" : p ? "pointer" : zoom ? "grab" : "default" }}
+            onPointerDown={onDown}
             onPointerMove={onMove}
-            onPointerLeave={() => !touch.current && setActive(null)}
-            onClick={() => p && !touch.current && open(p.id)}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            onPointerLeave={() => !touch.current && !drag.current && setActive(null)}
+            onClick={() => p && !touch.current && !drag.current?.moved && open(p.id)}
             onKeyDown={onKey}
             onBlur={() => !touch.current && setActive(null)}
           >

@@ -1,7 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { setSignalFilter } from "@/components/creator/signalFilter";
+import { setSignalFilter, useSignalFilter } from "@/components/creator/signalFilter";
 import { categoryLabel, TONE_HEX } from "@/lib/flags";
 import { plural } from "./model";
 
@@ -10,7 +9,7 @@ type Count = { category: string; clips: number; toCheck: number };
 /** Semnalele pe categorii: ce e confirmat și ce e de verificat stau pe coloane separate, ca să nu se adune. */
 export function FlagStats({ counts, reviewed, total }: { counts: Count[]; reviewed: number; total: number }) {
   // click pe numele unei categorii: grila de clipuri arată doar clipurile cu ea
-  const active = useSearchParams().get("semnal");
+  const active = useSignalFilter();
   const rows = [...counts].sort((a, b) => b.clips - a.clips || b.toCheck - a.toCheck);
   const max = Math.max(1, ...rows.map((r) => r.clips + r.toCheck));
   // un singur clip trebuie să se vadă și lângă o categorie cu zeci

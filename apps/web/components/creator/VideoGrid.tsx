@@ -2,7 +2,6 @@
 
 // Clipurile unui influencer, 30 pe pagină, cele mai controversate întâi. Steagul din colț spune treapta semnalului, nu un scor.
 
-import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useClient, useQuery } from "urql";
 import { ArrowIcon } from "@/components/icons";
@@ -10,7 +9,7 @@ import { ErrorBox } from "@/components/ui";
 import { FlagMark } from "@/components/video/icons";
 import { metric } from "@/components/video/lib";
 import { CreatorTopDocument, CreatorVideosDocument, type CreatorVideosQuery, type VideoOrder } from "@/gql/graphql";
-import { setSignalFilter } from "./signalFilter";
+import { setSignalFilter, useSignalFilter } from "./signalFilter";
 import { categoryLabel, flagTone, fmtTime } from "@/lib/flags";
 import { fmtCount, fmtDate } from "@/lib/format";
 import { mediaUrl } from "@/lib/media";
@@ -28,7 +27,7 @@ export function VideoGrid({ influencerId }: { influencerId: string }) {
   const [order, setOrder] = useState<VideoOrder>("CONTROVERSY");
   const [page, setPage] = useState(0);
   // semnalul ales din coloana laterală („Semnale în clipuri”): grila arată doar clipurile cu el
-  const category = useSearchParams().get("semnal");
+  const category = useSignalFilter();
   const [seen, setSeen] = useState(category);
   if (seen !== category) {
     setSeen(category);

@@ -2,7 +2,7 @@
 // modulului, ca gruparea pe știri și nota de ton să fie exact cele din interfața lui (news-ingestion/CLAUDE.md).
 // Nota de ton e tonul cuvintelor, nu verdict și nu risc: nu intră în niciun scor (decizii.md).
 
-import { readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { ArticleSignals } from "../../../../news-ingestion/src/schema.js";
 
@@ -70,8 +70,48 @@ const decode = (s: string) =>
     e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (NAMED[e] ?? m),
   );
 
-/** Toți creatorii modulului, cei cu mai multe știri despre ei primii (ca în interfața lui Costi). */
+/**
+ * Amprenta datelor de presă: mărimea și ora fiecărui fișier cu articole, a analizei de ton și a listei de creatori.
+ * Se schimbă doar când serverul de știri scrie ceva, deci lista se recalculează doar atunci.
+ */
+async function pressSignature(): Promise<string> {
+  const { STORE_ROOT, analysisFile, configFile } = await news();
+  const parts: string[] = [];
+  const mark = async (p: string) => {
+    try {
+      const s = await stat(p);
+      parts.push(`${p}:${s.size}:${s.mtimeMs}`);
+    } catch {
+      parts.push(`${p}:-`);
+    }
+  };
+  await Promise.all([mark(join(STORE_ROOT, analysisFile.signals)), mark(configFile.entities)]);
+  const root = join(STORE_ROOT, "articles");
+  for (const dir of await readdir(root).catch(() => [] as string[])) {
+    for (const f of await readdir(join(root, dir)).catch(() => [] as string[])) await mark(join(root, dir, f));
+  }
+  return parts.sort().join("|");
+}
+
+let cached: { sig: string; value: Promise<PressCreatorData[]> } | null = null;
+
+/**
+ * Lista de presă, păstrată cât timp datele nu se schimbă: calculul durează 1–8 s, iar serverul face un singur lucru
+ * odată, deci fără cache fiecare vizită pe Presă îi ținea în loc pe ceilalți vizitatori.
+ */
 export async function pressCreators(): Promise<PressCreatorData[]> {
+  const sig = await pressSignature();
+  if (cached?.sig === sig) return cached.value;
+  const value = computePressCreators();
+  cached = { sig, value };
+  value.catch(() => {
+    if (cached?.value === value) cached = null;
+  });
+  return value;
+}
+
+/** Toți creatorii modulului, cei cu mai multe știri despre ei primii (ca în interfața lui Costi). */
+async function computePressCreators(): Promise<PressCreatorData[]> {
   const { loadConfig, STORE_ROOT, analysisFile, articlesFor, toClusters, creatorTone, toneFor } = await news();
   const [config, signals] = await Promise.all([loadConfig(), signalsById(join(STORE_ROOT, analysisFile.signals))]);
   const out: PressCreatorData[] = [];
@@ -196,3 +236,6 @@ async function collect(c: PressCollectionData) {
     c.finishedAt = new Date().toISOString();
   }
 }
+
+// la pornire, lista se calculează din timp: primul vizitator al paginii Presă nu mai așteaptă
+setTimeout(() => void pressCreators().catch(() => {}), 3000);

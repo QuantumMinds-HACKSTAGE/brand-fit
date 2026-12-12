@@ -1,0 +1,11 @@
+# Din 3 în 3 ore; o rundă ratată (server oprit) se face la pornire.
+[Unit]
+Description=Brand-Fit: știri noi din 3 în 3 ore
+
+[Timer]
+OnCalendar=*-*-* 00/3:15:00
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
