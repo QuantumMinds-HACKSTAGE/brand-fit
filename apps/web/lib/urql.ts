@@ -37,5 +37,6 @@ export function makeClient(): Client {
       }),
     ];
   }
-  return new Client({ url: GRAPHQL_URL, exchanges, requestPolicy: "cache-and-network" });
+  // POST pentru toate operațiile: serverul prototip (apps/api/src/proto/http.ts) nu acceptă GET pe /graphql.
+  return new Client({ url: GRAPHQL_URL, exchanges, requestPolicy: "cache-and-network", preferGetMethod: false });
 }
