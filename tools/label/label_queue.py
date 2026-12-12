@@ -192,7 +192,9 @@ def cut_context(bid: str, items: list[dict]) -> None:
         for name, off in CONTEXT_OFFSETS:
             # detect.py samples with ffmpeg's fps filter, whose frame k is taken from about half
             # a step after second k / fps: the frame it stored as `peak` is really this much later.
-            t = it["peak"] + 0.5 / (it.get("fps") or 0.5) + off
+            # Detectors that store the exact time of their frame say so with `peak_exact`.
+            lag = 0.0 if it.get("peak_exact") else 0.5 / (it.get("fps") or 0.5)
+            t = it["peak"] + lag + off
             if t < 0 or (it.get("duration") and t > it["duration"]):
                 continue
             jobs.append((it, name, out / f"{it['id']}_{name}.jpg",
@@ -213,7 +215,33 @@ def cut_context(bid: str, items: list[dict]) -> None:
         list(pool.map(cut, jobs))
 
 
-def cmd_claim(labeler: str, n: int, categories: set[str] | None, context: bool) -> None:
+def ordered_candidates(categories: set[str] | None, detector: str | None):
+    """(path, doc, detection) of every open candidate. Candidates with a `review_priority`
+    (detect3 sets one: the likeliest first) come first, highest priority first; then the
+    others, newest clip first, as before."""
+    ranked, rest = [], []
+    for path in detection_files():
+        doc = load(path)
+        if not doc:
+            continue
+        for d in doc["detections"]:
+            if d.get("status") != "candidate" or "id" not in d:
+                continue
+            if categories and d.get("category") not in categories:
+                continue
+            if detector and not str(d.get("detector") or "").startswith(detector):
+                continue
+            pr = d.get("review_priority")
+            if isinstance(pr, (int, float)):
+                ranked.append((-pr, len(ranked), path, doc, d))
+            else:
+                rest.append((path, doc, d))
+    ranked.sort(key=lambda r: (r[0], r[1]))
+    return [(p, doc, d) for _, _, p, doc, d in ranked] + rest
+
+
+def cmd_claim(labeler: str, n: int, categories: set[str] | None, context: bool,
+              detector: str | None = None) -> None:
     n = max(1, min(n, MAX_BATCH))
     now = time.time()
     bid = f"{labeler}-{time.strftime('%m%d-%H%M%S', time.gmtime(now))}-{secrets.token_hex(2)}"
@@ -225,39 +253,30 @@ def cmd_claim(labeler: str, n: int, categories: set[str] | None, context: bool) 
             for i in info["ids"]:
                 held[i] = b
         touched: set[str] = set()
-        for path in detection_files():
+        for path, doc, d in ordered_candidates(categories, detector):
             if len(items) >= n:
                 break
-            doc = load(path)
-            if not doc:
-                continue
-            for d in doc["detections"]:
-                if len(items) >= n:
-                    break
-                if d.get("status") != "candidate" or "id" not in d:
+            holder = held.get(d["id"])
+            if holder:
+                if now - batches[holder]["claimed_at"] < STALE:
                     continue
-                if categories and d.get("category") not in categories:
-                    continue
-                holder = held.get(d["id"])
-                if holder:
-                    if now - batches[holder]["claimed_at"] < STALE:
-                        continue
-                    batches[holder]["ids"].remove(d["id"])      # stale: take it over
-                    batches[holder].setdefault("expired", []).append(d["id"])
-                    touched.add(holder)
-                platform, handle, vid = path.parts[-3], path.parts[-2], path.stem
-                text, note = transcript_window(platform, handle, vid, d.get("start", 0), d.get("end", 0))
-                items.append({
-                    "id": d["id"], "video_id": vid, "platform": platform, "handle": handle,
-                    "category": d.get("category"), "detector": d.get("detector"),
-                    "prompt": d.get("prompt"), "score": d.get("score"),
-                    "start": d.get("start"), "end": d.get("end"), "peak": d.get("peak"),
-                    "duration": doc.get("duration"), "fps": doc.get("fps"),
-                    "frame": d.get("frame"), "box": d.get("box"), "ocr_text": d.get("text"),
-                    "caption": caption_of(platform, handle, vid),
-                    "transcript": text, "transcript_note": note,
-                    "file": str(path.relative_to(ROOT)),
-                })
+                batches[holder]["ids"].remove(d["id"])      # stale: take it over
+                batches[holder].setdefault("expired", []).append(d["id"])
+                touched.add(holder)
+            platform, handle, vid = path.parts[-3], path.parts[-2], path.stem
+            text, note = transcript_window(platform, handle, vid, d.get("start", 0), d.get("end", 0))
+            items.append({
+                "id": d["id"], "video_id": vid, "platform": platform, "handle": handle,
+                "category": d.get("category"), "detector": d.get("detector"),
+                "prompt": d.get("prompt"), "score": d.get("score"),
+                "start": d.get("start"), "end": d.get("end"), "peak": d.get("peak"),
+                "peak_exact": bool(d.get("peak_exact")),
+                "duration": doc.get("duration"), "fps": doc.get("fps"),
+                "frame": d.get("frame"), "box": d.get("box"), "ocr_text": d.get("text"),
+                "caption": caption_of(platform, handle, vid),
+                "transcript": text, "transcript_note": note,
+                "file": str(path.relative_to(ROOT)),
+            })
         for b in touched:
             save_batch(b, batches[b])
         if items:
@@ -502,6 +521,7 @@ def main() -> None:
     c.add_argument("n", type=int)
     c.add_argument("--category", default="", help="only these categories, comma separated")
     c.add_argument("--no-context", action="store_true", help="do not cut the larger frames from the video")
+    c.add_argument("--detector", default="", help="only candidates whose detector name starts with this")
     s = sub.add_parser("submit")
     s.add_argument("labeler")
     sub.add_parser("status")
@@ -514,7 +534,9 @@ def main() -> None:
         cats = {x.strip() for x in a.category.split(",") if x.strip()} or None
         if cats and cats - set(CATEGORIES):
             die(f"unknown category {sorted(cats - set(CATEGORIES))}; known: {', '.join(CATEGORIES)}")
-        cmd_claim(a.labeler, a.n, cats, not a.no_context)
+        if a.detector and not NAME_RE.match(a.detector):
+            die("--detector: letters, digits, . _ - only")
+        cmd_claim(a.labeler, a.n, cats, not a.no_context, a.detector or None)
     elif a.cmd == "submit":
         cmd_submit(a.labeler)
     elif a.cmd == "replay":

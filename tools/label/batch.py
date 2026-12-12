@@ -93,6 +93,10 @@ def cmd_fetch(a) -> None:
         cmd += f" --category {a.category}"
     if a.no_context:
         cmd += " --no-context"
+    if a.detector:
+        if not NAME_RE.match(a.detector):
+            fail("--detector: letters, digits, . _ - only")
+        cmd += f" --detector {a.detector}"
     r = ssh(cmd)
     if r.returncode != 0:
         fail("claim failed: " + r.stderr.decode("utf-8", "replace").strip())
@@ -206,6 +210,7 @@ def main() -> None:
     f.add_argument("-n", type=int, default=20)
     f.add_argument("--category", default="", help="only these categories, comma separated")
     f.add_argument("--no-context", action="store_true", help="only the detector's frame, no larger frames")
+    f.add_argument("--detector", default="", help="only candidates whose detector name starts with this (e.g. d3)")
     f.add_argument("--out", default=str(OUT))
     f.set_defaults(fn=cmd_fetch)
     s = sub.add_parser("submit", help="send verdicts.json of a batch folder")
