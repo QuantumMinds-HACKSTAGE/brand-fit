@@ -1,0 +1,231 @@
+# Copiată din doc/02-contracte-api-si-date.md. Orice schimbare se face întâi acolo, apoi `pnpm codegen`.
+
+scalar DateTime
+scalar JSON
+
+enum Platform { TIKTOK INSTAGRAM YOUTUBE }
+enum DossierStatus { ARE_INFORMATII FARA_INFORMATII }
+enum CriterionSource { LLM COMPUTED }
+enum InteractionType { CO_APPEARANCE DUET_STITCH MENTION SHARED_SOUND SHARED_BRAND }
+enum Severity { MARE MEDIE INFORMATIV }
+enum RunTrigger { SCHEDULE MANUAL_ALL MANUAL_ONE }
+enum RunStatus { RUNNING DONE FAILED }
+
+type Criterion {
+  id: ID!
+  name: String!
+  question: String!
+  type: String!                 # text | scale | list | flags
+  source: CriterionSource!
+  defaultWeight: Float!
+  isRisk: Boolean!
+}
+
+type Influencer {
+  id: ID!
+  handle: String!
+  platform: Platform!
+  displayName: String
+  inRoster: Boolean!
+  isAnalyzed: Boolean!
+  followers: Float
+  metrics: InfluencerMetrics
+  dossier: [DossierEntry!]!
+  dossierSummary: String        # paragraful de sinteză din 05
+  neighbors(minWeight: Float = 0.1): [Edge!]!
+  videos(limit: Int = 30): [Video!]!
+  alerts(unread: Boolean): [Alert!]!
+  score(campaignId: ID!): ScoreResult
+}
+
+type InfluencerMetrics {
+  medianViews: Float
+  engagementRate: Float
+  growth: Float
+  postsPerWeek: Float
+  anomalyScore: Float
+}
+
+type Video {
+  id: ID!
+  url: String!
+  postedAt: DateTime!
+  caption: String
+  soundTitle: String
+  metrics: JSON!
+  processed: Boolean!
+  influencer: Influencer!
+}
+
+type Evidence {
+  video: Video!
+  quote: String!
+}
+
+type DossierEntry {
+  criterion: Criterion!
+  status: DossierStatus!
+  summary: String
+  text: String!                 # textul randat, inclusiv „Nu sunt informații despre X.”
+  value: JSON
+  confidence: Float!
+  evidence: [Evidence!]!
+  updatedAt: DateTime!
+}
+
+type Interaction {
+  type: InteractionType!
+  source: String!               # metadata | llm
+  ts: DateTime!
+  evidenceText: String
+  video: Video!
+}
+
+type Edge {
+  source: Influencer!
+  target: Influencer!
+  weight: Float!
+  affinity: Float!
+  breakdown: JSON!
+  penalizing(campaignId: ID!): Boolean!
+  interactions: [Interaction!]!
+}
+
+type GraphNode {
+  id: ID!
+  handle: String!
+  platform: Platform!
+  inRoster: Boolean!
+  isAnalyzed: Boolean!
+  followers: Float
+  score: Float                  # doar când graph() primește campaignId
+  risk: Float
+  unreadAlerts: Int!
+}
+
+type GraphEdge {
+  source: ID!
+  target: ID!
+  weight: Float!
+  affinity: Float!
+  penalizing: Boolean!          # false când graph() nu primește campaignId
+}
+
+type Graph {
+  nodes: [GraphNode!]!
+  edges: [GraphEdge!]!
+}
+
+type ScoreResult {
+  influencer: Influencer!
+  fit: Float!
+  risk: Float!
+  penalty: Float!
+  score: Float!
+  unverified: [String!]!
+  explanation: JSON!            # ScoreResult.explanation din secțiunea JSON
+}
+
+type Team {
+  members: [ScoreResult!]!
+  internalEdges: [GraphEdge!]!
+  objective: Float!
+}
+
+type Campaign {
+  id: ID!
+  name: String!
+  brief: String!
+  parsed: JSON!                 # ParsedBrief
+  lambda: Float!
+  active: Boolean!
+  createdAt: DateTime!
+  scores(limit: Int = 50): [ScoreResult!]!   # sortate descrescător după score
+  team(k: Int = 4): Team
+}
+
+type MonitoringRun {
+  id: ID!
+  trigger: RunTrigger!
+  status: RunStatus!
+  startedAt: DateTime!
+  finishedAt: DateTime
+  accountsChecked: Int!
+  newVideos: Int!
+  alertsCreated: Int!
+  reportMd: String
+  errors: JSON!
+}
+
+type Alert {
+  id: ID!
+  run: MonitoringRun
+  influencer: Influencer!
+  campaign: Campaign
+  type: String!                 # tipurile din 10-monitorizare.md
+  severity: Severity!
+  title: String!
+  details: JSON!
+  videos: [Video!]!
+  createdAt: DateTime!
+  readAt: DateTime
+}
+
+type ScoreChange {
+  campaignId: ID!
+  influencerId: ID!
+  before: Float!
+  after: Float!
+}
+
+type ProcessResult {
+  dossierChanges: JSON!
+  newInteractions: [Interaction!]!
+  edgeChanges: JSON!
+  scoreChanges: [ScoreChange!]!
+}
+
+type RunStarted { run: MonitoringRun!, accountsTotal: Int! }
+type RunProgress { runId: ID!, accountsChecked: Int!, newVideos: Int! }
+type AlertCreated { alert: Alert! }
+type RunFinished { run: MonitoringRun! }
+
+union MonitoringEvent = RunStarted | RunProgress | AlertCreated | ScoreChange | RunFinished
+
+input CriterionInput {
+  name: String!
+  question: String!
+  type: String!
+  source: CriterionSource!
+  defaultWeight: Float!
+  isRisk: Boolean!
+}
+
+type Query {
+  criteria: [Criterion!]!
+  influencers(inRoster: Boolean): [Influencer!]!
+  influencer(id: ID!): Influencer
+  graph(minWeight: Float = 0.1, campaignId: ID): Graph!
+  edge(source: ID!, target: ID!): Edge
+  campaigns(active: Boolean): [Campaign!]!
+  campaign(id: ID!): Campaign
+  monitoringRuns(limit: Int = 10): [MonitoringRun!]!
+  monitoringRun(id: ID!): MonitoringRun
+  alerts(unread: Boolean, campaignId: ID, limit: Int = 50): [Alert!]!
+}
+
+type Mutation {
+  updateCriterion(id: ID!, input: CriterionInput!): Criterion!
+  createCampaign(name: String!, brief: String!): Campaign!      # parsează brief-ul cu LLM
+  updateCampaignParsed(id: ID!, parsed: JSON!): Campaign!       # corectura omului, validată cu zod
+  setCampaignActive(id: ID!, active: Boolean!): Campaign!
+  scoreCampaign(id: ID!): [ScoreResult!]!
+  processVideo(id: ID!): ProcessResult!
+  refreshInfluencer(id: ID!): MonitoringRun!                    # rulează în fundal, progresul vine pe subscription
+  runMonitoring: MonitoringRun!                                 # toate conturile, în fundal
+  markAlertRead(id: ID!): Alert!
+}
+
+type Subscription {
+  monitoringEvents: MonitoringEvent!
+}

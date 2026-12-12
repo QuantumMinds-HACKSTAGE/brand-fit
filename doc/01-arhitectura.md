@@ -189,7 +189,7 @@ brand-fit/
 
 Un singur VPS rulează tot prin `infra/docker-compose.yml`: Postgres, API-ul, site-ul și Caddy, care face HTTPS automat pe domeniu și trimite mai departe și conexiunile WebSocket pentru subscriptions. Un VPS cu 4 vCPU și 8 GB RAM ajunge pentru setul de demo; ffmpeg este partea cea mai grea, iar `p-queue` limitează câte procese rulează simultan. Folderul `data/` este un volum pe disc. La circa 1.000 de clipuri, trebuie prevăzuți aproximativ 10 GB.
 
-**DE COMPLETAT** IP-ul, domeniul și cine are acces SSH. Cheile API stau doar în `.env` pe server, niciodată în git.
+IP-ul, domeniul, specificațiile și lista cheilor SSH sunt în [11-infrastructura.md](11-infrastructura.md). Serverul real are 16 vCPU și 61 GB RAM, fără GPU. Cheile API stau doar în `.env` pe server, niciodată în git.
 
 Deploy: `git pull` pe server, apoi `docker compose -f infra/docker-compose.yml up -d --build`. Migrațiile rulează la pornirea API-ului (`drizzle-kit migrate`).
 

@@ -1,0 +1,332 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo } from "react";
+import { useMutation, useQuery } from "urql";
+import {
+  InfluencerPageDocument,
+  ProcessVideoDocument,
+  RefreshInfluencerDocument,
+  type InfluencerPageQuery,
+  type ProcessVideoMutation,
+} from "@/gql/graphql";
+import { useActivity, useRefetchOnActivity } from "@/components/activity/ActivityContext";
+import { ScoreExplanation } from "@/components/campaigns/ScoreExplanation";
+import { DossierView } from "@/components/dossier/DossierView";
+import { Button, Card, ErrorBox, Loading, Pill, ScoreBar, SeverityBadge, LiveScore, useCriteriaNames } from "@/components/ui";
+import { ALERT_TYPE_LABEL, INTERACTION_LABEL, PLATFORM_LABEL, fmtAgo, fmtCount, fmtDate, fmtPct, fmtScore } from "@/lib/format";
+
+export default function Page() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <InfluencerPage />
+    </Suspense>
+  );
+}
+
+type Inf = NonNullable<InfluencerPageQuery["influencer"]>;
+
+function handlesOf(inf: Inf | null | undefined) {
+  const m = new Map<string, string>();
+  if (!inf) return m;
+  m.set(inf.id, inf.handle);
+  for (const n of inf.neighbors) {
+    m.set(n.source.id, n.source.handle);
+    m.set(n.target.id, n.target.handle);
+  }
+  return m;
+}
+
+function InfluencerPage() {
+  const { id } = useParams<{ id: string }>();
+  const sp = useSearchParams();
+  const router = useRouter();
+  const alertId = sp.get("alert");
+
+  const [{ data, fetching, error }, refetch] = useQuery({
+    query: InfluencerPageDocument,
+    variables: { id, campaignId: sp.get("campaign") ?? "", hasCampaign: !!sp.get("campaign") },
+  });
+  useRefetchOnActivity(refetch);
+
+  // fără campanie în URL: prima campanie activă, ca scorul să fie vizibil
+  const campaigns = data?.campaigns ?? [];
+  const campaignId = sp.get("campaign") ?? campaigns[0]?.id ?? null;
+  useEffect(() => {
+    if (sp.get("campaign") || !campaignId) return;
+    const p = new URLSearchParams(sp.toString());
+    p.set("campaign", campaignId);
+    router.replace(`/influencer/${id}?${p}`);
+  }, [sp, campaignId, id, router]);
+
+  const inf = data?.influencer;
+  const alert = inf?.alerts.find((a) => a.id === alertId);
+  const highlight = useMemo(() => {
+    const ids = (alert?.details as { criterion_ids?: string[] } | undefined)?.criterion_ids;
+    return new Set(ids ?? []);
+  }, [alert]);
+  const videoUrls = useMemo(() => new Map((inf?.videos ?? []).map((v) => [v.id, v.url])), [inf]);
+  const handles = useMemo(() => handlesOf(inf), [inf]);
+
+  if (fetching && !data) return <Loading />;
+  if (error) return <div className="p-6"><ErrorBox error={error} /></div>;
+  if (!inf) return <p className="p-6 text-slate-500">Influencerul nu există.</p>;
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-5 p-6">
+      <Header inf={inf} campaignId={campaignId} campaigns={campaigns} onCampaign={(c) => {
+        const p = new URLSearchParams(sp.toString());
+        p.set("campaign", c);
+        router.replace(`/influencer/${id}?${p}`);
+      }} />
+
+      {alert && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm">
+          <SeverityBadge severity={alert.severity} />
+          <span className="font-medium text-slate-900">{alert.title}</span>
+          <span className="text-slate-500">{fmtAgo(alert.createdAt)}</span>
+          {alert.videos.map((v, i) => (
+            <a key={v.id} href={v.url} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
+              clip {i + 1} ↗
+            </a>
+          ))}
+        </div>
+      )}
+
+      {!inf.isAnalyzed ? (
+        <Card>
+          <p className="text-sm text-slate-600">
+            Cont extern, neanalizat: apare doar în mențiunile sau colaborările altor influenceri. Nu are dosar, iar riscul lui este necunoscut, nu zero.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <DossierView summary={inf.dossierSummary} entries={inf.dossier} highlight={highlight} />
+          <div className="space-y-5">
+            {campaignId && inf.score && (
+              <Card title="Scor pentru campanie" actions={<span className="text-2xl font-semibold"><LiveScore campaignId={campaignId} influencerId={inf.id} score={inf.score.score} /></span>}>
+                <ScoreExplanation result={inf.score} handles={handles} videoUrls={videoUrls} />
+              </Card>
+            )}
+            <Metrics inf={inf} />
+            <Neighbors inf={inf} />
+            <Alerts inf={inf} />
+            <Videos inf={inf} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Header({ inf, campaignId, campaigns, onCampaign }: { inf: Inf; campaignId: string | null; campaigns: { id: string; name: string }[]; onCampaign: (id: string) => void }) {
+  const { run } = useActivity();
+  const [refreshing, refresh] = useMutation(RefreshInfluencerDocument);
+  const [processing, processVideo] = useMutation(ProcessVideoDocument);
+  const pending = inf.videos.filter((v) => !v.processed).sort((a, b) => a.postedAt.localeCompare(b.postedAt));
+  const busy = run?.status === "RUNNING";
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <Link href="/" className="text-xs text-slate-500 hover:text-slate-900">← Graf</Link>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">@{inf.handle}</h1>
+          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+            {inf.displayName && <span>{inf.displayName}</span>}
+            <span>{PLATFORM_LABEL[inf.platform]}</span>
+            <span>{fmtCount(inf.followers)} followeri</span>
+            <Pill tone={inf.inRoster ? "emerald" : "slate"}>{inf.inRoster ? "roster" : "extern"}</Pill>
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {campaigns.length > 0 && (
+            <select value={campaignId ?? ""} onChange={(e) => onCampaign(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+              {campaigns.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {inf.isAnalyzed && (
+            <>
+              {pending.length > 0 && (
+                <Button variant="secondary" loading={processing.fetching} onClick={() => processVideo({ id: pending[0].id })}>
+                  Procesează clip nou ({pending.length})
+                </Button>
+              )}
+              <Button loading={refreshing.fetching} disabled={busy} onClick={() => refresh({ id: inf.id })} title="Verifică acum contul: clipuri noi, dosar, graf, scoruri">
+                {busy ? "Monitorizare în curs…" : "Actualizează"}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+      <ErrorBox error={refreshing.error ?? processing.error} />
+      {processing.data && <ProcessDiff result={processing.data.processVideo} handles={handlesOf(inf)} campaigns={campaigns} />}
+    </div>
+  );
+}
+
+/** Ce a schimbat procesarea unui clip: dosarul, interacțiunile, muchiile, scorurile (plan-graf, pasul 5). */
+function ProcessDiff({
+  result,
+  handles,
+  campaigns,
+}: {
+  result: ProcessVideoMutation["processVideo"];
+  handles: Map<string, string>;
+  campaigns: { id: string; name: string }[];
+}) {
+  const name = useCriteriaNames();
+  const h = (id: string | number) => `@${handles.get(String(id)) ?? id}`;
+  const camp = (id: string) => campaigns.find((c) => c.id === id)?.name ?? `campania ${id}`;
+  const dossier = result.dossierChanges as { criterion_id: string; action: string; item: string; quote: string }[];
+  const edges = result.edgeChanges as { source: number; target: number; before: number; after: number }[];
+  return (
+    <Card title="Clip procesat: ce s-a schimbat" className="border-amber-200">
+      <div className="grid gap-4 text-sm md:grid-cols-3">
+        <div>
+          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Dosar</h4>
+          <ul className="space-y-1">
+            {dossier.map((d, i) => (
+              <li key={i}>
+                <Pill tone={d.action === "add" ? "emerald" : "sky"}>{d.action === "add" ? "nou" : "confirmat"}</Pill>{" "}
+                <span className="font-medium">{name(d.criterion_id)}</span>: {d.item}
+                <p className="text-xs text-slate-500">{d.quote}</p>
+              </li>
+            ))}
+            {!dossier.length && <li className="text-slate-400">Nicio schimbare.</li>}
+          </ul>
+        </div>
+        <div>
+          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Graf</h4>
+          <ul className="space-y-1">
+            {result.newInteractions.map((x, i) => (
+              <li key={i}>
+                <span className="font-medium">{INTERACTION_LABEL[x.type]}</span> <span className="text-xs text-slate-500">{x.evidenceText}</span>
+              </li>
+            ))}
+            {edges.map((e, i) => (
+              <li key={`e${i}`} className="text-xs">
+                muchia {h(e.source)} ↔ {h(e.target)}: <span className="font-mono">{e.before.toFixed(2)} → <span className="font-semibold">{e.after.toFixed(2)}</span></span>
+              </li>
+            ))}
+            {!result.newInteractions.length && !edges.length && <li className="text-slate-400">Nicio relație nouă.</li>}
+          </ul>
+        </div>
+        <div>
+          <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Scoruri</h4>
+          <ul className="space-y-1 text-xs">
+            {result.scoreChanges.map((s, i) => (
+              <li key={i}>
+                {h(s.influencerId)}, {camp(s.campaignId)}:{" "}
+                <span className="font-mono">
+                  {s.before.toFixed(2)} →{" "}
+                  <span className={s.after < s.before ? "font-semibold text-rose-700" : "font-semibold text-emerald-700"}>{s.after.toFixed(2)}</span>
+                </span>
+              </li>
+            ))}
+            {!result.scoreChanges.length && <li className="text-sm text-slate-400">Fără schimbări de scor.</li>}
+          </ul>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function Metrics({ inf }: { inf: Inf }) {
+  const m = inf.metrics;
+  if (!m) return null;
+  const rows: [string, string, string?][] = [
+    ["Views mediane", fmtCount(m.medianViews)],
+    ["Engagement rate", fmtPct(m.engagementRate)],
+    ["Creștere / săptămână", fmtPct(m.growth)],
+    ["Clipuri / săptămână", m.postsPerWeek?.toFixed(1) ?? "–"],
+    ["Anomalii de engagement", fmtScore(m.anomalyScore), "Scor 0–1 calculat din abaterile față de set. Nu este o acuzație."],
+  ];
+  return (
+    <Card title="Metrici">
+      <dl className="grid grid-cols-2 gap-3">
+        {rows.map(([k, v, hint]) => (
+          <div key={k} title={hint}>
+            <dt className="text-xs text-slate-500">{k}</dt>
+            <dd className={`text-lg font-semibold tabular-nums ${k.startsWith("Anomalii") && (m.anomalyScore ?? 0) >= 0.4 ? "text-amber-700" : "text-slate-900"}`}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
+function Neighbors({ inf }: { inf: Inf }) {
+  const list = inf.neighbors.map((e) => ({ other: e.source.id === inf.id ? e.target : e.source, e }));
+  return (
+    <Card title={`Vecini în graf (${list.length})`}>
+      <ul className="space-y-2">
+        {list.map(({ other, e }) => {
+          const breakdown = e.breakdown as Record<string, number>;
+          const affinityOnly = e.weight < 0.1 && e.affinity > 0;
+          return (
+            <li key={other.id}>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <Link href={`/influencer/${other.id}`} className="font-medium text-slate-900 hover:underline">
+                  @{other.handle}
+                </Link>
+                {!other.isAnalyzed && <span className="text-[11px] text-slate-400">neanalizat</span>}
+                <span className="ml-auto font-mono text-xs text-slate-600">{affinityOnly ? `afinitate ${fmtScore(e.affinity)}` : `w ${fmtScore(e.weight)}`}</span>
+              </div>
+              <ScoreBar value={affinityOnly ? e.affinity : e.weight} color={affinityOnly ? "#cbd5e1" : "#64748b"} className="mt-1" />
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {Object.entries(breakdown)
+                  .map(([k, n]) => `${n} × ${INTERACTION_LABEL[k.toUpperCase()]?.toLowerCase() ?? k}`)
+                  .join(", ")}
+              </p>
+            </li>
+          );
+        })}
+        {!list.length && <li className="text-sm text-slate-400">Nicio relație găsită în clipuri.</li>}
+      </ul>
+    </Card>
+  );
+}
+
+function Alerts({ inf }: { inf: Inf }) {
+  if (!inf.alerts.length) return null;
+  return (
+    <Card title="Alerte">
+      <ul className="space-y-2">
+        {inf.alerts.map((a) => (
+          <li key={a.id} className={`text-sm ${a.readAt ? "opacity-70" : ""}`}>
+            <div className="flex items-center gap-2">
+              <SeverityBadge severity={a.severity} />
+              <span className="text-xs text-slate-500">{ALERT_TYPE_LABEL[a.type] ?? a.type}</span>
+              <span className="ml-auto text-[11px] text-slate-400">{fmtAgo(a.createdAt)}</span>
+            </div>
+            <p className="mt-0.5 text-slate-800">{a.title}</p>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function Videos({ inf }: { inf: Inf }) {
+  return (
+    <Card title={`Clipuri (${inf.videos.length})`}>
+      <ul className="space-y-1.5">
+        {inf.videos.slice(0, 12).map((v) => (
+          <li key={v.id} className="flex items-baseline gap-2 text-xs">
+            <a href={v.url} target="_blank" rel="noreferrer" className="shrink-0 text-sky-700 hover:underline">
+              {fmtDate(v.postedAt)} ↗
+            </a>
+            <span className="truncate text-slate-600">{v.caption}</span>
+            {!v.processed && <Pill tone="amber">neprocesat</Pill>}
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}

@@ -1,0 +1,57 @@
+# Pagina cu graful și campania (02-contracte-api-si-date.md)
+query GraphPage($campaignId: ID) {
+  graph(minWeight: 0.1, campaignId: $campaignId) {
+    nodes { id handle platform inRoster isAnalyzed followers score risk unreadAlerts }
+    edges { source target weight affinity penalizing }
+  }
+  campaigns(active: true) { id name }
+}
+
+# Panoul de campanie din dreapta grafului
+query CampaignPanel($id: ID!) {
+  campaign(id: $id) {
+    id name lambda active
+    scores(limit: 50) {
+      influencer { id handle displayName inRoster }
+      fit risk penalty score unverified explanation
+    }
+  }
+}
+
+# Echipa propusă, evidențiată în graf
+query CampaignTeam($id: ID!, $k: Int!) {
+  campaign(id: $id) {
+    id
+    team(k: $k) {
+      members { influencer { id handle } score }
+      internalEdges { source target weight affinity penalizing }
+      objective
+    }
+  }
+}
+
+# Click pe nod
+query NodePanel($id: ID!, $campaignId: ID!, $hasCampaign: Boolean!) {
+  influencer(id: $id) {
+    id handle displayName platform followers inRoster isAnalyzed dossierSummary
+    dossier { criterion { id name isRisk } status confidence }
+    score(campaignId: $campaignId) @include(if: $hasCampaign) {
+      fit risk penalty score unverified explanation
+    }
+    alerts(unread: true) { id severity title }
+  }
+}
+
+# Click pe muchie
+query EdgePanel($source: ID!, $target: ID!, $campaignId: ID!, $hasCampaign: Boolean!) {
+  edge(source: $source, target: $target) {
+    source { id handle displayName }
+    target { id handle displayName }
+    weight affinity breakdown
+    penalizing(campaignId: $campaignId) @include(if: $hasCampaign)
+    interactions {
+      type source ts evidenceText
+      video { id url postedAt caption influencer { id handle } }
+    }
+  }
+}

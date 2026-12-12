@@ -1,0 +1,37 @@
+# Dosarul unui influencer. Față de 02: scorul e opțional (@include), ca pagina să meargă și fără campanie.
+query InfluencerPage($id: ID!, $campaignId: ID!, $hasCampaign: Boolean!) {
+  influencer(id: $id) {
+    id handle displayName platform followers inRoster isAnalyzed
+    metrics { medianViews engagementRate growth postsPerWeek anomalyScore }
+    dossierSummary
+    dossier {
+      criterion { id name isRisk source }
+      status text summary confidence updatedAt
+      evidence { quote video { id url postedAt } }
+    }
+    score(campaignId: $campaignId) @include(if: $hasCampaign) {
+      fit risk penalty score unverified explanation
+    }
+    neighbors {
+      source { id handle displayName isAnalyzed }
+      target { id handle displayName isAnalyzed }
+      weight affinity breakdown
+    }
+    videos(limit: 60) { id url postedAt caption processed }
+    alerts { id type severity title details createdAt readAt videos { id url } }
+  }
+  campaigns(active: true) { id name }
+}
+
+mutation RefreshInfluencer($id: ID!) {
+  refreshInfluencer(id: $id) { id status trigger startedAt }
+}
+
+mutation ProcessVideo($id: ID!) {
+  processVideo(id: $id) {
+    dossierChanges
+    newInteractions { type source ts evidenceText video { id url } }
+    edgeChanges
+    scoreChanges { campaignId influencerId before after }
+  }
+}

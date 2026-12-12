@@ -1,0 +1,34 @@
+{
+  "name": "@brand-fit/web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@brand-fit/shared": "workspace:*",
+    "@graphql-typed-document-node/core": "^3.2.0",
+    "@urql/core": "^6.0.4",
+    "cytoscape": "^3.35.1",
+    "graphql": "^17.1.0",
+    "graphql-ws": "^6.5.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "urql": "^5.0.5",
+    "wonka": "^6.3.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
+  }
+}
