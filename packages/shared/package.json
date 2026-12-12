@@ -20,6 +20,6 @@
     "@graphql-codegen/introspection": "^7.0.0",
     "@types/node": "^26.6.12",
     "graphql": "^17.1.0",
-    "typescript": "^7.0.2"
+    "typescript": "^5.9.3"
   }
 }
