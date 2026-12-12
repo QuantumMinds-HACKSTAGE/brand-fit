@@ -97,9 +97,9 @@ CREATE UNIQUE INDEX interactions_affinity ON interactions (video_id, src_id, dst
 CREATE TABLE edges (
   src_id     INT REFERENCES influencers(id),
   dst_id     INT REFERENCES influencers(id),  -- src_id < dst_id, muchie neorientată
-  weight     REAL NOT NULL,                   -- apropiere, 0–1
-  affinity   REAL NOT NULL DEFAULT 0,         -- sunet și brand comun, doar afișare
-  breakdown  JSONB NOT NULL,                  -- {co_appearance: n, mention: n, ...}
+  weight     REAL NOT NULL,                   -- apropiere 0–1 = 0.5^(zile de la ultima interacțiune pozitivă / 60), plan-graf
+  affinity   REAL NOT NULL DEFAULT 0,         -- sunet și brand comun, aceeași formulă, doar afișare
+  breakdown  JSONB NOT NULL,                  -- {co_appearance: n, mention: n, duet_stitch: n, last_at: "…"}; numărul doar pentru afișare
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (src_id, dst_id)
 );
@@ -407,6 +407,7 @@ Regulile:
 3. Un clip de conflict nu șterge interacțiunile din alte clipuri: dacă doi influenceri apar împreună într-un clip și se critică în altul, muchia vine doar din primul.
 4. Clasificarea descrie clipul, nu oamenii: „în clip, X critică un clip al lui Y”, nu „X și Y sunt rivali”.
 5. Clipurile fără niciun nume cunoscut nu ajung la LLM, deci volumul e mic.
+6. `co_appearance` și `mention` cântăresc la fel în muchie: ponderea depinde doar de data ultimei interacțiuni pozitive (`plan-graf-influenceri.md`, „Ponderea muchiilor”). Distincția rămâne doar pentru afișare.
 
 ### Potrivirea identității (metadate și LLM → graf)
 
