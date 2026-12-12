@@ -1577,7 +1577,8 @@ def cmd_build(args) -> None:
 
     interactions = [dict(r) for r in stats["interactions"] if r["video_id"] in packages]
     skipped_x = [r for r in stats["interactions"] if r["video_id"] not in packages]
-    interactions += shared_sound_rows(packages, extras)
+    # doc/decizii.md, 2026-12-12: a sound two creators both used makes no edge, affinity or link any more
+    # (a trending sound is used by thousands of unrelated people). shared_sound_rows() stays for reference.
 
     data = {
         "influencers": influencer_rows, "videos": video_rows,
