@@ -102,6 +102,8 @@ brandfit/
   meta/<platforma>/<handle>/<video_id>.json         metadate per clip (descriere, cifre, dată)
   audio/<platforma>/<handle>/<video_id>.<ext>       audio extras cu ffmpeg
   transcripts/<platforma>/<handle>/<video_id>.json  rezultatul speech to text
+  transcripts_raw/<platforma>/<handle>/<video_id>.json  răspunsul brut Scribe, cu timpi per cuvânt
+  detections/<platforma>/<handle>/<video_id>.json   detecții vizuale (vezi `02`, VisualDetections)
   frames/<platforma>/<handle>/<video_id>/           cadre extrase, dacă e nevoie
   db-backups/                                       dump-uri Postgres
   tmp/                                              provizoriu; se poate șterge oricând

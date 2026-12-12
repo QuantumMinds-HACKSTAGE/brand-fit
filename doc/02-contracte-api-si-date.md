@@ -190,6 +190,66 @@ Salvat în `data/packages/{video_id}.json`.
 }
 ```
 
+### Transcript (speech to text → pachet)
+
+Pe computebox: `/srv/brandfit/transcripts/{platform}/{handle}/{video_id}.json`. Produs de `tools/transcribe/transcribe.py` cu ElevenLabs Scribe v3.
+
+```json
+{
+  "video_id": "7301234567890",
+  "language": "ro",
+  "text": "transcript complet",
+  "segments": [{"start": 0.0, "end": 3.2, "text": "...", "speaker": "speaker_0"}],
+  "language_probability": 0.97,
+  "audio_events": [{"start": 4.1, "end": 6.0, "text": "(muzică)"}],
+  "model": "scribe_v3"
+}
+```
+
+Primele patru câmpuri sunt contractul din `03-ingestie-date.md`; restul sunt în plus și pot fi ignorate. Un clip fără vorbire are `text` gol, `segments` gol și `language` null. Un fișier lipsă înseamnă că transcrierea nu a rulat încă. Răspunsul brut de la Scribe, cu timpi per cuvânt, este în `transcripts_raw/`, la aceeași cale.
+
+### VisualDetections (detector vizual → etichetare → Dosar)
+
+Pe computebox: `/srv/brandfit/detections/{platform}/{handle}/{video_id}.json`. Produs de `tools/detect/detect.py`: modele mici caută în cadre (1 pe secundă) obiecte, gesturi și simboluri, iar fiecare găsire e apoi confirmată sau respinsă la etichetare.
+
+```json
+{
+  "video_id": "7301234567890",
+  "platform": "tiktok",
+  "handle": "exemplu.creator",
+  "duration": 48.0,
+  "frames_scanned": 48,
+  "fps": 1,
+  "models": {"zero_shot": "id model", "nsfw": "id model"},
+  "scanned_at": "2026-12-12T11:30:00Z",
+  "detections": [
+    {
+      "id": "7301234567890_012_gest_obscen",
+      "category": "gest_obscen",
+      "start": 12.0,
+      "end": 14.0,
+      "peak": 13.0,
+      "score": 0.83,
+      "detector": "siglip",
+      "prompt": "promptul cu scorul cel mai mare",
+      "frame": "frames/tiktok/exemplu.creator/7301234567890/000013.jpg",
+      "status": "candidate",
+      "label": null,
+      "description": null,
+      "labeled_by": null
+    }
+  ]
+}
+```
+
+`category` este unul dintre flag-urile `brand_safety` din `04-criterii.md`. `frame` este relativ la `/srv/brandfit/`. `status` este `candidate` (găsit de model, neverificat), `confirmed` sau `rejected` (după etichetare). La etichetare se completează `label` (ce se vede, pe scurt, de exemplu „deget mijlociu”), `description` (o propoziție) și `labeled_by`.
+
+Reguli:
+
+1. Doar detecțiile `confirmed` pot ajunge dovadă într-un `DossierDiff`. Un `candidate` nu se afișează ca semnal.
+2. Un fișier cu `detections` gol înseamnă „scanat, nimic găsit”. Un fișier lipsă înseamnă „nescanat”.
+3. Detectorul caută obiecte, gesturi și simboluri în cadru. Nu identifică persoane și nu deduce atribute personale. `simbol_religios` spune că simbolul apare în clip, nu spune nimic despre om.
+
 ### DossierDiff (LLM → merger)
 
 ```json
