@@ -37,3 +37,9 @@ cd news-ingestion
 npm install
 npm run validate    # proves the contract holds, no network or API key needed
 ```
+
+## Conflicte la merge
+
+Regulile de rezolvare pentru `news-ingestion/` (ce se păstrează, ce se
+regenerează, ce nu se atinge niciodată) sunt în
+[`news-ingestion/MERGING.md`](news-ingestion/MERGING.md).

@@ -27,7 +27,7 @@ import { normalizeUrl, resolveCanonical } from './url.js';
 import { fetchArticle, RobotsDisallowed } from './fetch.js';
 import { extract } from './extract.js';
 import { assignCluster, encodeSignature } from './neardup.js';
-import { matchEntities, entityIdsOf } from './match.js';
+import { matchEntities, entityIdsOf, relevanceOf } from './match.js';
 import { downloadImages } from './media.js';
 
 export type Stage =
@@ -147,11 +147,20 @@ export async function ingestOne(
       return { kind: 'no_entity_match', url: canonical.url, wordCount };
     }
     const entityIds = entityIdsOf(mentions);
+    const relevance = relevanceOf(mentions);
     log(
       'match',
       mentions
-        .map((m) => `${m.entity_id}:"${m.surface}"x${m.count}${m.in_headline ? ' (headline)' : ''}`)
-        .join(', '),
+        .map(
+          (m) =>
+            `${m.entity_id}:"${m.surface}"x${m.count} ` +
+            `at${(m.first_offset_ratio * 100).toFixed(0)}% p=${m.prominence}` +
+            `${m.in_headline ? ' HEADLINE' : ''}${m.is_primary ? ' PRIMARY' : ' passing'}`,
+        )
+        .join(' | ') +
+        (relevance.is_primary_subject
+          ? ''
+          : '  -> NOT the subject, stored as passing mention'),
     );
 
     /* -------- 06 neardup -------- */
@@ -206,6 +215,7 @@ export async function ingestOne(
       ingested_at: now,
       lang: (extracted.lang ?? source.lang).slice(0, 2),
       images,
+      relevance,
       dedup: {
         simhash: cluster.simhash,
         cluster_id: cluster.cluster_id,

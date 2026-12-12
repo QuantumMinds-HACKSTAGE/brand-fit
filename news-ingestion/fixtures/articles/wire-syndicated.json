@@ -1,6 +1,6 @@
 {
   "id": "c732ff5c09e76e8d605e475af5c6dfc00eb95abca01df06744a0de7a63a41652",
-  "schema_version": 1,
+  "schema_version": 2,
   "entity_ids": [
     "example-artist-one"
   ],
@@ -19,7 +19,10 @@
         ]
       ],
       "count": 2,
-      "in_headline": true
+      "in_headline": true,
+      "first_offset_ratio": 0.0,
+      "prominence": 0.933,
+      "is_primary": true
     }
   ],
   "canonical_url": "https://www.billboard.com/music/news/lira-vescan-exits-cluj-festival-1235901/",
@@ -44,6 +47,13 @@
   "ingested_at": "2026-12-12T09:14:03.000Z",
   "lang": "en",
   "images": [],
+  "relevance": {
+    "primary_entity_ids": [
+      "example-artist-one"
+    ],
+    "is_primary_subject": true,
+    "top_prominence": 0.933
+  },
   "dedup": {
     "simhash": "9f3a1c0b7e2d4852",
     "cluster_id": "syn-a1b2c3d4",

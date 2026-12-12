@@ -16,10 +16,13 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { Article } from '../schema.js';
+import { parse as parseYaml } from 'yaml';
+
+import { Article, EntitiesFile } from '../schema.js';
 import { loadConfig } from '../config.js';
 
 const FIXTURES = fileURLToPath(new URL('../../fixtures/articles/', import.meta.url));
+const FIXTURE_ROSTER = fileURLToPath(new URL('../../fixtures/entities.yaml', import.meta.url));
 
 let failures = 0;
 const fail = (msg: string) => { failures++; console.error(`  FAIL  ${msg}`); };
@@ -51,6 +54,16 @@ for (const [url, shouldPass, label] of trustCases) {
   else fail(`${label}: expected ${shouldPass ? 'trusted' : 'rejected'}, got the opposite -> ${url}`);
 }
 
+// Fixtures reference their OWN invented roster, so the contract test stays
+// green regardless of who is on the live roster in config/entities.yaml.
+const { entities: fixtureEntities } = EntitiesFile.parse(
+  parseYaml(await readFile(FIXTURE_ROSTER, 'utf8')),
+);
+const knownEntityIds = new Set([
+  ...config.entityById.keys(),
+  ...fixtureEntities.map((e) => e.id),
+]);
+
 console.log('\nfixtures');
 const files = (await readdir(FIXTURES)).filter((f) => f.endsWith('.json'));
 if (files.length === 0) fail('no fixtures found - the contract is untested');
@@ -70,7 +83,7 @@ for (const file of files) {
   const a = result.data;
 
   // Cross-checks the schema itself cannot express.
-  const unknownEntity = a.entity_ids.find((id) => !config.entityById.has(id));
+  const unknownEntity = a.entity_ids.find((id) => !knownEntityIds.has(id));
   if (unknownEntity) {
     fail(`${file}: entity_ids references "${unknownEntity}", not in entities.yaml`);
     continue;
@@ -92,7 +105,22 @@ for (const file of files) {
     continue;
   }
 
-  pass(`${file}  (${a.source.id} t${a.source.tier}, ${a.quality.word_count}w, cluster ${a.dedup.cluster_id})`);
+  // relevance must agree with the mentions it was derived from
+  const derivedPrimary = [...new Set(a.mentions.filter((m) => m.is_primary).map((m) => m.entity_id))];
+  if (derivedPrimary.length !== a.relevance.primary_entity_ids.length) {
+    fail(`${file}: relevance.primary_entity_ids disagrees with mentions[].is_primary`);
+    continue;
+  }
+  if (a.relevance.is_primary_subject !== derivedPrimary.length > 0) {
+    fail(`${file}: relevance.is_primary_subject disagrees with primary_entity_ids`);
+    continue;
+  }
+
+  pass(
+    `${file}  (${a.source.id} t${a.source.tier}, ${a.quality.word_count}w, ` +
+    `cluster ${a.dedup.cluster_id}, ` +
+    `${a.relevance.is_primary_subject ? 'SUBJECT' : 'passing'} p=${a.relevance.top_prominence})`,
+  );
 }
 
 console.log(

@@ -1,6 +1,6 @@
 {
   "id": "afcba35da11baf981cb3fcdca97bbabd17bd1cb9c5b6f1d4e0e8bb111186b764",
-  "schema_version": 1,
+  "schema_version": 2,
   "entity_ids": [
     "example-artist-one"
   ],
@@ -19,7 +19,10 @@
         ]
       ],
       "count": 2,
-      "in_headline": true
+      "in_headline": true,
+      "first_offset_ratio": 0.0167,
+      "prominence": 0.921,
+      "is_primary": true
     }
   ],
   "canonical_url": "https://www.reuters.com/lifestyle/lira-vescan-cluj-festival-withdrawal-2026-12-11/",
@@ -57,6 +60,13 @@
       "source_url": "https://www.reuters.com/resizer/lira-cluj-2026.jpg"
     }
   ],
+  "relevance": {
+    "primary_entity_ids": [
+      "example-artist-one"
+    ],
+    "is_primary_subject": true,
+    "top_prominence": 0.921
+  },
   "dedup": {
     "simhash": "9f3a1c0b7e2d4856",
     "cluster_id": "syn-a1b2c3d4",

@@ -1,0 +1,160 @@
+# Cum se rezolvă conflictele în `news-ingestion/`
+
+Scris pentru colegi **și pentru agenții lor** (Claude Code, Cursor etc.) care dau
+merge pe `main` și nimeresc un conflict în folderul acesta.
+
+Regula scurtă: **dacă conflictul e în `news-ingestion/`, al nostru e cel care
+știe ce voia să facă — dar aproape toate fișierele de aici se rezolvă păstrând
+ambele părți.** Mai jos e rețeta exactă, pe fișier.
+
+---
+
+## 0. Înainte de orice
+
+```bash
+git pull                       # mereu, înainte să începi
+cd news-ingestion && npm install
+```
+
+După **orice** rezolvare de conflict în folderul acesta, rulează astea două.
+Dacă nu trec amândouă, conflictul nu e rezolvat, indiferent ce zice `git`:
+
+```bash
+npm run typecheck              # tsc --noEmit
+npm run validate               # config + poarta de domenii + 4 fixtures
+```
+
+`npm run validate` e testul de acceptanță al contractului. Dacă scrie
+`Phase 1 contract holds`, poți face commit. Dacă scrie
+`The contract is broken - do not commit`, nu face commit — citește ce linie a
+picat, e scrisă pe românește-tehnic și spune exact ce nu se potrivește.
+
+---
+
+## 1. Ce deține modulul ăsta
+
+Tot ce e sub `news-ingestion/`. Nimeni din afara echipei de date nu are motiv
+să editeze fișierele de aici, așa că dacă vezi un conflict înseamnă de obicei
+că **două mașini ale noastre** au lucrat în paralel.
+
+În afara folderului am atins **un singur fișier**:
+
+| Fișier | Ce am făcut |
+| --- | --- |
+| `README.md` (rădăcină) | am adăugat lista de module, diagrama de flux și linkul către `news-ingestion/README.md` |
+
+Dacă ai conflict în `README.md` din rădăcină: **păstrează ambele** secțiuni.
+Nu e cod, nu se stricăn imic.
+
+**Nu am atins deloc**: `apps/`, `packages/`, `tools/`, `doc/`, `pnpm-lock.yaml`,
+`package.json` din rădăcină. Un conflict acolo nu vine de la noi.
+
+---
+
+## 2. Rețete pe fișier
+
+### `config/entities.yaml` și `config/sources.yaml` — **păstrează ambele**
+
+Sunt liste. Două persoane care adaugă fiecare un creator sau o sursă produc un
+conflict fals: ambele intrări sunt bune.
+
+```yaml
+<<<<<<< HEAD
+  - id: selly
+    ...
+=======
+  - id: dani-mocanu
+    ...
+>>>>>>> main
+```
+
+→ șterge cele trei linii de marcaj, **ține ambele blocuri**.
+
+Două reguli de verificat după:
+
+1. **`id` unic.** Dacă amândoi ați adăugat același creator cu `id` diferit
+   (`tzanca` vs `tzanca-uraganu`), ține unul singur și **unește aliasurile**.
+   `npm run validate` nu prinde duplicatele de persoană, doar de `id`.
+2. **Un domeniu e revendicat de o singură sursă.** `sources.yaml` crapă explicit
+   dacă două surse cer același domeniu — e intenționat, altfel nu se mai știe
+   ce tier are un articol. Dacă se întâmplă, ține sursa cu `tier` mai mic.
+
+UI-ul local (`npm run ui`) scrie în `entities.yaml` adăugând la final, păstrând
+comentariile. Dacă două mașini au rulat UI-ul, conflictul e mereu la finalul
+fișierului și mereu se rezolvă păstrând ambele.
+
+### `src/schema.ts` — **oprește-te și întreabă**
+
+Singurul fișier din modul unde un conflict **nu** se rezolvă mecanic. E
+contractul: Data Processing codează pe el.
+
+- `SCHEMA_VERSION` în conflict (de ex. `2` vs `3`) → **nu alege tu**. Scrie pe
+  grup. Cineva a schimbat forma datelor și cealaltă parte nu știe.
+- Un câmp **nou opțional** adăugat de ambele părți → păstrează ambele, versiunea
+  rămâne aceeași. Asta e regula scrisă în capul fișierului: *additive-optional =
+  aceeași versiune*.
+- Un câmp **redenumit, șters sau cu tip schimbat** → versiunea trebuie urcată
+  **și** anunțată. Fără anunț, graficul și CAZIER-ul citesc câmpuri care nu mai
+  există.
+
+Istoric, ca să înțelegi ce vezi:
+
+| Versiune | Ce a adus |
+| --- | --- |
+| 1 | contractul inițial |
+| 2 | `relevance` pe articol + `prominence` / `is_primary` / `first_offset_ratio` pe mențiune — poarta de relevanță, vezi `CONTRACT-PROPOSAL.md` secțiunea 6 |
+
+### `fixtures/articles/*.json` — **regenerează, nu repara de mână**
+
+Sunt date de test care trebuie să respecte `schema.ts`. Dacă schema s-a
+schimbat de ambele părți, nu împleti JSON-ul manual: ia versiunea de pe `main`,
+aplică ce lipsește, apoi `npm run validate` până trece.
+
+`fixtures/entities.yaml` e **roster-ul de test**, separat intenționat de
+`config/entities.yaml`, ca fixtures-urile să treacă indiferent cine e pe lista
+reală. Nu-l amesteca cu rosterul de producție.
+
+### `src/pipeline/*.ts`, `src/adapters/*.ts` — merge normal
+
+Cod obișnuit. Rezolvă ca orice conflict de cod. Două lucruri de știut:
+
+- **`store.ts` e singurul care scrie pe disc.** Dacă un conflict te duce să
+  scrii fișiere din altă parte, ai greșit direcția — toate scrierile trec prin
+  `append()` / `atomic()`.
+- **Constantele de calibrare au tabelul de măsurători în comentariu**
+  (`CLUSTER_THRESHOLD`, `SIMHASH_PREFILTER` în `neardup.ts`, `POSITION_HORIZON`
+  și `LEDE_HORIZON` în `match.ts`). Dacă rezolvarea cere să alegi între două
+  valori, citește tabelul: e acolo tocmai ca să nu fie nevoie să ghicești.
+
+### `package.json` (al modulului) — păstrează ambele
+
+Conflict pe `scripts` sau `dependencies` → ține ambele intrări, apoi
+`npm install`. Modulul n-are dependențe native, deci nu e nevoie de compilator
+pe Windows; dacă apare `better-sqlite3` în conflict, **scoate-l** — folosim
+`node:sqlite`, built-in în Node 26.
+
+---
+
+## 3. Ce arată ca un conflict și nu e
+
+| Ce vezi | De ce | Ce faci |
+| --- | --- | --- |
+| `data/` apare modificat | e în `.gitignore`; sunt articole descărcate local | nimic, nu se comite |
+| `data/index/seen.sqlite` diferă | **cache, se poate șterge** | `npm run reindex` îl reconstruiește din `articles/` |
+| alt coleg n-are articolele tale | normal, `data/` e local pe fiecare mașină | `npm run backfill -- --days 60` |
+| `.env` lipsește | e în `.gitignore`, pe bună dreptate | copiază `.env.example` în `.env` |
+
+Regula care face toate astea inofensive: **fișierele din `articles/` sunt
+adevărul, SQLite e un cache pe care ai dreptul să-l ștergi.** Nu rezolva
+niciodată un conflict umblând în `data/`.
+
+---
+
+## 4. Dacă nu ești sigur
+
+Lasă conflictul nerezolvat și scrie pe grup. Modulul ăsta alimentează un profil
+de risc despre oameni reali, cu nume și prenume — un merge rezolvat greșit nu
+dă o eroare, dă un articol atribuit persoanei greșite. Ăsta e singurul fel de
+bug de aici care ajunge în pitch.
+
+Întrebările deschise pentru echipă sunt la finalul `CONTRACT-PROPOSAL.md`.

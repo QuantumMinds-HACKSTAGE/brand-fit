@@ -82,6 +82,27 @@ sources:
     lang: ro
     country: RO
     rss: [https://www.mediafax.ro/rss]
+    # VERIFIED to actually filter: ?s=selly -> 30 items, ?s=tzanca -> 12,
+    # ?s=xyzzqqnonsense -> 0. Of every source here it is the only one whose
+    # search endpoint both responds and filters, which is why the key-free
+    # backfill leans on it.
+    search_feed: https://www.mediafax.ro/feed?s={{q}}
+
+  - id: stirileprotv
+    name: Stirile Pro TV
+    domains: [stirileprotv.ro]
+    tier: 1
+    lang: ro
+    country: RO
+    rss: [https://stirileprotv.ro/rss]
+
+  - id: g4media
+    name: G4Media
+    domains: [g4media.ro]
+    tier: 1
+    lang: ro
+    country: RO
+    rss: [https://www.g4media.ro/feed]
 
   # ---------------- tier 2: trade and entertainment press ----------------
   - id: billboard
@@ -108,6 +129,22 @@ sources:
     country: US
     rss: [https://www.rollingstone.com/feed/]
 
+  - id: economedia
+    name: Economedia
+    domains: [economedia.ro]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: [https://economedia.ro/feed]
+
+  - id: gandul
+    name: Gandul
+    domains: [gandul.ro]
+    tier: 2
+    lang: ro
+    country: RO
+    rss: [https://www.gandul.ro/feed]
+
   - id: adevarul
     name: Adevarul
     domains: [adevarul.ro]
@@ -117,6 +154,66 @@ sources:
     rss: [https://adevarul.ro/rss]
 
   # ---------------- tier 3: niche and specialist ----------------
+  # ------------------------------------------------------------------
+  # TIER 3 AND THE TABLOID PROBLEM - read before raising any of these
+  #
+  # Romanian coverage of manele artists and influencers lives mostly in
+  # tabloids. We need them for COVERAGE - without them a creator can be in
+  # every paper for a week and our store stays empty - but they publish
+  # unverified claims, and this module feeds a risk profile about real,
+  # named people.
+  #
+  # So they sit at tier 3 (weight 0.40) on purpose: enough to surface a
+  # story and show it to a human, never enough to drive a risk score on
+  # their own. A tier-3-only cluster should read as "worth checking", not
+  # as a finding. Do NOT promote any of these to tier 1 or 2 to "get more
+  # signal" - that is precisely how a vetting tool starts making
+  # accusations it cannot source.
+  # ------------------------------------------------------------------
+
+  - id: cancan
+    name: Cancan
+    domains: [cancan.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.cancan.ro/feed]
+
+  - id: viva
+    name: Viva
+    domains: [viva.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.viva.ro/feed]
+
+  - id: playtech
+    name: Playtech
+    domains: [playtech.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://playtech.ro/feed]
+
+  - id: zilesinopti
+    name: Zile si Nopti
+    domains: [zilesinopti.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://zilesinopti.ro/feed]
+
+  # Manele-focused radio. Relevant precisely because the mainstream press
+  # covers these artists only when something goes wrong, which would bias
+  # the store toward negative coverage if it were the only input.
+  - id: radioimpuls
+    name: Radio Impuls
+    domains: [radioimpuls.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.radioimpuls.ro/feed]
+
   # Tabloid-leaning, but it is where Romanian celebrity and influencer
   # coverage actually lives. Included for COVERAGE, discounted for TRUST:
   # tier 3 carries weight 0.40 downstream, so it can surface a story without

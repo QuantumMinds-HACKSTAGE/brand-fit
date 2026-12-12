@@ -1,6 +1,6 @@
 {
   "id": "aa23278bf8138df9119fb640ab4fca23adf8ffb723dd18a61a72a84043099121",
-  "schema_version": 1,
+  "schema_version": 2,
   "entity_ids": [
     "example-artist-one"
   ],
@@ -15,7 +15,10 @@
         ]
       ],
       "count": 1,
-      "in_headline": true
+      "in_headline": true,
+      "first_offset_ratio": 0.5106,
+      "prominence": 0.617,
+      "is_primary": true
     }
   ],
   "canonical_url": "https://variety.com/2026/music/opinion/festival-cancellations-column-1236112/",
@@ -40,6 +43,13 @@
   "ingested_at": "2026-12-12T09:14:03.000Z",
   "lang": "en",
   "images": [],
+  "relevance": {
+    "primary_entity_ids": [
+      "example-artist-one"
+    ],
+    "is_primary_subject": true,
+    "top_prominence": 0.617
+  },
   "dedup": {
     "simhash": "c7a20f91b4e68d33",
     "cluster_id": "syn-bb01f4c7",

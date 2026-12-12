@@ -1,0 +1,20 @@
+# Roster for the CONTRACT TEST only. Never loaded at runtime.
+#
+# The fixtures must keep validating no matter who is on the live roster in
+# config/entities.yaml, so they reference these invented creators instead.
+# That also means no fixture ever contains fabricated news about a real
+# person - the fixture bodies are written by us.
+
+entities:
+  - id: example-artist-one
+    display_name: Lira Vescan
+    kind: artist
+    aliases: [Lira Vescan, LIRA]
+    query_terms: ['"Lira Vescan"']
+
+  - id: example-artist-two
+    display_name: Dorin Pavel
+    kind: artist
+    aliases: [Dorin Pavel, Pavel]
+    query_terms: ['"Dorin Pavel"']
+    requires_context: [muzica, artist, concert, album]

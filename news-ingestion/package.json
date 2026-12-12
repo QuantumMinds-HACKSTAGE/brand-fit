@@ -15,7 +15,8 @@
     "backfill": "tsx src/scripts/backfill.ts",
     "live": "tsx src/scripts/live.ts",
     "reindex": "tsx src/scripts/reindex.ts",
-    "query": "tsx src/scripts/query.ts"
+    "query": "tsx src/scripts/query.ts",
+    "ui": "tsx src/scripts/ui.ts"
   },
   "dependencies": {
     "p-queue": "^8.0.1",

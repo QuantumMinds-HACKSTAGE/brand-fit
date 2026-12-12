@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrandFit · news inspector</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --ground:   #f5f7f8;
+    --surface:  #ffffff;
+    --sunk:     #eceff1;
+    --ink:      #141a1f;
+    --soft:     #46555c;
+    --faint:    #74858c;
+    --rule:     #d9e0e3;
+    --rule-soft:#e7ecee;
+    --accent:   #0d6269;
+    --accent-bg:#e2efef;
+    --ok:       #2f6a3f;
+    --ok-bg:    #e6efe8;
+    --warn:     #a96a10;
+    --warn-bg:  #f7eddc;
+    --crit:     #af3127;
+    --crit-bg:  #f9e6e4;
+    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground:#0e1316; --surface:#161d21; --sunk:#10171a;
+      --ink:#e3e9eb; --soft:#a8b7bd; --faint:#7b8c93;
+      --rule:#2a353a; --rule-soft:#202a2e;
+      --accent:#4fb3b8; --accent-bg:#14302f;
+      --ok:#6aab7c; --ok-bg:#16251a;
+      --warn:#d79b43; --warn-bg:#2e2414;
+      --crit:#e0776c; --crit-bg:#331c19;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--ground); color: var(--ink);
+    font-family: var(--sans); font-size: 14px; line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+
+  /* ---------- masthead ---------- */
+  header {
+    border-bottom: 1px solid var(--rule); background: var(--surface);
+    padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 14px 28px;
+    align-items: baseline; position: sticky; top: 0; z-index: 10;
+  }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  h1 span { color: var(--faint); font-weight: 400; }
+  .stats { display: flex; flex-wrap: wrap; gap: 4px 20px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+  .stats b { color: var(--soft); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  /* ---------- layout ---------- */
+  .wrap { display: grid; grid-template-columns: 290px minmax(0,1fr) 380px; gap: 0; align-items: start; }
+  @media (max-width: 1180px) { .wrap { grid-template-columns: 260px minmax(0,1fr); } #run { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--rule); } }
+  @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } aside { border-right: 0 !important; border-bottom: 1px solid var(--rule); } }
+
+  aside, #run { border-right: 1px solid var(--rule); min-height: calc(100vh - 56px); }
+  #run { border-right: 0; border-left: 1px solid var(--rule); }
+  aside { background: var(--surface); }
+  main { padding: 18px 20px 60px; min-width: 0; }
+
+  .sec {
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--faint);
+    padding: 14px 16px 8px; border-bottom: 1px solid var(--rule-soft);
+  }
+
+  /* ---------- creator list ---------- */
+  .ent {
+    display: block; width: 100%; text-align: left; background: none; border: 0;
+    border-bottom: 1px solid var(--rule-soft); padding: 11px 16px; cursor: pointer;
+  }
+  .ent:hover { background: var(--sunk); }
+  .ent[aria-current="true"] { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+  .ent .nm { font-weight: 600; font-size: 14px; }
+  .ent .meta { font-family: var(--mono); font-size: 11px; color: var(--faint); display: flex; gap: 10px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .ent .meta .s { color: var(--accent); }
+
+  /* ---------- add form ---------- */
+  form { padding: 12px 16px 18px; display: flex; flex-direction: column; gap: 9px; }
+  label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
+  input, select {
+    width: 100%; padding: 7px 9px; background: var(--ground);
+    border: 1px solid var(--rule); border-radius: 3px;
+  }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hint { font-size: 12px; color: var(--faint); line-height: 1.45; }
+  .btn {
+    padding: 8px 12px; background: var(--accent); color: var(--ground);
+    border: 0; border-radius: 3px; font-weight: 600; cursor: pointer;
+  }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.ghost { background: none; color: var(--accent); border: 1px solid var(--accent); font-weight: 500; }
+  .err { color: var(--crit); font-size: 12.5px; }
+
+  /* ---------- toolbar ---------- */
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 16px; }
+  .bar h2 { font-size: 19px; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+  .bar .aka { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+  .toggle { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--soft); cursor: pointer; }
+  .toggle input { width: auto; }
+
+  /* ---------- cluster cards ---------- */
+  .cards { display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--surface); border: 1px solid var(--rule-soft); border-left: 2px solid var(--rule); padding: 13px 15px; }
+  .card.subject { border-left-color: var(--accent); }
+  .card .top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-bottom: 6px; }
+  .card h3 { font-size: 15px; margin: 0 0 5px; font-weight: 600; line-height: 1.35; }
+  .card h3 a { color: inherit; text-decoration: none; }
+  .card h3 a:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .card .ex { font-size: 13px; color: var(--soft); margin: 0 0 8px; }
+  .card .foot { font-family: var(--mono); font-size: 11px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 4px 14px; font-variant-numeric: tabular-nums; }
+
+  .pill {
+    font-family: var(--mono); font-size: 10px; letter-spacing: .07em; text-transform: uppercase;
+    padding: 2px 6px; border: 1px solid currentColor; border-radius: 2px; white-space: nowrap;
+  }
+  .t1 { color: var(--ok); background: var(--ok-bg); }
+  .t2 { color: var(--accent); background: var(--accent-bg); }
+  .t3 { color: var(--warn); background: var(--warn-bg); }
+  .p-subject { color: var(--accent); background: var(--accent-bg); }
+  .p-passing { color: var(--faint); }
+  .p-flag { color: var(--warn); }
+  .date { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+
+  details.copies { margin-top: 7px; }
+  details.copies summary { font-family: var(--mono); font-size: 11px; color: var(--accent); cursor: pointer; }
+  details.copies ul { margin: 6px 0 0; padding-left: 16px; font-size: 12.5px; color: var(--soft); }
+
+  .empty { color: var(--faint); font-size: 13.5px; padding: 26px 0; max-width: 56ch; line-height: 1.6; }
+
+  /* ---------- run log ---------- */
+  #run .inner { padding: 12px 14px 40px; }
+  .tally { display: grid; grid-template-columns: repeat(3,1fr); gap: 1px; background: var(--rule-soft); border: 1px solid var(--rule-soft); margin-bottom: 12px; }
+  .tally div { background: var(--surface); padding: 7px 9px; }
+  .tally .k { font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .tally .v { font-family: var(--mono); font-size: 16px; font-variant-numeric: tabular-nums; }
+  #log { font-family: var(--mono); font-size: 11px; line-height: 1.6; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+  #log div { padding: 1px 0; color: var(--soft); word-break: break-word; }
+  #log .ph { color: var(--ink); font-weight: 500; margin-top: 7px; border-top: 1px solid var(--rule-soft); padding-top: 6px; }
+  #log .st { color: var(--faint); }
+  #log .ar { color: var(--accent); }
+  #log .ar.pass { color: var(--warn); }
+  #log .er { color: var(--crit); }
+  #log .sk { color: var(--faint); opacity: .75; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>BrandFit <span>· news inspector</span></h1>
+  <div class="stats" id="stats">loading…</div>
+</header>
+
+<div class="wrap">
+  <aside>
+    <div class="sec">Tracked creators</div>
+    <div id="ents"></div>
+
+    <div class="sec">Add a creator</div>
+    <form id="add">
+      <div>
+        <label for="nm">Name as the press writes it</label>
+        <input id="nm" name="nm" placeholder="e.g. Dani Mocanu" autocomplete="off" required>
+      </div>
+      <div>
+        <label for="kd">Kind</label>
+        <select id="kd" name="kd">
+          <option value="influencer">influencer</option>
+          <option value="artist">artist</option>
+          <option value="band">band</option>
+        </select>
+      </div>
+      <div>
+        <label for="ctx">Context words (optional, comma-separated)</label>
+        <input id="ctx" name="ctx" placeholder="manele, concert, piesa" autocomplete="off">
+      </div>
+      <p class="hint">A common or short name needs context words, or it matches
+        unrelated people who share it. Saved to <code>config/entities.yaml</code>,
+        then searched immediately.</p>
+      <button class="btn" type="submit" id="addbtn">Add and search</button>
+      <p class="err" id="adderr" hidden></p>
+    </form>
+
+    <div class="sec">Trusted sources</div>
+    <div id="srcs" style="padding:4px 16px 30px"></div>
+  </aside>
+
+  <main>
+    <div class="bar" id="bar"></div>
+    <div class="cards" id="cards"></div>
+  </main>
+
+  <section id="run">
+    <div class="inner">
+      <div class="sec" style="padding-left:0;padding-top:4px">Live search</div>
+      <div class="tally" id="tally" hidden></div>
+      <div id="log"><div class="st">Pick a creator and press Search, or add a new one.</div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtDate = (iso) => (iso ? iso.slice(0, 10) : '—');
+
+let state = { entities: [], sources: null, current: null, subjectOnly: true, stream: null };
+
+/* ---------------- overview ---------------- */
+
+async function loadOverview(keep) {
+  const r = await fetch('/api/overview');
+  const d = await r.json();
+  state.entities = d.entities;
+  state.sources = d.sources;
+
+  const s = d.store;
+  $('stats').innerHTML = [
+    `articles <b>${s.articles}</b>`,
+    `clusters <b>${s.clusters}</b>`,
+    `sources <b>${d.sources.total}</b> <span>(t1 ${d.sources.byTier[1]} / t2 ${d.sources.byTier[2]} / t3 ${d.sources.byTier[3]})</span>`,
+    `feeds <b>${d.sources.feeds}</b>`,
+    `searchable <b>${d.sources.searchable}</b>`,
+    `raw html <b>${s.rawFiles}</b>`,
+    `quarantined <b>${s.quarantine}</b>`,
+    `dead-letter <b>${s.dlq}</b>`,
+  ].join('');
+
+  $('ents').innerHTML = d.entities.map((e) => `
+    <button class="ent" data-id="${esc(e.id)}" aria-current="${e.id === state.current}">
+      <div class="nm">${esc(e.display_name)}</div>
+      <div class="meta">
+        <span>${e.kind}</span>
+        <span class="s">${e.subject_clusters} subject</span>
+        <span>${e.clusters} cluster${e.clusters === 1 ? '' : 's'}</span>
+        <span>${fmtDate(e.latest)}</span>
+      </div>
+    </button>`).join('') || '<div class="empty" style="padding:14px 16px">No creators yet.</div>';
+
+  for (const btn of document.querySelectorAll('.ent')) {
+    btn.addEventListener('click', () => selectEntity(btn.dataset.id));
+  }
+
+  $('srcs').innerHTML = d.sources.list.map((x) => `
+    <div style="display:flex;gap:7px;align-items:baseline;padding:2px 0;font-size:12px">
+      <span class="pill t${x.tier}">t${x.tier}</span>
+      <span style="flex:1">${esc(x.name)}</span>
+      <span class="date">${x.feeds ? x.feeds + 'f' : '—'}${x.searchable ? ' +s' : ''}</span>
+    </div>`).join('');
+
+  if (!keep && !state.current && d.entities.length) selectEntity(d.entities[0].id);
+}
+
+/* ---------------- clusters ---------------- */
+
+async function selectEntity(id) {
+  state.current = id;
+  for (const btn of document.querySelectorAll('.ent')) {
+    btn.setAttribute('aria-current', String(btn.dataset.id === id));
+  }
+  const r = await fetch(`/api/clusters?entity=${encodeURIComponent(id)}&days=60`);
+  const d = await r.json();
+  if (d.error) { $('cards').innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
+  renderBar(d.entity, d.clusters);
+  renderCards(d.clusters);
+}
+
+function renderBar(entity, clusters) {
+  const subj = clusters.filter((c) => c.is_primary_subject).length;
+  $('bar').innerHTML = `
+    <h2>${esc(entity.display_name)}</h2>
+    <span class="aka">${esc(entity.aliases.join(' · '))}</span>
+    <label class="toggle"><input type="checkbox" id="so" ${state.subjectOnly ? 'checked' : ''}>
+      subject only <span class="date">(${subj} of ${clusters.length})</span></label>
+    <button class="btn ghost" id="searchbtn">Search last 60 days</button>`;
+  $('so').addEventListener('change', (ev) => {
+    state.subjectOnly = ev.target.checked;
+    renderCards(clusters);
+  });
+  $('searchbtn').addEventListener('click', () => runSearch(entity.id));
+}
+
+function renderCards(clusters) {
+  const shown = state.subjectOnly ? clusters.filter((c) => c.is_primary_subject) : clusters;
+
+  if (!shown.length) {
+    $('cards').innerHTML = `<p class="empty">${clusters.length
+      ? 'Nothing where this creator is the subject of the story. Untick <b>subject only</b> to see the '
+        + clusters.length + ' article(s) that merely mention them.'
+      : 'No coverage stored yet for the last 60 days. Press <b>Search last 60 days</b>.'}</p>`;
+    return;
+  }
+
+  $('cards').innerHTML = shown.map((c) => {
+    const a = c.canonical;
+    const m = a.mentions[0];
+    const flags = [
+      a.is_opinion ? '<span class="pill p-flag">opinion</span>' : '',
+      a.is_paywalled ? '<span class="pill p-flag">paywalled</span>' : '',
+      a.ingest_status !== 'ok' ? `<span class="pill p-flag">${esc(a.ingest_status)}</span>` : '',
+    ].join('');
+
+    return `<article class="card ${c.is_primary_subject ? 'subject' : ''}">
+      <div class="top">
+        <span class="pill t${a.source.tier}">t${a.source.tier} ${esc(a.source.name)}</span>
+        <span class="pill ${c.is_primary_subject ? 'p-subject' : 'p-passing'}">${
+          c.is_primary_subject ? 'subject' : 'passing mention'}</span>
+        ${flags}
+        <span class="date">${fmtDate(a.published_at)}</span>
+      </div>
+      <h3><a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.title)}</a></h3>
+      ${a.excerpt ? `<p class="ex">${esc(a.excerpt.slice(0, 220))}…</p>` : ''}
+      <div class="foot">
+        <span>prominence ${c.top_prominence.toFixed(3)}</span>
+        ${m ? `<span>${m.count} mention${m.count === 1 ? '' : 's'}, first at ${
+          (m.first_offset_ratio * 100).toFixed(0)}%${m.in_headline ? ', in headline' : ''}</span>` : ''}
+        <span>${a.word_count} words</span>
+        <span>${esc(c.cluster_id)}</span>
+      </div>
+      ${c.copies > 1 ? `<details class="copies"><summary>+${c.copies - 1} other outlet${
+        c.copies === 2 ? '' : 's'} carried this</summary><ul>${c.members
+        .map((x) => `<li>${esc(x.source.name)} — <a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title.slice(0, 80))}</a></li>`)
+        .join('')}</ul></details>` : ''}
+    </article>`;
+  }).join('');
+}
+
+/* ---------------- live search over SSE ---------------- */
+
+function logLine(cls, text) {
+  const el = document.createElement('div');
+  el.className = cls;
+  el.textContent = text;
+  $('log').appendChild(el);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+function renderTally(t) {
+  $('tally').hidden = false;
+  $('tally').innerHTML = [
+    ['found', t.discovered], ['subject', t.subject], ['passing', t.passing],
+    ['dupes', t.duplicate], ['no match', t.noMatch], ['failed', t.failed],
+  ].map(([k, v]) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+}
+
+function runSearch(entityId) {
+  if (state.stream) state.stream.close();
+  $('log').innerHTML = '';
+  $('tally').hidden = true;
+  const btn = $('searchbtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Searching…'; }
+
+  logLine('ph', `searching for ${entityId}`);
+  const es = new EventSource(`/api/search?entity=${encodeURIComponent(entityId)}&days=60`);
+  state.stream = es;
+
+  es.addEventListener('phase', (e) => { const d = JSON.parse(e.data); logLine('ph', `${d.name}: ${d.detail}`); });
+  es.addEventListener('log', (e) => logLine('st', JSON.parse(e.data).text));
+  es.addEventListener('stage', (e) => {
+    const d = JSON.parse(e.data);
+    if (['trust', 'match', 'neardup', 'persist'].includes(d.stage)) logLine('st', `    ${d.stage}: ${d.detail}`);
+  });
+  es.addEventListener('article', (e) => {
+    const d = JSON.parse(e.data);
+    logLine(d.is_primary_subject ? 'ar' : 'ar pass',
+      `  ${d.is_primary_subject ? 'SUBJECT' : 'passing'} p=${d.prominence.toFixed(3)} [${d.source} t${d.tier}] ${fmtDate(d.published_at)} ${d.title.slice(0, 64)}`);
+  });
+  es.addEventListener('skip', (e) => { const d = JSON.parse(e.data); logLine('sk', `  · ${d.why}`); });
+  es.addEventListener('error', (e) => {
+    if (!e.data) return;
+    const d = JSON.parse(e.data);
+    logLine('er', `  ! ${d.stage}: ${d.message}`.slice(0, 160));
+  });
+  es.addEventListener('tally', (e) => renderTally(JSON.parse(e.data)));
+  es.addEventListener('done', (e) => {
+    const t = JSON.parse(e.data);
+    renderTally(t);
+    logLine('ph', `done · ${t.stored} stored (${t.subject} subject, ${t.passing} passing)`);
+    es.close(); state.stream = null;
+    const b = $('searchbtn');
+    if (b) { b.disabled = false; b.textContent = 'Search last 60 days'; }
+    loadOverview(true).then(() => { if (state.current) selectEntity(state.current); });
+  });
+  es.onerror = () => {
+    logLine('er', 'connection to the local server dropped');
+    es.close(); state.stream = null;
+    const b = $('searchbtn');
+    if (b) { b.disabled = false; b.textContent = 'Search last 60 days'; }
+  };
+}
+
+/* ---------------- add a creator ---------------- */
+
+$('add').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const btn = $('addbtn'); const errEl = $('adderr');
+  errEl.hidden = true; btn.disabled = true; btn.textContent = 'Adding…';
+
+  try {
+    const res = await fetch('/api/entities', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        display_name: $('nm').value.trim(),
+        kind: $('kd').value,
+        requires_context: $('ctx').value.split(',').map((s) => s.trim()).filter(Boolean),
+      }),
+    });
+    const d = await res.json();
+    if (!res.ok) { errEl.textContent = d.error; errEl.hidden = false; return; }
+    $('nm').value = ''; $('ctx').value = '';
+    await loadOverview(true);
+    selectEntity(d.entity.id);
+    runSearch(d.entity.id);
+  } catch (error) {
+    errEl.textContent = String(error); errEl.hidden = false;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Add and search';
+  }
+});
+
+loadOverview();
+</script>
+</body>
+</html>

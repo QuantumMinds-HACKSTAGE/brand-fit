@@ -285,6 +285,9 @@ npm run live -- --source digi24      # restrict to one source
 
 # --- Phase 4+ : scripts declared, implementations not written yet ---
 npm run backfill -- --days 60  # historical sweep, resumable
+npm run backfill -- --probe    # which search feeds actually filter?
+npm run backfill -- --reset    # drop checkpoints and sweep again
+npm run ui                     # the local inspector on :4321
 npm run live                   # the poller
 npm run reindex                # rebuild index/ from articles/ — proves rule 1
 npm run query -- --entity <id> --since 2026-10-01
@@ -361,31 +364,129 @@ Phase 1 contract holds. Data Processing can code against these files.
 | 1. Freeze the contract | **done** | `schema.ts`, both configs, layout, 4 validating fixtures |
 | 2. Pipeline, one URL | **done** | stages 01–09 behind `npm run ingest -- <url>`, verified live and offline |
 | 3. RSS live loop | **done** | `npm run live`, ETag/304 conditional polling, per-tier intervals, verified on 10 live feeds |
-| 4. API backfill | | window matrix, checkpoints, rate limiting |
-| 5. Dedup + clustering | | simhash backfilled across the store by replaying `raw/` |
-| 6. Read surface | | `reindex`, `query`, optional read-only Fastify if the UI is remote |
+| 4. Historical backfill | **done** | `npm run backfill`, 7-day window matrix, per-cell checkpoints, search-feed probing |
+| 5. Relevance gate | **done** | schema v2: `prominence`, `is_primary`, article-level `relevance` |
+| 6. Local inspector | **done** | `npm run ui` — browse the store, add a creator, watch a live search |
+| 7. Read surface for the team | | `reindex`, `query`, read-only Fastify once the UI is remote |
 
 Phase 1 landing first is deliberate: **the schema is the integration**, so Data
 Processing gets real files to code against on hour one instead of day two.
 
 ---
 
-## Three things to settle before Phase 4
+## What still limits historical reach
 
-1. **Confirm the API's real history window.** Free GNews / NewsAPI tiers commonly cap
-   at **30 days, not 60**. Test the key against a day-59 query *before* writing the
-   window matrix. If it won't reach, `SitemapAdapter` is the fallback — which is why
-   it already exists in `adapters/types.ts` rather than in a backlog.
+1. **Only one source has a working search feed.** Probing all 22 (`npm run backfill
+   -- --probe`) found exactly one — Mediafax — that actually filters by query rather
+   than ignoring the parameter and returning its front page. That is why
+   `probeSearchFeed()` compares a real query against a nonsense one and refuses to
+   trust a feed that returns the same count for both: a feed that silently ignores
+   `?s=` would otherwise flood the store with unrelated articles that all pass the
+   trust gate.
 
-2. **Romanian coverage is the likely blind spot.** If Global Records is the reference
-   client, most relevant coverage is `lang: ro` on `.ro` domains, which international
-   news APIs index thinly. `sources.yaml` is seeded with Romanian tier-1 outlets for
-   this reason — but **every feed URL in there needs verifying**; publishers retire
-   feeds constantly.
+2. **Google News RSS is not a usable backfill path.** Its windowed search works
+   (`q=<name> after:… before:…` returns real results), but `<link>` is a
+   `news.google.com/rss/articles/CBMi…` wrapper whose base64 payload is an opaque
+   token, not the article URL. Recovering real URLs means fighting a redirect
+   service. Rejected on purpose. Its `<source url>` elements were still useful —
+   they revealed which outlets actually cover these creators, and that list is where
+   nine of the current sources came from.
 
-3. **Replace `config/entities.yaml`.** It currently holds invented placeholder names
-   so the fixtures could exercise the pipeline without anyone writing fabricated news
-   about a real person. Swap in the real roster before running against live sources.
+3. **A news API key is the real fix, and the code is ready for it.** Set
+   `NEWS_API_KEY` and `NEWS_API_PROVIDER` in `.env` and `newsApiSearch()` takes over
+   historical discovery for every source. Note that free GNews / NewsAPI tiers
+   commonly cap at **30 days, not 60** — test a day-59 query before trusting the
+   window.
+
+4. **Tier 3 covers the creators the wires ignore.** `gami` returns zero results from
+   Mediafax, because a business wire does not write about gaming creators. His
+   coverage lives in tier-3 entertainment outlets, which have feeds but no search —
+   so he accumulates coverage going forward via `npm run live`, not retroactively.
+   That asymmetry is worth stating to the team rather than hiding: **backfill depth
+   varies by creator**, and the UI shows the real count rather than implying
+   completeness.
+
+---
+
+## The relevance gate (schema v2)
+
+The first real backfill stored genuine articles **and** a pile of false positives: a
+dozen "Gala MEDIAFAX 35" round-ups matched `selly` because he appears in an attendee
+list, and three Nuțu Cămătaru court-case articles matched `tzanca-uraganu` on one
+passing mention each.
+
+For a tool that flags PR risk on named people, that is not a tidiness problem. A
+court case that merely name-drops an artist must never read as *his* court case.
+
+Each mention now carries three new fields, and the article carries a `relevance`
+block derived from them:
+
+| field | meaning |
+|---|---|
+| `first_offset_ratio` | where the first mention falls, as a fraction of body length |
+| `prominence` | 0–1 centrality, for **ranking** |
+| `is_primary` | the **gate**: is the story about them? |
+
+`is_primary` is deliberately an explicit two-clause rule rather than a threshold on
+`prominence`, because it decides whether a story gets attributed to a named person
+and someone has to be able to read it and agree:
+
+1. named in the headline or lede → their story, **or**
+2. first named in the opening 15% **and** mentioned more than once → still their
+   story (for headlines that name an event rather than a person)
+
+Everything else is a passing mention. Measured on the first sweep:
+
+| | clusters | what they are |
+|---|---|---|
+| `is_primary_subject: true` | 5 | the four real Selly stories, plus the festival-sabotage piece naming Tzancă early and twice |
+| `is_primary_subject: false` | 13 | all ten gala round-ups, all three Cămătaru court cases |
+
+The margin is comfortable: the lowest-scoring subject is `p=0.321`, the
+highest-scoring passing mention `p=0.133`.
+
+**Nothing is discarded.** `quarantine/` exists precisely so this module never drops
+silently, and a passing mention can itself be worth knowing — a label may well care
+that an artist is name-dropped in an organized-crime story. The two cases are
+*labelled differently*, and consumers filter on `is_primary_subject` by default.
+
+> Readers must switch on `schema_version`. v1 records have no `relevance` block.
+
+---
+
+## The local inspector
+
+```
+npm run ui          # http://127.0.0.1:4321
+npm run ui -- --port 8080
+```
+
+A small `node:http` server — no framework, no new dependencies — that reads the store
+through the same helpers Data Processing uses, so what it shows is exactly what they
+get.
+
+- **Creator list** with cluster counts and how many are subject vs passing
+- **Cluster cards** showing tier, prominence, mention count and position, syndication
+  (`+N other outlets carried this`), and quality flags (opinion, paywalled, partial)
+- **Subject only** toggle, on by default
+- **Add a creator** — writes to `config/entities.yaml` (preserving its comments) and
+  immediately runs a live search
+- **Live search** streamed over Server-Sent Events, stage by stage, so you can watch
+  the trust gate, the matcher and the clusterer make their decisions
+
+It binds to `127.0.0.1` only, has no auth, and it **writes** — adding a creator edits
+config, searching ingests articles. Do not expose it.
+
+Two API endpoints are worth knowing because the team's Next.js frontend can call them
+directly during the hackathon:
+
+```
+GET /api/overview                      # store stats, creators, source roster
+GET /api/clusters?entity=<id>&days=60  # clusters with canonical + members
+GET /api/feed                          # recent ingest events
+GET /api/search?entity=<id>            # SSE: live search, streamed
+POST /api/entities                     # { display_name, kind, requires_context[] }
+```
 
 ---
 

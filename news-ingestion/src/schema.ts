@@ -16,7 +16,15 @@
  */
 import { z } from 'zod';
 
-export const SCHEMA_VERSION = 1 as const;
+/**
+ * 2 - added Mention.prominence / is_primary / first_offset_ratio and the
+ *     article-level `relevance` block. Needed because v1 could not tell
+ *     "this story is about the artist" from "the artist is name-dropped in
+ *     paragraph 14", and in a risk tool that difference is the whole ball
+ *     game. Readers must switch on this field.
+ * 1 - initial contract.
+ */
+export const SCHEMA_VERSION = 2 as const;
 
 const Iso = z.string().datetime({ offset: true });
 
@@ -54,6 +62,14 @@ export const SourceConfig = z.object({
   country: z.string().length(2),
   rss: z.array(z.string().url()).default([]),
   sitemap: z.string().url().optional(),
+  /**
+   * Search-results feed template for the historical backfill, with {{q}}
+   * where the URL-encoded query goes. Only a handful of outlets expose one;
+   * verify with `npm run backfill -- --probe` before adding it, because a
+   * site that ignores `?s=` silently returns its whole front page and the
+   * backfill would ingest unrelated news as if it matched.
+   */
+  search_feed: z.string().optional(),
   enabled: z.boolean().default(true),
 });
 export type SourceConfig = z.infer<typeof SourceConfig>;
@@ -112,6 +128,28 @@ export const Mention = z.object({
   count: z.number().int().positive(),
   /** True when the name appears in the title or first ~2 sentences. */
   in_headline: z.boolean(),
+
+  /**
+   * Where the FIRST mention falls, as a fraction of body length. 0.02 means
+   * the lede; 0.85 means the last paragraph.
+   */
+  first_offset_ratio: z.number().min(0).max(1),
+
+  /**
+   * Continuous 0..1 centrality score, for RANKING. Blends headline
+   * presence, first-mention position and mention density. Use it to sort;
+   * use `is_primary` to filter.
+   */
+  prominence: z.number().min(0).max(1),
+
+  /**
+   * THE GATE. True when the article is plausibly ABOUT this creator rather
+   * than merely mentioning them. Deliberately a simple, auditable rule
+   * (see pipeline/match.ts) instead of a threshold on `prominence`,
+   * because this is the field that decides whether a court case gets
+   * attributed to an artist who was name-dropped in it.
+   */
+  is_primary: z.boolean(),
 });
 export type Mention = z.infer<typeof Mention>;
 
@@ -147,6 +185,30 @@ export const Dedup = z.object({
    * Jaccard and not a simhash Hamming distance.
    */
   similarity_to_canonical: z.number().min(0).max(1),
+});
+
+/**
+ * Article-level answer to "who is this story actually about?".
+ *
+ * Measured on real Mediafax output, the failure this exists to stop: a
+ * dozen "Gala MEDIAFAX 35" pieces matched Selly because he appears in an
+ * attendee list, and several Nutu Camataru court-case articles matched
+ * Tzanca Uraganu on a single passing mention. Storing those as coverage OF
+ * those artists would have a vetting tool reporting someone else's
+ * prosecution as the artist's own.
+ *
+ * Nothing is discarded - `quarantine/` exists precisely so this module
+ * never drops silently, and a passing mention can itself be worth knowing.
+ * But the two cases are labelled differently, and consumers filter on
+ * `is_primary_subject` by default.
+ */
+export const Relevance = z.object({
+  /** Entities the article is ABOUT. Subset of entity_ids. May be empty. */
+  primary_entity_ids: z.array(z.string()),
+  /** True when at least one mention cleared the gate. */
+  is_primary_subject: z.boolean(),
+  /** Highest prominence across all mentions, for cheap sorting. */
+  top_prominence: z.number().min(0).max(1),
 });
 
 export const Quality = z.object({
@@ -195,6 +257,7 @@ export const Article = z.object({
   lang: z.string().length(2),
 
   images: z.array(ArticleImage).default([]),
+  relevance: Relevance,
   dedup: Dedup,
   quality: Quality,
   provenance: Provenance,

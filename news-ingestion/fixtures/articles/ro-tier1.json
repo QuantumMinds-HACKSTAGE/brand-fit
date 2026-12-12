@@ -1,6 +1,6 @@
 {
   "id": "496413dcdcf23c03642afb56333eafb77aec71896c1d1d0e85980567664eef4b",
-  "schema_version": 1,
+  "schema_version": 2,
   "entity_ids": [
     "example-artist-two"
   ],
@@ -19,7 +19,10 @@
         ]
       ],
       "count": 2,
-      "in_headline": true
+      "in_headline": true,
+      "first_offset_ratio": 0.0272,
+      "prominence": 0.914,
+      "is_primary": true
     }
   ],
   "canonical_url": "https://www.digi24.ro/stiri/cultura/dorin-pavel-turneu-national-2027-3214509",
@@ -44,6 +47,13 @@
   "ingested_at": "2026-12-12T09:14:03.000Z",
   "lang": "ro",
   "images": [],
+  "relevance": {
+    "primary_entity_ids": [
+      "example-artist-two"
+    ],
+    "is_primary_subject": true,
+    "top_prominence": 0.914
+  },
   "dedup": {
     "simhash": "1b4e77aa90c3f215",
     "cluster_id": "syn-77ee9910",

@@ -69,6 +69,9 @@ CREATE TABLE news_articles (
   lang           TEXT NOT NULL,
   simhash        TEXT NOT NULL,
   images         JSONB NOT NULL DEFAULT '[]', -- [{media_id, role, path, width, height, alt, credit}]
+  -- Despre CINE e articolul, nu doar pe cine menționează. Vezi secțiunea 6.
+  is_primary_subject BOOLEAN NOT NULL,         -- cel puțin o mențiune a trecut poarta
+  top_prominence     REAL NOT NULL,            -- 0..1, pentru sortare
   quality        JSONB NOT NULL,              -- {extraction_confidence, word_count, is_paywalled, is_opinion}
   provenance     JSONB NOT NULL,              -- {adapter, http_status, raw_path, run_id, fetched_at}
   ingest_status  TEXT NOT NULL                -- ok | partial | extract_failed
@@ -86,8 +89,14 @@ CREATE TABLE news_mentions (
   offsets       JSONB NOT NULL,              -- [[start,end], ...] în body_text
   count         INT NOT NULL,
   in_headline   BOOLEAN NOT NULL,
+  first_offset_ratio REAL NOT NULL,           -- 0..1, unde cade prima mențiune
+  prominence         REAL NOT NULL,           -- 0..1, centralitate, pentru RANKING
+  is_primary         BOOLEAN NOT NULL,        -- POARTA: articolul e despre el?
   PRIMARY KEY (article_id, influencer_id, surface)
 );
+
+CREATE INDEX news_articles_subject ON news_articles(is_primary_subject)
+  WHERE is_primary_subject;
 
 -- Ce a fost respins si de ce. "Surse de încredere" = filtru + grămadă auditabilă.
 CREATE TABLE news_quarantine (
@@ -175,7 +184,46 @@ extend type Influencer {
 Expus pe **clustere**, nu pe articole: UI-ul arată un eveniment cu "+N outlet-uri", nu 40 de
 carduri identice. Relațiile merg prin loader-e Mercurius, ca în convenția 3 din `02`.
 
-## 6. Două reguli de produs
+## 6. Poarta de relevanță — cea mai importantă secțiune
+
+La primul backfill real pe cele 4 conturi, pipeline-ul a stocat articole
+autentice **și** un morman de falsuri pozitive:
+
+- ~12 articole "Gala MEDIAFAX 35" au matchuit `selly`, pentru că apare într-o
+  listă de invitați;
+- 3 articole despre dosarul penal al lui Nuțu Cămătaru au matchuit
+  `tzanca-uraganu`, pe câte o singură mențiune în treacăt.
+
+Pentru un instrument care semnalează risc reputațional pe oameni cu nume și
+prenume, asta nu e o problemă de curățenie. **Un dosar penal care doar
+pomenește un artist nu trebuie să ajungă niciodată să se citească drept
+dosarul lui.** Dacă CAZIER-ul agregă fără poarta asta, scorul lui Tzancă
+conține procesul altcuiva.
+
+Soluția e `is_primary`, o regulă explicită în două clauze — nu un prag pe un
+scor continuu, pentru că decide atribuirea unui dosar către o persoană
+identificabilă și cineva trebuie să poată s-o citească și să fie de acord:
+
+1. numit în titlu sau în lead → e articolul lui, **sau**
+2. prima mențiune în primele 15% din text **și** menționat de mai multe ori →
+   tot al lui (pentru titluri care numesc un eveniment, nu o persoană).
+
+Orice altceva e mențiune în treacăt. Măsurat pe prima trecere: **5 clustere
+subiect** vs **13 în treacăt**, cu o marjă confortabilă (cel mai slab subiect
+`p=0.321`, cea mai puternică mențiune în treacăt `p=0.133`).
+
+**Nu se aruncă nimic.** O mențiune în treacăt poate conta în sine — un label
+chiar vrea să știe că artistul lui e pomenit într-un articol despre crimă
+organizată. Dar cele două cazuri sunt *etichetate diferit*, iar consumatorii
+filtrează pe `is_primary_subject` implicit.
+
+**Ce vă cer concret:** când agregați în CAZIER, porniți de la
+`WHERE is_primary_subject`. Mențiunile în treacăt rămân disponibile, dar ca
+semnal separat, cu pondere proprie — nu amestecate în același scor.
+
+---
+
+## 7. Două reguli de produs
 
 1. **Numără clustere, nu rânduri.** Dacă scorarea numără `news_articles`, orice comunicat
    reluat umflă riscul cu un ordin de mărime. `is_canonical` + `cluster_id` există exact
@@ -183,7 +231,7 @@ carduri identice. Relațiile merg prin loader-e Mercurius, ca în convenția 3 d
 2. **Stocăm textul integral, afișăm doar excerpt.** `body_text` e pentru analiză. UI-ul arată
    titlu, excerpt, imagine și link extern. Decizia costă zero acum și e neplăcut de retrofitat.
 
-## 7. Ce nu propun
+## 8. Ce nu propun
 
 - Fără recunoaștere facială în imagini (respectă `decizii.md`).
 - Fără scor de risc calculat în modulul de news — noi producem dovezi cu proveniență,
