@@ -66,6 +66,31 @@ export function classifyError(error: unknown): FailureKind {
   return 'other';
 }
 
+/**
+ * Keep a long-running process alive when a publisher drops a connection.
+ *
+ * Node's fetch (undici) can emit a socket error on an HTTP/2 stream with no
+ * listener ("SocketError: other side closed", UND_ERR_SOCKET). That is an
+ * uncaught exception, not a rejection, so the request's own try/catch never
+ * sees it and the whole process exits - it took the UI down on 2026-12-12.
+ * The request it belonged to has already failed or will time out, and the
+ * per-host failure count handles the site. Any other uncaught error still
+ * ends the process, as before.
+ */
+export function survivePeerDisconnects(log: (line: string) => void = console.log): void {
+  process.on('uncaughtException', (error) => {
+    const code = (error as { code?: string }).code ?? '';
+    const peer = code.startsWith('UND_ERR_') || error.name === 'SocketError'
+      || NETWORK_CODES.has(code) || /^ERR_HTTP2_/.test(code);
+    if (peer) {
+      log(`  a site dropped the connection (${code || error.name}: ${error.message}); continuing`.slice(0, 160));
+      return;
+    }
+    console.error(error);
+    process.exit(1);
+  });
+}
+
 /** Worth trying again later: says nothing about the URL itself. */
 export const isTransient = (kind: FailureKind): boolean =>
   kind === 'network' || kind === 'timeout' || kind === 'server' || kind === 'rate_limited';

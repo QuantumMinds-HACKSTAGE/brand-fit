@@ -97,6 +97,19 @@ export class SeenIndex {
       );
   }
 
+  /**
+   * Drop ids whose article no longer exists in any articles/ partition
+   * (a creator's stories removed from the UI), so a later search can store
+   * them again instead of calling them duplicates. Same result as
+   * `npm run reindex`, without stopping the server.
+   */
+  forget(ids: Iterable<string>): number {
+    const del = this.db.prepare('DELETE FROM seen WHERE id = ?');
+    let n = 0;
+    for (const id of ids) n += Number(del.run(id).changes);
+    return n;
+  }
+
   stats(): { articles: number; clusters: number } {
     const a = this.db.prepare('SELECT COUNT(*) AS n FROM seen').get() as { n: number };
     const c = this.db

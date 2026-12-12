@@ -239,10 +239,11 @@ export async function writeCache(relative: string, contents: string): Promise<vo
 }
 
 /**
- * Rewrite an article partition after a NAME CORRECTION - the one sanctioned
- * exception to "articles are append-only". Every record it drops has
- * already been appended to `unmatched/` (see rematch.ts), so nothing is
- * lost: the store moves records, it never deletes them.
+ * Rewrite an article partition after a NAME CORRECTION (rematch.ts) or a
+ * removal from the UI (remove.ts) - the only sanctioned exceptions to
+ * "articles are append-only". Every record it drops has already been
+ * appended to `unmatched/`, so nothing is lost: the store moves records,
+ * it never deletes them.
  */
 export async function rewriteArticlePartition(relative: string, lines: string[]): Promise<void> {
   if (!relative.startsWith('articles/')) throw new Error(`not an article partition: ${relative}`);
@@ -255,6 +256,23 @@ export async function rewriteArticlePartition(relative: string, lines: string[])
 
 export async function appendUnmatched(entityId: string, record: unknown): Promise<void> {
   await append(`unmatched/${entityId}.jsonl`, JSON.stringify(record));
+}
+
+/**
+ * Move a file the store wrote (a brief) under unmatched/, keeping it. Used
+ * when a creator's stories are removed: a brief that cites them must stop
+ * showing, but nothing is deleted.
+ */
+export async function moveToUnmatched(relative: string, target: string): Promise<boolean> {
+  if (!target.startsWith('unmatched/')) throw new Error(`not an unmatched/ path: ${target}`);
+  try {
+    await mkdir(dirname(abs(target)), { recursive: true });
+    await rename(abs(relative), abs(target));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
 }
 
 export async function readCache(relative: string): Promise<string | null> {

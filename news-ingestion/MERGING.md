@@ -42,11 +42,14 @@ că **două mașini ale noastre** au lucrat în paralel.
 | Fișier | Ce am făcut |
 | --- | --- |
 | `README.md` (rădăcină) | am adăugat lista de module, diagrama de flux și linkul către `news-ingestion/README.md` |
+| `doc/decizii.md` | o linie (2026-12-12): nota de ton din presă și „Șterge știrile” care mută, nu șterge |
 
 Dacă ai conflict în `README.md` din rădăcină: **păstrează ambele** secțiuni.
 Nu e cod, nu se stricăn imic.
 
-**Nu am atins deloc**: `apps/`, `packages/`, `tools/`, `doc/`, `pnpm-lock.yaml`,
+Conflict în `doc/decizii.md`: **păstrează ambele** linii, cea mai nouă sus.
+
+**Nu am atins deloc**: `apps/`, `packages/`, `tools/`, restul din `doc/`, `pnpm-lock.yaml`,
 `package.json` din rădăcină. Un conflict acolo nu vine de la noi.
 
 ---
@@ -234,3 +237,38 @@ bug de aici care ajunge în pitch.
 - `data/analysis/` e derivat (se regenerează cu `npm run signals`). Nu se comite.
 - `src/pipeline/net.ts` e singurul loc pentru reguli de eșec/reluare. Dacă un adaptor nou
   face cereri, trece prin `politeGet` sau folosește `whenOnline()` / `wasOffline()`.
+
+---
+
+## 7. Interfața: nota de ton și „Remove stories”
+
+Ce s-a adăugat pe 2026-12-12 și ce trebuie știut la un merge:
+
+- **Nota de ton din presă** (`src/signals/tone.ts`): pentru fiecare influencer,
+  `notă = 5.5 + 4.5 × media scorului de sentiment din jurul numelui`, pe scara 1–10,
+  câte o valoare pe fiecare știre (cluster) în care el e subiectul. 5.5 = neutru. Sub 3
+  știri nu primește notă („few”), pentru că puțină presă nu înseamnă presă bună. Un
+  nume neverificat de un om apare cu semnul întrebării (`6.4?`), pentru că pot fi
+  știri despre un omonim. **E tonul cuvintelor, nu un verdict despre om și nu intră în
+  risc.** Se calculează la citire și nu se scrie nicăieri, așa că nu are ce să intre
+  în conflict.
+- **Butoanele de analiză**: „Analyse notes” (sus, în lista de influenceri) și „Run
+  sentiment analysis” (panoul „Press tone”) apelează `POST /api/signals`, care reface
+  `data/analysis/article_signals.jsonl` pentru tot store-ul (~12 s la 3.000 de
+  articole, local, gratis). O căutare din UI îl pornește singură când a salvat ceva.
+- **„Remove stories”** (`src/remove.ts`, `DELETE /api/articles?entity=<id>`):
+  **mută, nu șterge**, la fel ca `rematch.ts`. Articolele merg în
+  `data/unmatched/<id>.jsonl` (`reason: "removed_by_user"`), id-urile ies din
+  `index/seen.sqlite` (ca o căutare nouă să le poată găsi din nou), checkpoint-urile
+  `page|*|<id>|*` din `state/backfill.json` se șterg, iar brief-ul se mută în
+  `data/unmatched/briefs/`. Totul e în `data/`, deci local și ne-comis. Refacerea de
+  mână e descrisă în `README.md` („Removing a creator's stories”).
+- **Căderea UI-ului** din 2026-12-12 („SocketError: other side closed”): o eroare de
+  socket HTTP/2 din fetch-ul Node ieșea ca excepție neprinsă și oprea procesul.
+  `survivePeerDisconnects()` din `src/pipeline/net.ts` o prinde în `ui`, `live` și
+  `backfill`. Dacă scrieți un script nou care rulează mult și face cereri, apelați-l
+  și acolo.
+- Fișiere atinse: `src/signals/tone.ts`, `src/remove.ts` (noi), `src/scripts/ui.ts`,
+  `src/ui/app.html`, `src/index/seen.ts` (`forget`), `src/store.ts`
+  (`moveToUnmatched`), `src/pipeline/net.ts`, `src/scripts/{backfill,live,signals,selftest}.ts`.
+  Contractul (`src/schema.ts`) **nu** s-a schimbat.

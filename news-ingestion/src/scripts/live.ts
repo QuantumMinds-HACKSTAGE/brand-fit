@@ -31,7 +31,7 @@ import {
   type FeedCursor,
   type FeedJob,
 } from '../adapters/rss.js';
-import { configureNet, hostReport, netEvents } from '../pipeline/net.js';
+import { configureNet, hostReport, netEvents, survivePeerDisconnects } from '../pipeline/net.js';
 import { buildSignals } from '../signals/build.js';
 
 const args = process.argv.slice(2);
@@ -59,6 +59,7 @@ netEvents.on('back', (downMs: number) => {
 process.on('unhandledRejection', (error) => {
   console.log(`unhandled: ${error instanceof Error ? error.message : String(error)}`.slice(0, 160));
 });
+survivePeerDisconnects();
 
 await initStore();
 const config = await loadConfig();

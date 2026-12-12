@@ -40,7 +40,8 @@ import { existsSync } from 'node:fs';
 import { loadCategories } from '../brief/categories.js';
 import { BriefError, DEFAULT_OPTIONS, askModel, assemble, prepare, readBrief } from '../brief/generate.js';
 import { applyNameChanges, validateName } from '../names.js';
-import { configureNet } from '../pipeline/net.js';
+import { configureNet, survivePeerDisconnects } from '../pipeline/net.js';
+import { removeEntityArticles } from '../remove.js';
 import { analysisFile } from '../paths.js';
 import type { ArticleSignals } from '../schema.js';
 import { buildSignals } from '../signals/build.js';
@@ -55,6 +56,8 @@ configureNet({ offlineMaxWaitMs: 20_000 });
 
 /** One brief at a time: each is a paid API call of a minute or more. */
 const briefsInFlight = new Set<string>();
+/** Creators with a live search running: their stories must not be removed mid-run. */
+const searchesInFlight = new Set<string>();
 
 /** "No window": far enough back to cover anything a search page returns. */
 const ALL_TIME_DAYS = 36_500;
@@ -243,6 +246,8 @@ async function liveSearch(
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
 
+  searchesInFlight.add(entity.id);
+  res.on('close', () => searchesInFlight.delete(entity.id));
   const runId = `ui-${new Date().toISOString().replace(/[:.]/g, '-')}`;
   const tally = { discovered: 0, stored: 0, subject: 0, passing: 0, duplicate: 0, noMatch: 0, quarantined: 0, failed: 0 };
 
@@ -569,6 +574,21 @@ const server = createServer((req, res) => {
         return;
       }
 
+      if (req.method === 'DELETE' && path === '/api/articles') {
+        // "Remove stories": moves every stored story of one creator to
+        // data/unmatched/ (kept, not deleted) - see src/remove.ts.
+        const entityId = url.searchParams.get('entity') ?? '';
+        if (!config.entityById.has(entityId)) { json(res, 404, { error: `unknown creator "${entityId}"` }); return; }
+        if (searchesInFlight.has(entityId)) { json(res, 409, { error: 'a search for this creator is running - wait for it to finish' }); return; }
+        if (briefsInFlight.has(entityId)) { json(res, 409, { error: 'a brief for this creator is being generated - wait for it to finish' }); return; }
+        const result = await removeEntityArticles(config, index, entityId);
+        console.log(`  removed ${result.moved} stored record(s) of ${entityId} -> data/unmatched/${entityId}.jsonl`);
+        // The analysis still lists the moved stories; refresh it in the background.
+        void rebuildSignals().catch((error: unknown) => console.log(`  signals rebuild failed: ${String(error)}`.slice(0, 160)));
+        json(res, 200, result);
+        return;
+      }
+
       if (req.method === 'GET' && path === '/api/feed') {
         json(res, 200, { events: await recentFeed(50) });
         return;
@@ -697,6 +717,8 @@ const server = createServer((req, res) => {
 process.on('unhandledRejection', (error) => {
   console.log(`  unhandled: ${error instanceof Error ? error.message : String(error)}`.slice(0, 160));
 });
+// ...and any one publisher hanging up mid-download (src/pipeline/net.ts).
+survivePeerDisconnects();
 
 // A brief can take a couple of minutes; Node's default request timeout is 5.
 server.requestTimeout = 15 * 60 * 1000;

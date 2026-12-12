@@ -144,6 +144,10 @@
   }
   .btn:disabled { opacity: .5; cursor: default; }
   .btn.ghost { background: none; color: var(--accent); border: 1px solid var(--accent); font-weight: 500; }
+  .btn.danger { background: none; color: var(--crit); border: 1px solid var(--crit); font-weight: 500; }
+  .btn.danger.armed { background: var(--crit); color: var(--ground); }
+  .btn.small { padding: 5px 9px; font-size: 12px; }
+  .loading { color: var(--faint); font-family: var(--mono); font-size: 12px; padding: 22px 0; }
   .err { color: var(--crit); font-size: 12.5px; }
   .offline { position: fixed; top: 0; left: 0; right: 0; z-index: 9; padding: 7px 16px;
     background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--warn);
@@ -281,6 +285,10 @@
   <aside>
     <div class="ahead">
       <div class="row"><span class="sec">Tracked creators</span><span class="date" id="entcount"></span></div>
+      <div class="row" style="align-items:center">
+        <button class="btn small" type="button" id="analyseall" title="Sentiment + TF-IDF over every stored article (local word lists, no AI, no cost), then every creator's note">Analyse notes</button>
+        <span class="date" id="analysest"></span>
+      </div>
       <div class="ctl">
         <input id="filter" type="search" placeholder="Filter by name or handle" autocomplete="off" aria-label="Filter creators">
         <select id="sort" aria-label="Sort creators" title="Sort creators">
@@ -504,16 +512,31 @@ window.addEventListener('hashchange', () => {
 /* ---------------- clusters ---------------- */
 
 async function selectEntity(id) {
+  const switching = state.current !== id || state.entity?.id !== id;
   state.current = id;
   writeHash();
   for (const btn of document.querySelectorAll('.ent')) {
     btn.setAttribute('aria-current', String(btn.dataset.id === id));
   }
-  const r = await api(`/api/clusters?entity=${encodeURIComponent(id)}&days=${state.days || 36500}`);
-  const d = await r.json();
+  // Switching creators: clear the previous creator's stories at once, so they
+  // can never sit under the new name while (or if) the request fails.
+  if (switching) {
+    const e = state.entities.find((x) => x.id === id);
+    $('bar').innerHTML = `<h2>${esc(e?.display_name ?? id)}</h2>`;
+    for (const box of ['namefix', 'tone', 'brief']) $(box).innerHTML = '';
+    $('cards').innerHTML = '<p class="loading">loading stories…</p>';
+    document.querySelector('main').scrollTop = 0;
+  }
+  let d;
+  try {
+    const r = await api(`/api/clusters?entity=${encodeURIComponent(id)}&days=${state.days || 36500}`);
+    d = await r.json();
+  } catch (e) {
+    if (state.current === id) $('cards').innerHTML = `<p class="err">Could not load the stories: the local server is not answering (${esc(e.message)}). They load again once it is back.</p>`;
+    return;
+  }
+  if (state.current !== id) return; // another creator was picked meanwhile
   if (d.error) { $('cards').innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
-  if (state.current !== id) return;
-  const switched = state.entity?.id !== id;
   state.entity = d.entity;
   state.clusters = d.clusters;
   renderBar(d.entity, d.clusters);
@@ -521,7 +544,6 @@ async function selectEntity(id) {
   renderTone(d.entity, d.tone);
   loadBrief(id);
   renderCards(d.clusters);
-  if (switched) document.querySelector('main').scrollTop = 0;
 }
 
 /* ---------------- press tone panel ---------------- */
@@ -568,13 +590,15 @@ function renderTone(entity, t) {
 async function runSignals(entityId) {
   const btn = $('tonebtn');
   if (btn) btn.disabled = true;
+  $('analyseall').disabled = true;
   const t0 = Date.now();
-  const say = (text) => { const el = $('tonest'); if (el) el.textContent = text; };
+  const say = (text) => { for (const k of ['tonest', 'analysest']) { const el = $(k); if (el) el.textContent = text; } };
   const tick = setInterval(() => say(`analysing every stored article… ${Math.round((Date.now() - t0) / 1000)}s`), 500);
   try {
     const r = await api(`/api/signals?entity=${encodeURIComponent(entityId)}`, { method: 'POST' });
     const d = await r.json();
     clearInterval(tick);
+    $('analyseall').disabled = false;
     if (!r.ok) { say(`! ${d.error}`); if (btn) btn.disabled = false; return null; }
     await loadOverview(true);
     if (state.current) await selectEntity(state.current);
@@ -583,11 +607,13 @@ async function runSignals(entityId) {
     return d;
   } catch (e) {
     clearInterval(tick);
+    $('analyseall').disabled = false;
     say(`! ${e.message}`);
     if (btn) btn.disabled = false;
     return null;
   }
 }
+$('analyseall').addEventListener('click', () => runSignals(state.current ?? ''));
 
 const CONF_NOTE = {
   handle: (e) => `<p class="note"><b>Only the TikTok handle is known for this creator.</b> The press writes people's names, not “@${esc(e.handle || e.id)}”, so an empty result here is a missing input, not a finding. Put the name the press uses in <code>config/entities.yaml</code> (display_name + aliases, confidence: confirmed) and search again.</p>`,
@@ -741,7 +767,9 @@ function renderBar(entity, clusters) {
     </select>
     <span class="grow"></span>
     <button class="btn ghost" id="searchbtn">Search the press</button>
+    ${clusters.length ? `<button class="btn danger" id="removebtn" title="Move every stored story of this creator to data/unmatched/ (kept, not deleted), so the press can be searched again from scratch">Remove stories</button>` : ''}
     <button class="btn ghost runtoggle" id="runtoggle" title="Show the live search log">Log</button>`;
+  $('removebtn')?.addEventListener('click', (ev) => removeStories(entity, clusters, ev.currentTarget));
   $('win').value = String(state.days || 36500);
   $('csort').value = state.cardSort;
   $('csort').addEventListener('change', (ev) => { state.cardSort = ev.target.value; renderCards(clusters); });
@@ -813,6 +841,35 @@ function renderCards(clusters) {
         .join('')}</ul></details>` : ''}
     </article>`;
   }).join('');
+}
+
+/* ---------------- remove a creator's stories ----------------
+   Two clicks, no browser dialog: the first arms the button for 6 s. The
+   server MOVES the stories to data/unmatched/<id>.jsonl (src/remove.ts). */
+
+function removeStories(entity, clusters, btn) {
+  const n = clusters.reduce((k, c) => k + c.copies, 0);
+  if (!btn.classList.contains('armed')) {
+    btn.classList.add('armed');
+    btn.textContent = `Click again to remove ${n} stor${n === 1 ? 'y' : 'ies'}`;
+    setTimeout(() => { if (btn.isConnected && !btn.disabled) { btn.classList.remove('armed'); btn.textContent = 'Remove stories'; } }, 6000);
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Removing…';
+  (async () => {
+    try {
+      const r = await api(`/api/articles?entity=${encodeURIComponent(entity.id)}`, { method: 'DELETE' });
+      const d = await r.json();
+      if (!r.ok) { btn.disabled = false; btn.classList.remove('armed'); btn.textContent = 'Remove stories'; $('namefix').insertAdjacentHTML('afterbegin', `<p class="err">${esc(d.error)}</p>`); return; }
+      await loadOverview(true);
+      await selectEntity(entity.id);
+      $('namefix').insertAdjacentHTML('afterbegin', `<p class="note derived">Removed ${d.moved} stored record(s) of ${esc(entity.display_name)}. They are kept in <code>data/unmatched/${esc(entity.id)}.jsonl</code>, not deleted${d.briefMoved ? ', and the press brief that cited them was moved there too' : ''}. ${d.sharedWithOthers ? `${d.sharedWithOthers} of them are still filed under another creator. ` : ''}Press <b>Search the press</b> to look again from scratch.</p>`);
+      logLine('ph', `removed ${d.moved} record(s) of ${entity.id} -> data/unmatched/`);
+    } catch (e) {
+      btn.disabled = false; btn.classList.remove('armed'); btn.textContent = 'Remove stories';
+    }
+  })();
 }
 
 /* ---------------- live search over SSE ---------------- */

@@ -13,6 +13,9 @@ import { loadLexicon, sentiment } from '../signals/sentiment.js';
 import { Corpus, nameTerms, salience, terms } from '../signals/tfidf.js';
 import { tokens } from '../signals/text.js';
 import { creatorTone } from '../signals/tone.js';
+import { SeenIndex } from '../index/seen.js';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { politeGet } from '../pipeline/fetch.js';
 import {
   HostUnavailable, NetworkOffline, classifyError, classifyStatus, configureNet, hostReport, wasOffline,
@@ -183,6 +186,14 @@ console.log('\nsignals: TF-IDF and sentiment (local, no API)');
   eq('under 3 stories: "insufficient", never a note', [creatorTone([cl('a'), cl('c')], map, 'x').status, creatorTone([cl('a'), cl('c')], map, 'x').note], ['insufficient', null]);
   eq('no offsets: falls back to the whole-article tone', creatorTone([cl('e')], map, 'x').counts.neutral, 1);
   eq('nothing analysed: status none', creatorTone([], map, 'x').status, 'none');
+
+  // Removing a creator's stories: their ids leave the seen index, so a new
+  // search stores them again instead of skipping them as duplicates.
+  const tmpIndex = new SeenIndex(join(tmpdir(), `bf-seen-${process.pid}.sqlite`));
+  const row = (id: string) => ({ id, canonical_url: `https://x.ro/${id}`, simhash: '0', minhash: '0', cluster_id: `syn-${id}`, source_id: 'x', tier: 1 as const, published_at: '2026-01-01T00:00:00Z' });
+  tmpIndex.record(row('a1')); tmpIndex.record(row('a2'));
+  eq('forget() drops only the ids it is given', [tmpIndex.forget(['a1', 'zz']), tmpIndex.has('a1'), tmpIndex.has('a2')], [1, false, true]);
+  tmpIndex.close();
 
   eq('tokenizer = build.py TOKEN (3+ letters, no digits)', tokens('zb1r Selly și-a 12ab abc'), ['Selly', 'abc']);
   eq('stop words removed before bigrams, as scikit-learn', terms('Selly și Zbîr'), ['selly', 'zbîr', 'selly zbîr']);

@@ -44,6 +44,8 @@ Before every commit, run `tsc`, `npm test` and `validate`, and all three must be
 - `src/adapters/`: `sitemap.ts`, `sitepage.ts` (each outlet's own search page),
   `search.ts` (search feeds + optional news API), `rss.ts`.
 - `src/roster.ts`, `src/names.ts`, `src/rematch.ts`: the creator names (see below).
+- `src/remove.ts`: the UI's "Remove stories" (moves a creator's stories to
+  `data/unmatched/`, see below).
 - `src/signals/`: TF-IDF and sentiment. `src/brief/`: the AI press brief.
 - `src/ui/app.html` and `src/scripts/ui.ts` are the inspector.
 - `config/`:
@@ -104,6 +106,18 @@ optional news API. Backfill cells are checkpointed in `state/backfill.json`.
   - `live` waits forever.
   - The UI waits 20 s.
 - New adapters must use `politeGet`, or `whenOnline()`/`wasOffline()`.
+- A site hanging up over HTTP/2 throws an *uncaught exception* from Node's
+  fetch (`UND_ERR_SOCKET`), which no try/catch sees. `survivePeerDisconnects()`
+  (`net.ts`) logs it and keeps going. `ui`, `live` and `backfill` call it, and
+  any new long-running script that fetches must call it too.
+
+**Removing a creator's stories** (`src/remove.ts`, the UI's "Remove stories",
+`DELETE /api/articles?entity=<id>`): stories are moved, never deleted, like rematch.
+- Articles are appended to `unmatched/<id>.jsonl` (`reason: "removed_by_user"`).
+- Ids no longer stored anywhere leave the seen index (`SeenIndex.forget`).
+- The creator's `page|*|<id>|*` backfill cells are cleared.
+- The brief moves to `unmatched/briefs/`, and signals are rebuilt in the background.
+- It returns 409 while a UI search or brief for that creator runs.
 
 **Signals** (`npm run signals` writes `data/analysis/article_signals.jsonl`,
 contract `ArticleSignals`):
@@ -121,8 +135,9 @@ contract `ArticleSignals`):
 - **Press-tone note** (`src/signals/tone.ts`): `5.5 + 4.5 × mean(score)` over
   the creator's subject story clusters, on a 1–10 scale. Under 3 stories it gives
   `insufficient`. An unconfirmed name shows `x.x?`. It is computed on read and
-  shown in the UI list and panel, and in `signals --show`. The UI button calls
-  `POST /api/signals`.
+  shown in the UI list and panel, and in `signals --show`. The UI buttons
+  ("Analyse notes", "Run sentiment analysis") call `POST /api/signals`, and a
+  UI search that stored something calls it on its own.
 
 **Press brief** (`npm run brief`, or "Generate brief" in the UI, writes
 `data/briefs/<id>.json`):
@@ -162,6 +177,9 @@ contract `ArticleSignals`):
   - UI: name form, brief panel, signals on cards, reconnect banner.
   - UI layout: creator list, news and log scroll separately. The list has a
     filter, sorting and a tone note per creator, and stories can be sorted by tone.
+  - UI: switching creators clears the old stories at once (it used to leave them
+    when the server was down). "Remove stories" button. Crash guard for HTTP/2
+    socket errors.
 - Not done or open:
   - No real AI brief has been generated yet (no credentials on the dev machine).
   - Wrong-person matches to check:

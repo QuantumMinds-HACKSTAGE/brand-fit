@@ -579,6 +579,7 @@ where it stopped.
 | robots.txt unreachable because we are offline | Not cached as "no rules". It is fetched again when the connection is back. |
 | The browser closes a live search | The server stops asking publishers for pages. Stored articles are kept. |
 | `npm run ui` is stopped or restarted | The page shows a banner, retries, and reloads the view when the server is back. |
+| A site hangs up mid-download over HTTP/2 (`SocketError: other side closed`, `UND_ERR_SOCKET`) | Node's fetch raises this as an *uncaught exception*, which the request's own `try/catch` never sees. It used to end the process (the UI crashed this way on 2026-12-12). `survivePeerDisconnects()` in `net.ts`, installed by `ui`, `live` and `backfill`, logs one line and keeps going. Any other uncaught error still exits. |
 
 `data/state/hosts.json` lists the sites that failed, how, when, and when they will be
 retried. Knobs: `HOST_FAILURE_LIMIT`, `HOST_COOLDOWN_MS`, `OFFLINE_MAX_WAIT_MS`,
@@ -759,12 +760,31 @@ A small `node:http` server — no framework, no new dependencies — that reads 
 through the same helpers Data Processing uses, so what it shows is exactly what they
 get.
 
-- **Creator list** with cluster counts and how many are subject vs passing
+Three columns that **scroll separately**: the page itself never scrolls, so moving
+through the creator list never loses your place in the stories, and the reverse.
+Below 1180 px the live-search log becomes a panel opened with **Log**.
+
+- **Creator list** (left): a filter box (name, handle, aliases; diacritics ignored),
+  sorting by coverage, lowest or highest tone note, or name, and per creator the
+  subject/cluster counts and the **press-tone note** (`6.4`, `6.4?` for an unchecked
+  name, `few` under 3 stories, `–` for none). **Analyse notes** at the top re-runs the
+  sentiment analysis over the whole store and refreshes every note.
+- **Switching creators** clears the previous creator's stories at once and shows
+  "loading"; if the server does not answer, it says so instead of leaving the old
+  stories under the new name. A late answer for a creator you already left is dropped.
+- **Press tone** panel: the note, the positive / neutral / mixed / negative split,
+  stories added since the last analysis, and **Run sentiment analysis**.
 - **Cluster cards** showing tier, prominence, mention count and position, syndication
-  (`+N other outlets carried this`), and quality flags (opinion, paywalled, partial)
-- **Subject only** toggle, on by default
-- **Add a creator** — writes to `config/entities.yaml` (preserving its comments) and
-  immediately runs a live search
+  (`+N other outlets carried this`), quality flags (opinion, paywalled, partial), and the
+  story's **tone** (top right; `not analysed` if stored after the last run)
+- **Subject only** toggle, on by default; stories sort by newest, most negative tone,
+  most positive tone, or salience
+- **Add a creator** (folds out under the list) — writes to `config/entities.yaml`
+  (preserving its comments), runs a live search, then the sentiment analysis, so the
+  new creator gets a note without another click
+- **Remove stories** — moves every stored story of this creator out of the store, for
+  a store that filled with a namesake's news or to start a creator over. Two clicks (the
+  first arms the button for 6 s). Nothing is deleted; see below.
 - **Live search** streamed over Server-Sent Events, stage by stage, so you can watch
   the trust gate, the matcher and the clusterer make their decisions
 
@@ -775,12 +795,31 @@ Two API endpoints are worth knowing because the team's Next.js frontend can call
 directly during the hackathon:
 
 ```
-GET /api/overview                      # store stats, creators, source roster
-GET /api/clusters?entity=<id>&days=60  # clusters with canonical + members
+GET /api/overview                      # store stats, creators (each with `tone`), source roster
+GET /api/clusters?entity=<id>&days=60  # clusters with canonical + members, and `tone` for the window
 GET /api/feed                          # recent ingest events
 GET /api/search?entity=<id>            # SSE: live search, streamed
 POST /api/entities                     # { display_name, kind, requires_context[] }
+POST /api/signals?entity=<id>          # rebuild article_signals.jsonl; returns that creator's `tone`
+DELETE /api/articles?entity=<id>       # "Remove stories" (409 while a search or brief for them runs)
 ```
+
+### Removing a creator's stories (`src/remove.ts`)
+
+Same rule as the name fix (`rematch.ts`): **records are moved, never deleted.**
+
+| What | What happens |
+|---|---|
+| `articles/<id>/*.jsonl` | Every line is appended to `unmatched/<id>.jsonl` with `reason: "removed_by_user"`, then the partitions are removed. Copies filed under another creator (an article about two people) stay. |
+| `index/seen.sqlite` | Ids no longer stored under any creator are dropped (`SeenIndex.forget`), so the next search stores them again instead of skipping them as duplicates. |
+| `state/backfill.json` | The creator's search-page cells (`page\|<source>\|<id>\|<term>`) are cleared, so the next backfill searches again. Sitemap cells are shared by all creators and stay; a UI search re-reads the sitemap index anyway. |
+| `briefs/<id>.json` | Moved to `unmatched/briefs/<id>-<time>.json`: it cites stories that are gone. |
+| `analysis/article_signals.jsonl` | Rebuilt in the background. |
+
+**To undo:** stop `npm run ui`, put the `article` field of each `removed_by_user` line
+back in `articles/<id>/<YYYY-MM>.jsonl` (the month of `published_at`), then run
+`npm run reindex` and `npm run signals`. Do not remove while a `backfill` or `live` for
+the same creator is running in another terminal: the UI only knows about its own work.
 
 ---
 

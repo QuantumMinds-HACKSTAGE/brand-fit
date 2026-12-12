@@ -63,6 +63,7 @@ import type { RawItem } from '../adapters/types.js';
 import { probeSearchPage, searchPage, searchTermsFor } from '../adapters/sitepage.js';
 import {
   HostUnavailable, NetworkOffline, classifyError, hostReport, wasOffline, whenOnline,
+  survivePeerDisconnects,
 } from '../pipeline/net.js';
 import type { SourceConfig } from '../schema.js';
 import { buildSignals } from '../signals/build.js';
@@ -96,6 +97,7 @@ const SOURCE_CONCURRENCY = Number(process.env.SITEMAP_SOURCE_CONCURRENCY ?? 4);
 process.on('unhandledRejection', (error) => {
   console.log(`unhandled: ${error instanceof Error ? error.message : String(error)}`.slice(0, 160));
 });
+survivePeerDisconnects();
 
 await initStore();
 const config = await loadConfig();
