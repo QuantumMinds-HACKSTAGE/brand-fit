@@ -619,6 +619,7 @@ type Video {
   transcript: [TranscriptLine!]!
   about: String                 # ce arată clipul, într-o propoziție (fișa clipului)
   reviewed: Boolean!            # clipul are fișă (citit integral); false = fără semnale nu înseamnă „curat”, ci „necitit încă”
+  comments: [VideoComment!]!    # comentariile de top ale publicului, cele mai apreciate întâi; fără autori
   adLabel: Boolean!             # eticheta de reclamă pusă de TikTok
   brands: [ClipBrand!]!
 }
@@ -653,6 +654,11 @@ type TranscriptMark {
   end: Int!
   strong: Boolean!              # true = cuvântul găsit; false = propoziția citată
   flagId: ID!
+}
+
+type VideoComment {
+  text: String!
+  likes: Int                    # null dacă TikTok nu a dat numărul
 }
 
 type TranscriptLine {

@@ -73,7 +73,7 @@ export function SideColumn({ influencerId, campaignId }: { influencerId: string;
           ))}
       </section>
 
-      {inf && <FlagStats counts={inf.flagCounts} reviewed={inf.reviewedClips} total={inf.videoCount} />}
+      {inf && <FlagStats counts={inf.flagCounts} reviewed={inf.reviewedClips} total={inf.videoCount} influencerId={influencerId} />}
 
       {contacted.length > 0 && (
         <section>

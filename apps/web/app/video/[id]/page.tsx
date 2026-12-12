@@ -24,8 +24,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMeta({
     title: `${v.about ? clip(v.about, 70) : "Clip"} | @${v.influencer.handle}`,
     description: clip(`${lead}.${found.length ? ` Semnale găsite: ${found.join(", ")}.` : ""} ${v.caption ?? ""}`),
-    image: v.coverUrl,
-    imageSize: [720, 1280],
     path: `/video/${id}`,
   });
 }

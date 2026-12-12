@@ -3,15 +3,15 @@
 import type { Metadata } from "next";
 import { SITE_URL } from "./ssr";
 
-export function pageMeta({ title, description, image, imageSize, path }: { title: string; description: string; image?: string | null; imageSize?: [number, number]; path: string }): Metadata {
+/** Titlul și descrierea; imaginea vine din opengraph-image.tsx al rutei (banner lat), deci cardul e mare peste tot. */
+export function pageMeta({ title, description, path }: { title: string; description: string; path: string }): Metadata {
   const url = `${SITE_URL}${path}`;
-  const images = image ? [{ url: `${SITE_URL}${image}`, ...(imageSize && { width: imageSize[0], height: imageSize[1] }), alt: title }] : undefined;
   return {
     title,
     description,
     alternates: { canonical: url },
-    openGraph: { title, description, url, siteName: "Brand-Fit", locale: "ro_RO", type: "website", ...(images && { images }) },
-    twitter: { card: image && imageSize && imageSize[0] > imageSize[1] ? "summary_large_image" : "summary", title, description, ...(images && { images }) },
+    openGraph: { title, description, url, siteName: "Brand-Fit", locale: "ro_RO", type: "website" },
+    twitter: { card: "summary_large_image", title, description },
   };
 }
 

@@ -345,6 +345,8 @@ export function clipFields(v: VideoRow): Record<string, unknown> {
       return lines.map((l, i) => ({ ...l, marks: marks.filter((m) => m.line === i).sort((p, q) => p.start - q.start) }));
     },
     reviewed: !!card,
+    // doar textul și aprecierile: numele celor care comentează nu ajung în site
+    comments: () => [...(videoById(v.id)?.top_comments ?? [])].sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0)).map((c) => ({ text: c.text, likes: c.likes ?? null })),
     about: card?.about ?? null,
     adLabel: card?.ad_label || v.signals.some((g) => g.evidence_type === "reclama_marcata"),
     brands: (card?.brands ?? []).map((b) => ({ name: b.name, promoted: !!b.promoted, markedAd: !!b.marked_ad, quote: b.quote })),

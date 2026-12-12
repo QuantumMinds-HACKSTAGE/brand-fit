@@ -5,7 +5,7 @@
 #   bash infra/deploy.sh            # API + site
 #   bash infra/deploy.sh api        # doar API-ul (site-ul rămâne cel activ)
 #   bash infra/deploy.sh data       # doar datele: export nou din baza de pe server
-#   bash infra/deploy.sh news       # știrile din news-ingestion (doar numele confirmate; infra/pack_news.py)
+#   bash infra/deploy.sh news       # serverul de știri și config-ul lui (news data = și articolele); infra/deploy_news.sh
 #   bash infra/deploy.sh rollback   # înapoi la publicarea de dinainte
 
 set -euo pipefail
@@ -27,12 +27,9 @@ if [ "$WHAT" = rollback ]; then
   exit
 fi
 
-if [ "$WHAT" = news ] || ! "${SSH[@]}" "test -d $SITE/news/config"; then
-  PYTHONIOENCODING=utf-8 python infra/pack_news.py "$OUT/news"
-  tar cz -C "$OUT/news" . | "${SSH[@]}" "rm -rf $SITE/news.new && mkdir -p $SITE/news.new && tar xz --no-same-owner -C $SITE/news.new && chmod -R a+rX $SITE/news.new && rm -rf $SITE/news && mv $SITE/news.new $SITE/news"
-  rm -rf "$OUT/news"
-  [ "$WHAT" = news ] && { "${SSH[@]}" "systemctl restart brandfit-api"; check; exit; }
-fi
+# știrile: serverul news-ingestion și datele lui (infra/deploy_news.sh); prima dată se instalează singure
+if [ "$WHAT" = news ]; then exec bash infra/deploy_news.sh "${@:2}"; fi
+if ! "${SSH[@]}" "test -d $SITE/news-app"; then bash infra/deploy_news.sh; fi
 
 if [ "$WHAT" = data ] || ! "${SSH[@]}" "test -f $SITE/data/videos.json"; then
   "${SSH[@]}" "mkdir -p $SITE/data"

@@ -53,5 +53,17 @@ query VideoPage($id: ID!) {
     brands { name promoted markedAd quote }
     flags { id category source status start end timeEstimated text summary terms weight box boxApproximate frameUrl }
     transcript { start end timeEstimated text marks { start end strong flagId } }
+    comments { text likes }
+  }
+}
+
+# Clipurile cu semnale, pentru lista de sub fiecare categorie din coloana laterală (se cere doar la primul click)
+query CreatorSignalClips($id: ID!) {
+  influencer(id: $id) {
+    id
+    videos(limit: 5000, order: CONTROVERSY) {
+      id postedAt about caption coverUrl metrics
+      flags { id category status weight }
+    }
   }
 }

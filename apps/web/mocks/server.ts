@@ -91,6 +91,7 @@ const video = (v: VideoRow): Record<string, unknown> => ({
   brands: [],
   adLabel: false,
   reviewed: false,
+  comments: [],
 });
 
 const entry = (e: DossierRow) => ({

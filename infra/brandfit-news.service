@@ -1,0 +1,25 @@
+# Serverul de știri (news-ingestion, `npm run ui`) pe computebox: API-ul site-ului îl cheamă pentru căutarea
+# articolelor (Presă, „Colectează”). Ascultă doar pe 127.0.0.1:4321; nginx nu îl publică.
+[Unit]
+Description=Brand-Fit news-ingestion (server de știri)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=www-data
+WorkingDirectory=/srv/brandfit/site/news-app
+Environment=UI_PORT=4321 NODE_ENV=production HOME=/srv/brandfit/site/news
+ExecStart=/usr/bin/node node_modules/tsx/dist/cli.mjs src/scripts/ui.ts
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+InaccessiblePaths=/srv/brandfit/secrets
+ReadWritePaths=/srv/brandfit/site/news
+MemoryMax=2G
+CPUQuota=200%
+
+[Install]
+WantedBy=multi-user.target

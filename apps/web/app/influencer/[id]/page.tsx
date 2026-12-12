@@ -21,8 +21,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMeta({
     title: `${name} (@${i.handle})`,
     description: clip(`${facts}. Clipurile, semnalele găsite și rețeaua lui de pe TikTok, cu dovezi.${i.bio ? ` Bio: ${i.bio}` : ""}`),
-    image: `/media/avatar/${encodeURIComponent(i.handle)}`,
-    imageSize: [720, 720],
     path: `/influencer/${id}`,
   });
 }

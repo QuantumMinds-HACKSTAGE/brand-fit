@@ -11,6 +11,7 @@ import { flagTone, fmtTime } from "@/lib/flags";
 import { fmtDate } from "@/lib/format";
 import { mediaUrl } from "@/lib/media";
 import { About, Metrics } from "./About";
+import { Comments } from "./Comments";
 import { Findings } from "./Findings";
 import { ExpandIcon, FlagMark, MutedIcon, NextFlagIcon, PauseIcon, ShrinkIcon, SoundIcon } from "./icons";
 import { endOf, flagName, interval, type Clip, type Flag } from "./lib";
@@ -19,7 +20,7 @@ import { Stage } from "./Stage";
 import { Timeline } from "./Timeline";
 import { usePlayer } from "./usePlayer";
 
-type Tab = "signals" | "lyrics" | "about";
+type Tab = "signals" | "lyrics" | "comments" | "about";
 
 export function VideoView({ clip }: { clip: Clip }) {
   const p = usePlayer(mediaUrl(clip.videoUrl), clip.durationSeconds);
@@ -49,6 +50,7 @@ export function VideoView({ clip }: { clip: Clip }) {
   const tabs: { key: Tab; label: string }[] = [
     { key: "signals", label: real.length ? `Semnale (${real.length})` : "Semnale" },
     { key: "lyrics", label: "Transcriere" },
+    { key: "comments", label: clip.comments.length ? `Comentarii (${clip.comments.length})` : "Comentarii" },
     { key: "about", label: "Detalii" },
   ];
 
@@ -57,7 +59,7 @@ export function VideoView({ clip }: { clip: Clip }) {
     <div className="mx-auto max-w-6xl px-4 max-md:flex max-md:h-[calc(100dvh-121px-env(safe-area-inset-bottom))] max-md:flex-col md:grid md:grid-cols-[auto_minmax(0,1fr)] md:items-start md:gap-6 md:px-6 md:py-5">
       <div
         style={{ "--r": ratio, "--rows": rows } as CSSProperties}
-        className={`shrink-0 max-md:pt-3 md:sticky md:top-20 md:w-[min(calc(var(--h)*var(--r)),440px)] md:min-w-[240px] md:[--h:min(calc(100dvh-210px-var(--rows)*20px),520px)] ${big ? "max-md:[--h:52dvh]" : "max-md:[--h:clamp(170px,27dvh,240px)]"}`}
+        className={`shrink-0 max-md:pt-3 md:sticky md:top-20 md:w-[clamp(300px,calc(var(--h)*var(--r)),440px)] md:[--h:min(calc(100dvh-210px-var(--rows)*20px),520px)] ${big ? "max-md:[--h:52dvh]" : "max-md:[--h:clamp(170px,27dvh,240px)]"}`}
       >
         <div className={`flex ${stacked ? "max-md:flex-col max-md:gap-2" : "max-md:gap-3"} md:flex-col md:gap-2`}>
           <div className={`flex justify-center md:w-full ${stacked ? "w-full" : "max-md:w-[calc(var(--h)*var(--r))] max-md:shrink-0"}`}>
@@ -73,21 +75,21 @@ export function VideoView({ clip }: { clip: Clip }) {
                 <NowPlaying now={now} clip={clip} />
               </div>
             )}
-            <div className="flex items-center gap-1">
-              <button onClick={p.toggle} disabled={p.mode === "photo" || p.mode === "failed"} aria-label={p.playing ? "Pauză" : "Redă"} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-white hover:bg-ink/85 disabled:bg-line md:h-8 md:w-8">
+            <div className="flex items-center gap-1.5 md:gap-2 md:pt-1">
+              <button onClick={p.toggle} disabled={p.mode === "photo" || p.mode === "failed"} aria-label={p.playing ? "Pauză" : "Redă"} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-white hover:bg-ink/85 disabled:bg-line md:h-10 md:w-10">
                 {p.playing ? <PauseIcon /> : <PlayIcon />}
               </button>
-              <button onClick={p.toggleMuted} aria-label={p.muted ? "Pornește sunetul" : "Oprește sunetul"} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-wash md:h-8 md:w-8">
+              <button onClick={p.toggleMuted} aria-label={p.muted ? "Pornește sunetul" : "Oprește sunetul"} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-wash md:h-10 md:w-10">
                 {p.muted ? <MutedIcon /> : <SoundIcon />}
               </button>
               {next != null && (
-                <button onClick={() => p.seek(next, p.playing)} aria-label="Următorul semnal" className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium hover:bg-wash md:h-8 md:px-2.5">
+                <button onClick={() => p.seek(next, p.playing)} aria-label="Următorul semnal" className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium whitespace-nowrap hover:bg-wash md:h-10 md:bg-wash md:px-3 md:hover:bg-line">
                   <NextFlagIcon />
-                  <span className="max-md:hidden">Următorul semnal</span>
+                  <span className="max-md:hidden">Semnalul următor</span>
                 </button>
               )}
               {p.duration > 0 && (
-                <span className="ml-auto text-xs text-muted tabular-nums max-md:hidden">
+                <span className="ml-auto pl-2 text-xs whitespace-nowrap text-muted tabular-nums max-md:hidden">
                   <span className="font-medium text-ink">{fmtTime(Math.floor(p.time))}</span> / {fmtTime(Math.floor(p.duration))}
                 </span>
               )}
@@ -132,9 +134,9 @@ export function VideoView({ clip }: { clip: Clip }) {
           </div>
         </header>
 
-        <div role="tablist" aria-label="Secțiunile clipului" className="grid shrink-0 grid-cols-3 border-b border-line max-md:-mx-4">
+        <div role="tablist" aria-label="Secțiunile clipului" className="grid shrink-0 grid-cols-4 border-b border-line max-md:-mx-4">
           {tabs.map((t) => (
-            <button key={t.key} role="tab" aria-selected={tab === t.key} aria-controls={`panel-${t.key}`} onClick={() => setTab(t.key)} className={`min-h-11 border-b-2 text-sm font-medium md:min-h-9 md:text-xs ${tab === t.key ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"}`}>
+            <button key={t.key} role="tab" aria-selected={tab === t.key} aria-controls={`panel-${t.key}`} onClick={() => setTab(t.key)} className={`min-h-11 truncate border-b-2 px-1 text-xs font-medium sm:text-sm md:min-h-9 md:text-xs ${tab === t.key ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"}`}>
               {t.label}
             </button>
           ))}
@@ -145,6 +147,9 @@ export function VideoView({ clip }: { clip: Clip }) {
         </section>
         <section id="panel-lyrics" role="tabpanel" aria-label="Transcriere" className={`${tab === "lyrics" ? "flex" : "hidden"} min-h-0 flex-1 flex-col pt-2`}>
           <Lyrics clip={clip} time={p.time} live={p.started} visible={tab === "lyrics"} onSeek={onSeek} />
+        </section>
+        <section id="panel-comments" role="tabpanel" aria-label="Comentarii" className={`${tab === "comments" ? "" : "hidden"} min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-6`}>
+          <Comments clip={clip} />
         </section>
         <section id="panel-about" role="tabpanel" aria-label="Detalii" className={`${tab === "about" ? "" : "hidden"} min-h-0 flex-1 overflow-y-auto overscroll-contain pt-3 pb-6`}>
           <About clip={clip} />
