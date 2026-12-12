@@ -6,6 +6,7 @@
     "dev:web": "pnpm --filter @brand-fit/web dev",
     "build:web": "pnpm --filter @brand-fit/web build",
     "codegen": "pnpm --filter @brand-fit/shared codegen",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "test:api": "pnpm --filter @brand-fit/api test"
   }
 }
