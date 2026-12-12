@@ -117,7 +117,7 @@ optional news API. Backfill cells are checkpointed in `state/backfill.json`.
 - Ids no longer stored anywhere leave the seen index (`SeenIndex.forget`).
 - The creator's `page|*|<id>|*` backfill cells are cleared.
 - The brief moves to `unmatched/briefs/`, and signals are rebuilt in the background.
-- It returns 409 while a UI search or brief for that creator runs.
+- It returns 409 while a UI search for that creator runs.
 
 **Signals** (`npm run signals` writes `data/analysis/article_signals.jsonl`,
 contract `ArticleSignals`):
@@ -139,7 +139,7 @@ contract `ArticleSignals`):
   ("Analyse notes", "Run sentiment analysis") call `POST /api/signals`, and a
   UI search that stored something calls it on its own.
 
-**Press brief** (`npm run brief`, or "Generate brief" in the UI, writes
+**Press brief** (`npm run brief` only - the UI button was removed; writes
 `data/briefs/<id>.json`):
 - One `claude-opus-5-5` call via `@anthropic-ai/sdk`, streamed, with structured
   output (zod/v4 schema) and server-side refusal fallback.
@@ -174,7 +174,10 @@ contract `ArticleSignals`):
   - AI press brief and category ratings.
   - TF-IDF and sentiment.
   - Per-site failover and outage resume.
-  - UI: name form, brief panel, signals on cards, reconnect banner.
+  - UI: name form, signals on cards, reconnect banner.
+  - UI: "Max new stories" limit and "Search selected" (tick creators, search them in a row).
+  - Brief removed from the UI (needed an API key); `npm run brief` remains.
+  - Checked on a fresh clone: no local data needed, search + sentiment work from zero.
   - UI layout: creator list, news and log scroll separately. The list has a
     filter, sorting and a tone note per creator, and stories can be sorted by tone.
   - UI: switching creators clears the old stories at once (it used to leave them

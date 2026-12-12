@@ -621,13 +621,14 @@ the new names; only the changed creators cost time.
 
 ## The press brief (AI): what a brand should know before sponsoring
 
-`npm run brief -- --entity <id>` (or **Generate brief** in the UI) turns a
+`npm run brief -- --entity <id>` (command line only; the UI button was removed
+on 2026-12-12, since it needs an API key) turns a
 creator's stored coverage into a one-page brief: an overview, a list of
 findings (controversies, legal trouble, sanctions...), positive signals,
 reported brand partnerships, and a **rating for each of 10 product
 categories** from adults-only (gambling, alcohol, nicotine, crypto) to
-all-ages (food, family & kids). Output: `data/briefs/<id>.json`, which the UI
-renders and anyone else can read.
+all-ages (food, family & kids). Output: `data/briefs/<id>.json`, which anyone
+can read.
 
 ### How it works
 
@@ -695,8 +696,7 @@ see `.env.example`).
   a campaign brief. This is consistent: the press brief is the news module's
   own artifact, and each product category is effectively a **preset brief**.
   A real campaign brief can reuse the same findings with its own exclusions.
-- HTTP for other modules: `GET /api/brief?entity=<id>` (stored brief + cost of a
-  rebuild) and `POST /api/brief?entity=<id>` (build) on the local UI server.
+- No HTTP endpoint: `/api/brief` was removed from the UI server with the button.
 - Open decisions: the category weights are a first proposal - tune them in
   `categories.yaml`; whether to run briefs through the Batches API (half
   price, results within hours) once the roster is large.
@@ -769,6 +769,11 @@ Below 1180 px the live-search log becomes a panel opened with **Log**.
   subject/cluster counts and the **press-tone note** (`6.4`, `6.4?` for an unchecked
   name, `few` under 3 stories, `–` for none). **Analyse notes** at the top re-runs the
   sentiment analysis over the whole store and refreshes every note.
+- **Max new stories** (top of the list, remembered by the browser): every search stops
+  after storing that many NEW stories for a creator (already-stored ones do not count;
+  empty = no limit). Parallel outlet searches never overshoot it.
+- **Search selected**: tick creators (or **tick all shown**, after filtering) and search
+  them one after another, then run the sentiment analysis once. A second click stops.
 - **Switching creators** clears the previous creator's stories at once and shows
   "loading"; if the server does not answer, it says so instead of leaving the old
   stories under the new name. A late answer for a creator you already left is dropped.
@@ -798,10 +803,10 @@ directly during the hackathon:
 GET /api/overview                      # store stats, creators (each with `tone`), source roster
 GET /api/clusters?entity=<id>&days=60  # clusters with canonical + members, and `tone` for the window
 GET /api/feed                          # recent ingest events
-GET /api/search?entity=<id>            # SSE: live search, streamed
+GET /api/search?entity=<id>[&max=<n>]  # SSE: live search, streamed; stops after n new stories (done carries limited: n)
 POST /api/entities                     # { display_name, kind, requires_context[] }
 POST /api/signals?entity=<id>          # rebuild article_signals.jsonl; returns that creator's `tone`
-DELETE /api/articles?entity=<id>       # "Remove stories" (409 while a search or brief for them runs)
+DELETE /api/articles?entity=<id>       # "Remove stories" (409 while a search for them runs)
 ```
 
 ### Removing a creator's stories (`src/remove.ts`)

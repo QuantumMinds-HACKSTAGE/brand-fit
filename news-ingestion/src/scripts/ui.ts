@@ -36,9 +36,6 @@ import { siteSearch } from '../adapters/search.js';
 import { pollFeed, emptyCursor } from '../adapters/rss.js';
 import { matchEntry, needlesFor, urlIndexFor, urlIndexSummary } from '../adapters/sitemap.js';
 import { searchPage, searchTermsFor } from '../adapters/sitepage.js';
-import { existsSync } from 'node:fs';
-import { loadCategories } from '../brief/categories.js';
-import { BriefError, DEFAULT_OPTIONS, askModel, assemble, prepare, readBrief } from '../brief/generate.js';
 import { applyNameChanges, validateName } from '../names.js';
 import { configureNet, survivePeerDisconnects } from '../pipeline/net.js';
 import { removeEntityArticles } from '../remove.js';
@@ -47,15 +44,10 @@ import type { ArticleSignals } from '../schema.js';
 import { buildSignals } from '../signals/build.js';
 import { TONE_NOTE, TONE_PARAMS, creatorTone } from '../signals/tone.js';
 
-// ANTHROPIC_API_KEY for the brief may live in news-ingestion/.env (git-ignored).
-if (existsSync('.env')) process.loadEnvFile('.env');
-
 // Someone is watching the screen: wait briefly for a dropped connection,
 // then report it, instead of the backfill's half hour.
 configureNet({ offlineMaxWaitMs: 20_000 });
 
-/** One brief at a time: each is a paid API call of a minute or more. */
-const briefsInFlight = new Set<string>();
 /** Creators with a live search running: their stories must not be removed mid-run. */
 const searchesInFlight = new Set<string>();
 
@@ -160,7 +152,6 @@ async function overview(): Promise<unknown> {
       display_name: entity.display_name,
       kind: entity.kind,
       handle: entity.handle ?? null,
-      has_brief: existsSync(join(STORE_ROOT, 'briefs', `${entity.id}.json`)),
       confidence: entity.confidence ?? null,
       aliases: entity.aliases,
       articles: articles.length,
@@ -221,13 +212,18 @@ async function overview(): Promise<unknown> {
  *      the slug does not show)
  *   3. every RSS feed, for what was published in the last few hours
  */
+/** Ends a search early; every pass rethrows it instead of logging it. */
+class StopSearch extends Error {}
 /** The browser closed the search (tab closed, reload, server link lost). */
-class ClientGone extends Error {}
+class ClientGone extends StopSearch {}
+/** The search stored the number of new stories it was asked for. */
+class LimitReached extends StopSearch {}
 
 async function liveSearch(
   res: ServerResponse,
   entity: EntityT,
-  opts: { days: number; rss: boolean },
+  /** max: stop after this many NEW stories are stored (0 = no limit). */
+  opts: { days: number; rss: boolean; max: number },
 ): Promise<void> {
   // Stop asking publishers for pages nobody is waiting for.
   let gone = false;
@@ -253,12 +249,30 @@ async function liveSearch(
 
   const window = { since: new Date(Date.now() - opts.days * 864e5), until: new Date() };
 
+  // Outlets are searched in parallel, so several articles can be in flight
+  // at once. With a limit, a new fetch starts only while the stories stored
+  // plus those still in flight stay under it: the limit is never overshot.
+  const inFlight = new Set<Promise<unknown>>();
+  const room = async (): Promise<void> => {
+    for (;;) {
+      alive();
+      if (!opts.max) return;
+      if (tally.stored >= opts.max) throw new LimitReached();
+      if (tally.stored + inFlight.size < opts.max) return;
+      await Promise.race([...inFlight]);
+    }
+  };
+
   const ingest = async (url: string, from: string): Promise<void> => {
-    alive();
-    const outcome = await ingestOne(url, {
+    await room();
+    const pending = ingestOne(url, {
       runId, config, index, skipMedia: true,
       onStage: (stage: Stage, detail: string) => send('stage', { stage, detail, url }),
     });
+    const settled = pending.then(() => undefined, () => undefined);
+    inFlight.add(settled);
+    let outcome: Awaited<typeof pending>;
+    try { outcome = await pending; } finally { inFlight.delete(settled); }
 
     switch (outcome.kind) {
       case 'stored': {
@@ -299,6 +313,7 @@ async function liveSearch(
     send('phase', {
       name: 'archive',
       detail: `${config.sources.length} source(s), last ${opts.days} days, ` +
+        (opts.max ? `up to ${opts.max} new stor${opts.max === 1 ? 'y' : 'ies'}, ` : '') +
         `matching ${needles.map((n) => n.needle).join(', ')}`,
     });
     for (const source of config.sources) {
@@ -318,7 +333,7 @@ async function liveSearch(
         }
         for (const hit of hits) await ingest(hit.url, source.name);
       } catch (error) {
-        if (error instanceof ClientGone) throw error;
+        if (error instanceof StopSearch) throw error;
         send('error', {
           stage: 'discover',
           message: error instanceof Error ? error.message : String(error),
@@ -352,7 +367,7 @@ async function liveSearch(
         }
         if (total > 0) send('log', { text: `${source.name}: ${total} search result(s) checked` });
       } catch (error) {
-        if (error instanceof ClientGone) throw error;
+        if (error instanceof StopSearch) throw error;
         const message = error instanceof Error ? error.message : String(error);
         // An outlet that forbids crawling its search is not an error to show.
         if (!/robots/i.test(message)) send('error', { stage: 'discover', message, url: source.name });
@@ -376,7 +391,7 @@ async function liveSearch(
           send('log', { text: `  ${items.length} result(s) in the last ${opts.days} days` });
           for (const item of items) await ingest(item.url, source.name);
         } catch (error) {
-          if (error instanceof ClientGone) throw error;
+          if (error instanceof StopSearch) throw error;
           send('error', {
             stage: 'discover',
             message: error instanceof Error ? error.message : String(error),
@@ -414,7 +429,7 @@ async function liveSearch(
           }
           for (const item of named) await ingest(item.url, job.source.name);
         } catch (error) {
-          if (error instanceof ClientGone) throw error;
+          if (error instanceof StopSearch) throw error;
           send('error', {
             stage: 'discover',
             message: error instanceof Error ? error.message : String(error),
@@ -428,6 +443,11 @@ async function liveSearch(
   } catch (error) {
     if (error instanceof ClientGone) {
       console.log(`  search for ${entity.id} stopped: the browser disconnected (stored articles are kept)`);
+      return;
+    }
+    if (error instanceof LimitReached) {
+      // Parallel outlet searches still running notice it at their next step.
+      send('done', { ...tally, limited: opts.max });
       return;
     }
     send('error', {
@@ -580,7 +600,6 @@ const server = createServer((req, res) => {
         const entityId = url.searchParams.get('entity') ?? '';
         if (!config.entityById.has(entityId)) { json(res, 404, { error: `unknown creator "${entityId}"` }); return; }
         if (searchesInFlight.has(entityId)) { json(res, 409, { error: 'a search for this creator is running - wait for it to finish' }); return; }
-        if (briefsInFlight.has(entityId)) { json(res, 409, { error: 'a brief for this creator is being generated - wait for it to finish' }); return; }
         const result = await removeEntityArticles(config, index, entityId);
         console.log(`  removed ${result.moved} stored record(s) of ${entityId} -> data/unmatched/${entityId}.jsonl`);
         // The analysis still lists the moved stories; refresh it in the background.
@@ -640,45 +659,6 @@ const server = createServer((req, res) => {
         return;
       }
 
-      if (path === '/api/brief') {
-        const entityId = url.searchParams.get('entity') ?? '';
-        const entity = config.entityById.get(entityId);
-        if (!entity) { json(res, 404, { error: `unknown creator "${entityId}"` }); return; }
-        const categories = await loadCategories();
-
-        if (req.method === 'GET') {
-          const brief = await readBrief(entityId);
-          const prepared = await prepare(entity, categories, DEFAULT_OPTIONS);
-          json(res, 200, {
-            brief,
-            pending: briefsInFlight.has(entityId),
-            // What a (re)build would cost, so the button can say it.
-            next: {
-              stories_sent: prepared.sent.length,
-              stories_available: prepared.storiesAvailable,
-              dollars: Math.round(prepared.estimate.dollars * 100) / 100,
-              up_to_date: brief?.input_hash === prepared.inputHash,
-            },
-          });
-          return;
-        }
-        if (req.method === 'POST') {
-          if (briefsInFlight.has(entityId)) { json(res, 409, { error: 'already generating this brief' }); return; }
-          const prepared = await prepare(entity, categories, DEFAULT_OPTIONS);
-          if (prepared.sent.length === 0) { json(res, 400, { error: 'nothing stored for this creator yet - search the press first' }); return; }
-          briefsInFlight.add(entityId);
-          try {
-            const answer = await askModel(prepared);
-            json(res, 200, { brief: await assemble(prepared, categories, answer, DEFAULT_OPTIONS) });
-          } catch (error) {
-            json(res, error instanceof BriefError ? 502 : 500, { error: error instanceof Error ? error.message : String(error) });
-          } finally {
-            briefsInFlight.delete(entityId);
-          }
-          return;
-        }
-      }
-
       if (req.method === 'POST' && path === '/api/names') {
         const body = (await readBody(req)) as Record<string, unknown>;
         const handle = String(body.handle ?? '').replace(/^@/, '').trim().toLowerCase();
@@ -699,9 +679,11 @@ const server = createServer((req, res) => {
         const entityId = url.searchParams.get('entity');
         const entity = entityId ? config.entityById.get(entityId) : undefined;
         if (!entity) { json(res, 400, { error: 'unknown entity' }); return; }
+        const max = Number(url.searchParams.get('max') ?? 0);
         await liveSearch(res, entity, {
           days: Number(url.searchParams.get('days') ?? 60),
           rss: url.searchParams.get('rss') !== '0',
+          max: Number.isInteger(max) && max > 0 ? max : 0,
         });
         return;
       }
@@ -719,9 +701,6 @@ process.on('unhandledRejection', (error) => {
 });
 // ...and any one publisher hanging up mid-download (src/pipeline/net.ts).
 survivePeerDisconnects();
-
-// A brief can take a couple of minutes; Node's default request timeout is 5.
-server.requestTimeout = 15 * 60 * 1000;
 
 server.listen(port, '127.0.0.1', () => {
   console.log(`\nBrandFit news inspector\n`);

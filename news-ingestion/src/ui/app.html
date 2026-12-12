@@ -107,6 +107,14 @@
     border-bottom: 1px solid var(--rule-soft); padding: 11px 16px; cursor: pointer;
   }
   .ent:hover { background: var(--sunk); }
+  .erow { display: flex; align-items: stretch; border-bottom: 1px solid var(--rule-soft); }
+  .erow .ent { border-bottom: 0; flex: 1; min-width: 0; padding-left: 6px; }
+  .erow .pick { flex: none; display: flex; align-items: center; padding: 0 0 0 14px; cursor: pointer; }
+  .erow .pick input { width: auto; margin: 0; }
+  .erow.busy .ent .nm::after { content: 'searching…'; font-family: var(--mono); font-size: 10px; font-weight: 400; color: var(--accent); }
+  .batch { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--soft); }
+  .batch input[type=number] { width: 74px; flex: none; padding: 4px 6px; font-size: 12px; }
+  .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
   .ent[aria-current="true"] { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
   .ent .nm { font-weight: 600; font-size: 14px; }
   .ent .meta { font-family: var(--mono); font-size: 11px; color: var(--faint); display: flex; gap: 10px; margin-top: 2px; font-variant-numeric: tabular-nums; }
@@ -234,44 +242,6 @@
   .legend { font-family: var(--mono); font-size: 11px; color: var(--faint); display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .legend .stale { color: var(--warn); }
 
-  /* ---------- press brief ---------- */
-  .brief { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; padding: 16px 18px; margin: 0 0 18px; max-width: 900px; }
-  .brief h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
-  .brief .meta { font-family: var(--mono); font-size: 11px; color: var(--faint); margin: 3px 0 12px; }
-  .brief .cov { font-size: 13px; color: var(--soft); margin: 0 0 12px; }
-  .brief .cov b.bad { color: var(--crit); }
-  .brief h4 { font-size: 11px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .07em; color: var(--faint); font-weight: 500; margin: 16px 0 8px; }
-  .brief ul.ov { margin: 0; padding-left: 18px; }
-  .brief ul.ov li { margin: 0 0 4px; }
-  .brief sup a { color: var(--accent); text-decoration: none; font-family: var(--mono); font-size: 10px; margin-left: 1px; }
-  .ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
-  .rt { border: 1px solid var(--rule); border-radius: 3px; padding: 8px 10px; background: var(--ground); }
-  .rt .nm { font-size: 12.5px; font-weight: 600; line-height: 1.3; }
-  .rt .nm span { font-weight: 400; color: var(--faint); font-family: var(--mono); font-size: 10.5px; }
-  .rt .sc { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 2px; }
-  .rt .sc b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .chip { font-family: var(--mono); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 2px; }
-  .chip.go { background: var(--ok-bg); color: var(--ok); }
-  .chip.caution { background: var(--warn-bg); color: var(--warn); }
-  .chip.review { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
-  .chip.avoid { background: var(--crit-bg); color: var(--crit); }
-  .chip.insufficient { background: var(--sunk); color: var(--faint); }
-  .rt details { font-size: 11.5px; color: var(--soft); }
-  .rt summary { cursor: pointer; color: var(--faint); font-family: var(--mono); font-size: 10.5px; }
-  .rt details p { margin: 4px 0 0; }
-  .fd { border-top: 1px solid var(--rule-soft); padding: 9px 0; }
-  .fd .hd { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
-  .fd .hd b { font-size: 13.5px; }
-  .sev { font-family: var(--mono); font-size: 10px; text-transform: uppercase; padding: 1px 5px; border-radius: 2px; }
-  .sev.high { background: var(--crit-bg); color: var(--crit); }
-  .sev.medium { background: var(--warn-bg); color: var(--warn); }
-  .sev.low { background: var(--sunk); color: var(--faint); }
-  .fd .ty { font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
-  .fd p { margin: 3px 0; font-size: 13px; color: var(--soft); }
-  .fd blockquote { margin: 5px 0 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--rule); font-size: 12.5px; color: var(--soft); font-style: italic; }
-  .fd blockquote a { font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--accent); text-decoration: none; margin-left: 6px; }
-  .brief .foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
-  .brief .empty { color: var(--soft); font-size: 13px; margin: 6px 0 10px; }
 </style>
 </head>
 <body>
@@ -288,6 +258,17 @@
       <div class="row" style="align-items:center">
         <button class="btn small" type="button" id="analyseall" title="Sentiment + TF-IDF over every stored article (local word lists, no AI, no cost), then every creator's note">Analyse notes</button>
         <span class="date" id="analysest"></span>
+      </div>
+      <div class="batch">
+        <label for="max" style="text-transform:none;letter-spacing:0;font-size:12px;font-family:var(--sans);color:var(--soft)">Max new stories</label>
+        <input id="max" type="number" min="1" step="1" placeholder="no limit" title="Each search stops after storing this many NEW stories for a creator (empty = no limit)">
+        <span class="grow" style="flex:1"></span>
+        <button class="btn small" type="button" id="searchsel" disabled title="Search the press for every ticked creator, one after the other">Search selected (0)</button>
+      </div>
+      <div class="batch">
+        <button class="linkbtn" type="button" id="pickall" title="Tick every creator the filter shows">tick all shown</button>
+        <button class="linkbtn" type="button" id="picknone">clear ticks</button>
+        <span class="date" id="batchst"></span>
       </div>
       <div class="ctl">
         <input id="filter" type="search" placeholder="Filter by name or handle" autocomplete="off" aria-label="Filter creators">
@@ -333,7 +314,6 @@
     <div class="bar" id="bar"></div>
     <div id="namefix"></div>
     <div id="tone"></div>
-    <div id="brief"></div>
     <div class="cards" id="cards"></div>
   </main>
 
@@ -394,7 +374,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'
 const fmtDate = (iso) => (iso ? iso.slice(0, 10) : '—');
 
 let state = { entities: [], sources: null, current: null, subjectOnly: true, stream: null,
-  filter: '', sort: 'coverage', cardSort: 'newest', clusters: [], toneInfo: null };
+  filter: '', sort: 'coverage', cardSort: 'newest', clusters: [], toneInfo: null,
+  picked: new Set(), searching: null, batch: null,
+  max: Number(localStorage.getItem('bf.max')) || 0 };
 
 /* ---------------- press tone note (computed on the server, src/signals/tone.ts) ---------------- */
 
@@ -477,7 +459,10 @@ function renderEntities() {
   const scored = state.entities.filter((e) => tv(e) !== null).length;
   $('entcount').textContent = `${list.length}${list.length !== state.entities.length ? ` of ${state.entities.length}` : ''} · ${scored} scored`;
 
+  state.shown = list.map((e) => e.id);
   $('ents').innerHTML = list.map((e) => `
+    <div class="erow${e.id === state.searching ? ' busy' : ''}">
+    <label class="pick" title="Tick to include in Search selected"><input type="checkbox" data-pick="${esc(e.id)}" ${state.picked.has(e.id) ? 'checked' : ''} aria-label="Select ${esc(e.display_name)}"></label>
     <button class="ent" data-id="${esc(e.id)}" aria-current="${e.id === state.current}">
       <div>
       <div class="nm">${esc(e.display_name)}${
@@ -491,12 +476,80 @@ function renderEntities() {
       </div>
       </div>
       ${toneBadge(e.tone, e)}
-    </button>`).join('') || `<div class="empty" style="padding:14px 16px">${state.entities.length ? 'No creator matches the filter.' : 'No creators yet.'}</div>`;
+    </button></div>`).join('') || `<div class="empty" style="padding:14px 16px">${state.entities.length ? 'No creator matches the filter.' : 'No creators yet.'}</div>`;
 
   for (const btn of document.querySelectorAll('.ent')) {
     btn.addEventListener('click', () => selectEntity(btn.dataset.id));
   }
+  for (const box of document.querySelectorAll('[data-pick]')) {
+    box.addEventListener('change', () => {
+      if (box.checked) state.picked.add(box.dataset.pick); else state.picked.delete(box.dataset.pick);
+      renderBatch();
+    });
+  }
+  renderBatch();
 }
+
+/* ---------------- search several creators ----------------
+   One creator after another, never in parallel: every search already asks
+   all outlets at once, and publishers get one queue per host. */
+
+function renderBatch() {
+  // A creator removed from the roster cannot stay ticked.
+  for (const id of state.picked) if (!state.entities.some((e) => e.id === id)) state.picked.delete(id);
+  const btn = $('searchsel');
+  if (state.batch) {
+    btn.disabled = false;
+    btn.textContent = `Stop (${state.batch.done} of ${state.batch.ids.length})`;
+  } else {
+    btn.disabled = state.picked.size === 0 || Boolean(state.searching);
+    btn.textContent = `Search selected (${state.picked.size})`;
+  }
+}
+
+async function searchSelected() {
+  if (state.batch) { // second click: stop after closing the running search
+    state.batch.stopped = true;
+    if (state.stream) state.stream.close();
+    state.stream = null;
+    finishSearch();
+    return;
+  }
+  const order = state.entities.map((e) => e.id).filter((id) => state.picked.has(id));
+  if (!order.length) return;
+  const batch = state.batch = { ids: order, done: 0, stored: 0, stopped: false };
+  renderBatch();
+  $('log').innerHTML = '';
+  for (const id of order) {
+    if (batch.stopped) break;
+    $('batchst').textContent = `${batch.done + 1}/${order.length}: ${id}`;
+    const t = await runSearch(id, { analyse: false, keepLog: true });
+    if (!t) { batch.stopped = true; break; } // server gone or stopped
+    batch.done++;
+    batch.stored += t.stored;
+    renderBatch();
+  }
+  state.batch = null;
+  $('batchst').textContent = `${batch.stopped ? 'stopped' : 'done'} · ${batch.done} of ${order.length} searched · ${batch.stored} new stor${batch.stored === 1 ? 'y' : 'ies'}`;
+  logLine('ph', `search selected: ${batch.done} of ${order.length} creator(s), ${batch.stored} new stor${batch.stored === 1 ? 'y' : 'ies'}`);
+  renderBatch();
+  // One analysis for the whole batch: it re-reads every stored article anyway.
+  if (batch.stored > 0) await runSignals(state.current ?? '');
+  else { await loadOverview(true); if (state.current) selectEntity(state.current); }
+}
+
+$('searchsel').addEventListener('click', searchSelected);
+$('pickall').addEventListener('click', () => { for (const id of state.shown ?? []) state.picked.add(id); renderEntities(); });
+$('picknone').addEventListener('click', () => { state.picked.clear(); renderEntities(); });
+$('max').value = state.max || '';
+$('max').addEventListener('input', (ev) => {
+  const n = Math.floor(Number(ev.target.value));
+  state.max = Number.isFinite(n) && n > 0 ? n : 0;
+  localStorage.setItem('bf.max', String(state.max || ''));
+  const b = $('searchbtn');
+  if (b && !b.disabled) b.textContent = searchLabel();
+});
+const searchLabel = () => `Search the press${state.max ? ` (max ${state.max})` : ''}`;
 
 $('filter').addEventListener('input', (ev) => { state.filter = ev.target.value; renderEntities(); });
 $('sort').addEventListener('change', (ev) => { state.sort = ev.target.value; renderEntities(); });
@@ -523,7 +576,7 @@ async function selectEntity(id) {
   if (switching) {
     const e = state.entities.find((x) => x.id === id);
     $('bar').innerHTML = `<h2>${esc(e?.display_name ?? id)}</h2>`;
-    for (const box of ['namefix', 'tone', 'brief']) $(box).innerHTML = '';
+    for (const box of ['namefix', 'tone']) $(box).innerHTML = '';
     $('cards').innerHTML = '<p class="loading">loading stories…</p>';
     document.querySelector('main').scrollTop = 0;
   }
@@ -542,7 +595,6 @@ async function selectEntity(id) {
   renderBar(d.entity, d.clusters);
   renderNameFix(d.entity);
   renderTone(d.entity, d.tone);
-  loadBrief(id);
   renderCards(d.clusters);
 }
 
@@ -653,104 +705,6 @@ function renderNameFix(entity) {
   $('nfok')?.addEventListener('click', () => send(entity.display_name));
 }
 
-/* ---------------- press brief ---------------- */
-
-const BAND_LABEL = { go: 'go', caution: 'caution', review: 'review', avoid: 'avoid', insufficient: 'not enough press' };
-
-async function loadBrief(entityId) {
-  const box = $('brief');
-  box.innerHTML = '';
-  const r = await api(`/api/brief?entity=${encodeURIComponent(entityId)}`);
-  if (!r.ok) return;
-  const d = await r.json();
-  if (state.current !== entityId) return;
-  renderBrief(entityId, d);
-}
-
-function renderBrief(entityId, d) {
-  const box = $('brief');
-  const b = d.brief;
-  const next = d.next;
-  const cost = next && next.stories_sent ? `≈ $${next.dollars.toFixed(2)}, 1-3 min` : '';
-  const button = (label) => next && next.stories_sent
-    ? `<button class="btn ${b ? 'ghost' : ''}" id="briefbtn">${label} (${cost})</button>` : '';
-
-  if (!b) {
-    box.innerHTML = `<div class="brief"><h3>Press brief</h3>
-      <p class="empty">${next && next.stories_sent
-        ? `An AI reads the ${next.stories_sent} stored stor${next.stories_sent === 1 ? 'y' : 'ies'}, checks each is really about this creator, and lists issues a sponsor should know - every claim backed by a verbatim quote that code verifies. Ratings per product category are then computed in code, not by the AI.`
-        : 'Nothing stored for this creator yet - search the press first.'}</p>
-      ${button('Generate brief')}<span class="meta" id="briefst"></span></div>`;
-    hookBriefButton(entityId);
-    return;
-  }
-
-  const art = new Map(b.articles.map((a, i) => [a.id, { ...a, n: i + 1 }]));
-  const cite = (ids) => ids.map((id) => art.get(id)).filter(Boolean)
-    .map((a) => `<sup><a href="${esc(a.url)}" target="_blank" rel="noopener" title="${esc(a.source)} · ${fmtDate(a.published_at)} · ${esc(a.title)}">[${a.n}]</a></sup>`).join('');
-  const c = b.coverage;
-  const quotes = (qs) => qs.map((q) => { const a = art.get(q.article_id); return `<blockquote>“${esc(q.text)}”${a ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.source)} · ${fmtDate(a.published_at)}</a>` : ''}</blockquote>`; }).join('');
-
-  const unverified = b.name_confidence !== 'confirmed'
-    ? `<p class="note">The name “${esc(b.display_name)}” was not checked by a person. The AI was told to be strict about identity, but confirm the name above before relying on this brief.</p>` : '';
-
-  box.innerHTML = `<div class="brief">
-    <h3>Press brief</h3>
-    <div class="meta">${fmtDate(b.generated_at)} · ${esc(b.served_by)} · ${esc(b.prompt_version)}${next && !next.up_to_date ? ' · new articles since - regenerate to include them' : ''}</div>
-    ${unverified}
-    <p class="cov">Read ${c.stories_sent} of ${c.stories_available} stored stories:
-      <b>${c.about_creator}</b> about this creator${c.not_about_creator ? `, <b class="bad">${c.not_about_creator} about somebody else</b> (excluded)` : ''}${c.unclear ? `, ${c.unclear} unclear (excluded)` : ''}${c.first ? ` · ${fmtDate(c.first)} to ${fmtDate(c.last)}` : ''}.</p>
-
-    ${b.overview.length ? `<h4>Overview</h4><ul class="ov">${b.overview.map((o) => `<li>${esc(o.sentence)}${cite(o.article_ids)}</li>`).join('')}</ul>` : ''}
-
-    <h4>Fit by product category <span style="text-transform:none;letter-spacing:0">- computed from the findings below; 100 = nothing found</span></h4>
-    <div class="ratings">${b.ratings.map((r) => `
-      <div class="rt">
-        <div class="nm">${esc(r.name)}${r.adults_only ? ' <span>18+</span>' : ''}</div>
-        <div class="sc"><b>${r.score ?? '–'}</b><span class="chip ${r.band}">${BAND_LABEL[r.band]}</span></div>
-        ${(r.drivers.length || r.notes.length) ? `<details><summary>why</summary>
-          ${r.drivers.map((x) => `<p>− ${esc(x.finding)} <span class="ty">(${x.contribution})</span></p>`).join('')}
-          ${r.notes.map((n) => `<p>${esc(n)}</p>`).join('')}</details>` : ''}
-      </div>`).join('')}</div>
-
-    <h4>Findings (${b.findings.length})</h4>
-    ${b.findings.length ? b.findings.map((f) => `
-      <div class="fd">
-        <div class="hd"><span class="sev ${f.severity}">${f.severity}</span><span class="ty">${esc(f.label)} · ${f.status}</span><b>${esc(f.title)}</b>${cite(f.article_ids)}</div>
-        <p>${esc(f.summary)}</p>${quotes(f.quotes)}
-      </div>`).join('') : `<p class="empty">No issues found in ${c.about_creator} article(s) about this creator. ${c.about_creator < 3 ? 'That is too little coverage to call it a clean record.' : ''}</p>`}
-
-    ${b.positives.length ? `<h4>Positive signals</h4>${b.positives.map((p) => `<div class="fd"><div class="hd"><b>${esc(p.title)}</b>${cite(p.article_ids)}</div><p>${esc(p.summary)}</p></div>`).join('')}` : ''}
-    ${b.partnerships.length ? `<h4>Reported brand partnerships</h4><p class="cov">${b.partnerships.map((p) => `${esc(p.brand)} <span class="ty">(${esc(p.category_id)})</span>${cite(p.article_ids)}`).join(' · ')}</p>` : ''}
-    ${b.notes_for_reviewer.length ? `<h4>For the reviewer</h4><ul class="ov">${b.notes_for_reviewer.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
-
-    <div class="foot">${button('Regenerate')}<span id="briefst"></span>
-      <span>${b.rejected.length} AI claim(s) failed the citation check and were dropped · ${b.usage.input_tokens + b.usage.output_tokens} tokens</span></div>
-  </div>`;
-  hookBriefButton(entityId);
-}
-
-function hookBriefButton(entityId) {
-  const btn = $('briefbtn');
-  if (!btn) return;
-  btn.addEventListener('click', async () => {
-    btn.disabled = true;
-    const t0 = Date.now();
-    const tick = setInterval(() => { $('briefst').textContent = `reading the articles… ${Math.round((Date.now() - t0) / 1000)}s`; }, 1000);
-    try {
-      const r = await api(`/api/brief?entity=${encodeURIComponent(entityId)}`, { method: 'POST' });
-      const d = await r.json();
-      clearInterval(tick);
-      if (!r.ok) { $('briefst').textContent = `! ${d.error}`; btn.disabled = false; return; }
-      await loadBrief(entityId);
-    } catch (e) {
-      clearInterval(tick);
-      $('briefst').textContent = `! ${e.message}`;
-      btn.disabled = false;
-    }
-  });
-}
-
 function renderBar(entity, clusters) {
   const subj = clusters.filter((c) => c.is_primary_subject).length;
   $('bar').innerHTML = `
@@ -766,7 +720,7 @@ function renderBar(entity, clusters) {
       <option value="tone-desc">most positive tone first</option><option value="salience">most about them first</option>
     </select>
     <span class="grow"></span>
-    <button class="btn ghost" id="searchbtn">Search the press</button>
+    <button class="btn ghost" id="searchbtn" ${state.searching ? 'disabled' : ''} title="New stories are capped by “Max new stories” in the creator panel">${state.searching === entity.id ? 'Searching…' : searchLabel()}</button>
     ${clusters.length ? `<button class="btn danger" id="removebtn" title="Move every stored story of this creator to data/unmatched/ (kept, not deleted), so the press can be searched again from scratch">Remove stories</button>` : ''}
     <button class="btn ghost runtoggle" id="runtoggle" title="Show the live search log">Log</button>`;
   $('removebtn')?.addEventListener('click', (ev) => removeStories(entity, clusters, ev.currentTarget));
@@ -890,54 +844,79 @@ function renderTally(t) {
   ].map(([k, v]) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
 }
 
-function runSearch(entityId) {
+/** The search running now has ended (done, stopped or lost): free the buttons. */
+function finishSearch() {
+  state.searching = null;
+  const b = $('searchbtn');
+  if (b) { b.disabled = false; b.textContent = searchLabel(); }
+  for (const row of document.querySelectorAll('.erow.busy')) row.classList.remove('busy');
+  renderBatch();
+}
+
+/**
+ * Live search for one creator. Resolves with the final tally, or null if it
+ * was stopped or the server went away. `analyse: false` leaves the sentiment
+ * run to the caller (Search selected runs it once at the end).
+ */
+function runSearch(entityId, { analyse = true, keepLog = false } = {}) {
   if (state.stream) state.stream.close();
-  $('log').innerHTML = '';
+  if (!keepLog) $('log').innerHTML = '';
   $('tally').hidden = true;
+  state.searching = entityId;
   const btn = $('searchbtn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Searching…'; }
+  if (btn) { btn.disabled = true; if (state.current === entityId) btn.textContent = 'Searching…'; }
+  document.querySelector(`.ent[data-id="${CSS.escape(entityId)}"]`)?.parentElement.classList.add('busy');
+  renderBatch();
 
   $('run').classList.add('open');
-  logLine('ph', `searching for ${entityId}`);
-  const es = new EventSource(`/api/search?entity=${encodeURIComponent(entityId)}&days=60`);
+  logLine('ph', `searching for ${entityId}${state.max ? ` (max ${state.max} new stories)` : ''}`);
+  const es = new EventSource(`/api/search?entity=${encodeURIComponent(entityId)}&days=60${state.max ? `&max=${state.max}` : ''}`);
   state.stream = es;
 
-  es.addEventListener('phase', (e) => { const d = JSON.parse(e.data); logLine('ph', `${d.name}: ${d.detail}`); });
-  es.addEventListener('log', (e) => logLine('st', JSON.parse(e.data).text));
-  es.addEventListener('stage', (e) => {
-    const d = JSON.parse(e.data);
-    if (['trust', 'match', 'neardup', 'persist'].includes(d.stage)) logLine('st', `    ${d.stage}: ${d.detail}`);
+  return new Promise((resolve) => {
+    // Closing the stream from outside (Stop) fires no event: poll for it.
+    const watch = setInterval(() => { if (state.stream !== es) { clearInterval(watch); resolve(null); } }, 500);
+    const end = (value) => { clearInterval(watch); resolve(value); };
+
+    es.addEventListener('phase', (e) => { const d = JSON.parse(e.data); logLine('ph', `${d.name}: ${d.detail}`); });
+    es.addEventListener('log', (e) => logLine('st', JSON.parse(e.data).text));
+    es.addEventListener('stage', (e) => {
+      const d = JSON.parse(e.data);
+      if (['trust', 'match', 'neardup', 'persist'].includes(d.stage)) logLine('st', `    ${d.stage}: ${d.detail}`);
+    });
+    es.addEventListener('article', (e) => {
+      const d = JSON.parse(e.data);
+      logLine(d.is_primary_subject ? 'ar' : 'ar pass',
+        `  ${d.is_primary_subject ? 'SUBJECT' : 'passing'} p=${d.prominence.toFixed(3)} [${d.source} t${d.tier}] ${fmtDate(d.published_at)} ${d.title.slice(0, 64)}`);
+    });
+    es.addEventListener('skip', (e) => { const d = JSON.parse(e.data); logLine('sk', `  · ${d.why}`); });
+    es.addEventListener('error', (e) => {
+      if (!e.data) return;
+      const d = JSON.parse(e.data);
+      logLine('er', `  ! ${d.stage}: ${d.message}`.slice(0, 160));
+    });
+    es.addEventListener('tally', (e) => renderTally(JSON.parse(e.data)));
+    es.addEventListener('done', (e) => {
+      const t = JSON.parse(e.data);
+      renderTally(t);
+      logLine('ph', `done · ${t.stored} stored (${t.subject} subject, ${t.passing} passing)${t.limited ? ` · stopped at the limit of ${t.limited}` : ''}`);
+      es.close(); state.stream = null;
+      finishSearch();
+      // New stories have no tone yet: analyse them, which also refreshes the view.
+      if (analyse) {
+        if (t.stored > 0) runSignals(entityId);
+        else loadOverview(true).then(() => { if (state.current) selectEntity(state.current); });
+      }
+      end(t);
+    });
+    es.onerror = () => {
+      logLine('er', 'connection to the local server dropped - articles stored so far are kept; press Search again once it is back');
+      es.close(); state.stream = null;
+      finishSearch();
+      serverDown();
+      end(null);
+    };
   });
-  es.addEventListener('article', (e) => {
-    const d = JSON.parse(e.data);
-    logLine(d.is_primary_subject ? 'ar' : 'ar pass',
-      `  ${d.is_primary_subject ? 'SUBJECT' : 'passing'} p=${d.prominence.toFixed(3)} [${d.source} t${d.tier}] ${fmtDate(d.published_at)} ${d.title.slice(0, 64)}`);
-  });
-  es.addEventListener('skip', (e) => { const d = JSON.parse(e.data); logLine('sk', `  · ${d.why}`); });
-  es.addEventListener('error', (e) => {
-    if (!e.data) return;
-    const d = JSON.parse(e.data);
-    logLine('er', `  ! ${d.stage}: ${d.message}`.slice(0, 160));
-  });
-  es.addEventListener('tally', (e) => renderTally(JSON.parse(e.data)));
-  es.addEventListener('done', (e) => {
-    const t = JSON.parse(e.data);
-    renderTally(t);
-    logLine('ph', `done · ${t.stored} stored (${t.subject} subject, ${t.passing} passing)`);
-    es.close(); state.stream = null;
-    const b = $('searchbtn');
-    if (b) { b.disabled = false; b.textContent = 'Search the press'; }
-    // New stories have no tone yet: analyse them, which also refreshes the view.
-    if (t.stored > 0) runSignals(entityId);
-    else loadOverview(true).then(() => { if (state.current) selectEntity(state.current); });
-  });
-  es.onerror = () => {
-    logLine('er', 'connection to the local server dropped - articles stored so far are kept; press Search again once it is back');
-    es.close(); state.stream = null;
-    const b = $('searchbtn');
-    if (b) { b.disabled = false; b.textContent = 'Search the press'; }
-    serverDown();
-  };
 }
 
 /* ---------------- add a creator ---------------- */
