@@ -40,16 +40,20 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=25)
     ap.add_argument("--key", default=str(W.KEY))
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--shard", default="0/1", help="i/n: take every n-th clip, for several machines")
+    ap.add_argument("--workdir", default=None, help="unused; accepted for the same launch scripts as the worker")
     a = ap.parse_args()
     W.KEY = Path(a.key)
     r = W.ssh(f"{PREP} list{' --all' if a.all else ''}")
     todo = [ln.split() for ln in r.stdout.decode().splitlines() if ln.strip()]
+    i0, n0 = map(int, a.shard.split("/"))
+    todo = [c for k, c in enumerate(todo) if k % n0 == i0]
     if a.limit:
         todo = todo[:a.limit]
     print(f"{len(todo)} clips to measure", flush=True)
     if not todo:
         return
-    model = W.FasterWhisper().pipe.model   # same model and CUDA setup as the worker
+    pipe = W.FasterWhisper().pipe   # same model and CUDA setup as the worker, batched
     done, t0 = 0, time.time()
     for i in range(0, len(todo), a.batch):
         chunk = todo[i:i + a.batch]
@@ -66,9 +70,8 @@ def main() -> None:
                 handle, vid = f.stem.split("__")
                 try:
                     audio = W.load_wav(f)
-                    segs, _ = model.transcribe(audio, word_timestamps=True, vad_filter=True, beam_size=5,
-                                               language=lang.get(vid) or None,
-                                               condition_on_previous_text=False)
+                    segs, _ = pipe.transcribe(audio, batch_size=8, word_timestamps=True, vad_filter=True,
+                                              beam_size=5, language=lang.get(vid) or None)
                     words = []
                     for s in segs:
                         for w in s.words or []:
@@ -87,6 +90,7 @@ def main() -> None:
                 ti.size = len(data)
                 dst.addfile(ti, io.BytesIO(data))
                 done += 1
+                print(f"  {handle} {vid} {len(doc['words'])} words {doc.get('error') or ''}", flush=True)
         r = W.ssh(f"{PREP} store", stdin=out.getvalue())
         print(f"{time.strftime('%H:%M:%S')} {done}/{len(todo)} {r.stdout.decode().strip()} "
               f"({done / max(1, time.time() - t0) * 60:.0f} clips/min)", flush=True)
