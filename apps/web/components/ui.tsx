@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { useQuery, type CombinedError } from "urql";
 import { CriteriaNamesDocument } from "@/gql/graphql";
-import { SEVERITY_LABEL, fmtDelta, fmtScore, scoreColor } from "@/lib/format";
+import { EVIDENCE_TYPE, SEVERITY_LABEL, fmtDelta, fmtScore, scoreColor } from "@/lib/format";
 import { scoreKey, useActivity } from "./activity/ActivityContext";
 
 export function Card({ title, actions, children, className = "" }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
@@ -162,6 +162,38 @@ export function VideoChips({ ids, urls, max = 4 }: { ids: string[]; urls?: Map<s
         );
       })}
       {unique.length > max && <span className="text-[11px] text-slate-400">+{unique.length - max}</span>}
+    </span>
+  );
+}
+
+/**
+ * Tipul unei dovezi, cu certitudinea lui. Sub 0.8 („doar în cadru”, „ambiguu”) dovada e marcată „de verificat”:
+ * se afișează ca semnal pentru un om, nu ca afirmație (05, problems.md 22).
+ */
+export function EvidenceBadge({ type }: { type?: string | null }) {
+  if (!type) return null;
+  const t = EVIDENCE_TYPE[type];
+  if (!t) return <Pill>{type}</Pill>;
+  const weak = t.certainty < 0.8;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1" title={`${t.hint}. Certitudine ${t.certainty.toFixed(1)}.`}>
+      <span
+        className={`rounded px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${
+          type === "RECLAMA_MARCATA" ? "bg-violet-50 text-violet-800 ring-violet-200" : weak ? "bg-amber-50 text-amber-800 ring-amber-200" : "bg-slate-50 text-slate-600 ring-slate-200"
+        }`}
+      >
+        {t.label}
+      </span>
+      {weak && <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-700">de verificat</span>}
+    </span>
+  );
+}
+
+/** Semn „?” cu explicație la hover, pentru termeni tehnici (λ, încredere, penalizare). */
+export function Hint({ text }: { text: string }) {
+  return (
+    <span title={text} className="inline-flex h-3.5 w-3.5 shrink-0 cursor-help items-center justify-center rounded-full bg-slate-200 text-[9px] font-bold text-slate-600">
+      ?
     </span>
   );
 }

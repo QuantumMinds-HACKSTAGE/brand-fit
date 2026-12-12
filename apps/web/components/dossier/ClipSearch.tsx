@@ -13,7 +13,7 @@ import {
 } from "@/gql/graphql";
 import { fmtAgo, fmtDate } from "@/lib/format";
 import { useRefetchOnActivity } from "../activity/ActivityContext";
-import { Button, Card, ErrorBox, Pill } from "../ui";
+import { Button, Card, ErrorBox, EvidenceBadge, Hint, Pill } from "../ui";
 
 const EXAMPLES = ["Apar subiecte politice?", "Are tente politice?", "Promovează băuturi energizante?", "Apare alcool?", "Vorbește despre sănătate mintală?"];
 
@@ -35,6 +35,8 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
   const [removing, setRemoving] = useState<string | null>(null);
 
   const criteria = data?.influencer?.customCriteria ?? [];
+  const analyzed = data?.influencer?.isAnalyzed ?? true;
+  const watchBrief = data?.influencer?.watchBrief;
   const q = question.trim();
   const busy = search.fetching || add.fetching;
   const error = search.error ?? add.error;
@@ -63,7 +65,20 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
   }
 
   return (
-    <Card title="Caută în clipuri">
+    <Card
+      title={
+        <span className="flex items-center gap-1.5">
+          Ce urmărim și căutare în clipuri
+          <Hint text="Criteriile urmărite se verifică la fiecare clip nou și dau alertă când se potrivesc. Nu intră în scorul campaniilor." />
+        </span>
+      }
+    >
+      {watchBrief && (
+        <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Brief de urmărire</h3>
+          <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-700">{watchBrief}</p>
+        </div>
+      )}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -75,7 +90,7 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           maxLength={300}
-          placeholder={`Ce să caut în clipurile lui @${handle}?`}
+          placeholder={analyzed ? `Ce să caut în clipurile lui @${handle}?` : `Ce să urmărim la @${handle} după procesare?`}
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
         />
         <div className="flex flex-wrap items-center gap-1.5">
@@ -85,7 +100,7 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
               type="button"
               onClick={() => {
                 setQuestion(ex);
-                void onSearch(ex);
+                if (analyzed) void onSearch(ex);
               }}
               className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs text-slate-600 hover:border-slate-300 hover:bg-slate-50"
             >
@@ -94,13 +109,17 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button type="submit" disabled={!q} loading={search.fetching}>
-            Caută
+          {analyzed && (
+            <Button type="submit" disabled={!q} loading={search.fetching}>
+              Caută
+            </Button>
+          )}
+          <Button type="button" variant={analyzed ? "secondary" : "primary"} disabled={!q} loading={add.fetching} onClick={() => void onTrack()}>
+            {analyzed ? "Caută și urmărește" : "Urmărește"}
           </Button>
-          <Button type="button" variant="secondary" disabled={!q} loading={add.fetching} onClick={() => void onTrack()}>
-            Caută și urmărește
-          </Button>
-          <span className="text-xs text-slate-500">Un criteriu urmărit se verifică la fiecare clip nou și dă alertă când se potrivește.</span>
+          <span className="text-xs text-slate-500">
+            {analyzed ? "Un criteriu urmărit se verifică la fiecare clip nou și dă alertă când se potrivește." : "Contul nu are încă clipuri procesate: căutarea rulează după procesare."}
+          </span>
         </div>
       </form>
 
@@ -132,9 +151,21 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
             >
               <details open={highlightCriterionId === c.id}>
                 <summary className="flex cursor-pointer list-none items-center gap-2">
-                  {c.lastSearch && <Pill tone={STATUS[c.lastSearch.status]?.tone}>{STATUS[c.lastSearch.status]?.label ?? c.lastSearch.status}</Pill>}
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900">{c.question}</span>
-                  {c.lastSearch && <span className="shrink-0 text-[11px] text-slate-400">verificat {fmtAgo(c.lastSearch.createdAt)}</span>}
+                  {c.lastSearch ? (
+                    <Pill tone={STATUS[c.lastSearch.status]?.tone}>{STATUS[c.lastSearch.status]?.label ?? c.lastSearch.status}</Pill>
+                  ) : (
+                    <Pill tone="amber">în așteptare</Pill>
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-900" title={c.question}>
+                    {c.question}
+                  </span>
+                  {c.lastSearch ? (
+                    <span className="shrink-0 text-[11px] text-slate-400">
+                      {c.lastSearch.matches.length}/{c.lastSearch.clipsSearched} clipuri · verificat {fmtAgo(c.lastSearch.createdAt)}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-[11px] text-slate-400">adăugat {fmtAgo(c.createdAt)}</span>
+                  )}
                   <Button
                     type="button"
                     variant="ghost"
@@ -186,9 +217,10 @@ function SearchResult({ s, compact = false }: { s: ClipSearchFieldsFragment; com
           {shown.map((m) => (
             <li key={m.video.id} className="rounded-md bg-white px-2.5 py-1.5 text-sm ring-1 ring-inset ring-slate-200">
               <div className="flex items-center gap-2 text-xs text-slate-500">
-                <a href={m.video.url} target="_blank" rel="noreferrer" className="text-sky-700 hover:underline">
+                <a href={m.video.url} target="_blank" rel="noreferrer" className="shrink-0 text-sky-700 hover:underline">
                   {fmtDate(m.video.postedAt)} ↗
                 </a>
+                <EvidenceBadge type={m.evidenceType} />
                 {m.video.caption && <span className="truncate">{m.video.caption}</span>}
               </div>
               <p className="mt-0.5 text-slate-800">{m.quote}</p>

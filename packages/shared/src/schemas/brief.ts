@@ -17,8 +17,10 @@ export const RequiredCriterion = z.object({
   weight: z.number().min(0).max(1),
 });
 
+// Excluderile sunt scrise liber de brand (04): cu criterion_id null, condiția se caută în clipuri (14).
+// Singurul criterion_id permis este un criteriu calculat cu is_risk (azi doar „autenticitate”).
 export const ExcludedCriterion = z.object({
-  criterion_id: z.string().min(1),
+  criterion_id: z.string().min(1).nullable(),
   condition: z.string(),
   severity: z.number().min(0).max(1),
   hard: z.boolean(),

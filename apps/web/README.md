@@ -20,15 +20,16 @@ pnpm dev:web          # http://localhost:3000
 | Mock | `NEXT_PUBLIC_USE_MOCKS=true` | Execută schema GraphQL reală în browser, pe datele din `mocks/`. Include scorarea după formulele din docs și o rulare de monitorizare simulată, cu evenimente live |
 | Demo cache | `NEXT_PUBLIC_DEMO_CACHE=true` | Răspunde cu fișierele din `public/demo_cache/` (formatul e descris în `lib/demoCacheExchange.ts`) |
 
-Conturile din mock-uri sunt fictive (`mock.*`), ca să nu atribuim semnale de risc unor oameni reali. Datele se resetează la reîncărcarea paginii, deci demo-ul live se poate repeta.
+Conturile din mock-uri sunt fictive (`mock.*`), ca să nu atribuim semnale de risc unor oameni reali. Un cont adăugat din site rămâne „în coadă”: mock-urile nu inventează clipuri pentru un handle care poate fi real. Datele se resetează la reîncărcarea paginii, deci demo-ul live se poate repeta.
 
 ## Structura
 
 | Cale | Ce conține |
 | --- | --- |
-| `app/page.tsx` | Graful și panoul de campanie |
-| `app/influencer/[id]` | Dosarul |
-| `app/campaigns`, `app/campaigns/[id]` | Lista, brief nou, brief parsat, clasament, echipă |
+| `app/page.tsx` | Lista influencerilor și „Adaugă influencer” |
+| `app/influencer/[id]` | Dosarul, criteriile urmărite, starea unui cont în coadă |
+| `app/campaigns`, `app/campaigns/[id]` | Lista, brief nou, brief parsat, condiții excluse, clasament, echipă |
+| `app/campaigns/[id]/graf` | Graful campaniei și clasamentul alături |
 | `app/monitoring` | Rulări și raportul săptămânal |
 | `components/activity` | Abonamentul la `monitoringEvents` și panoul „Activitate” |
 | `graphql/*.graphql` | Operațiile site-ului; `gql/` e generat de codegen și intră în git |
@@ -37,6 +38,6 @@ Conturile din mock-uri sunt fictive (`mock.*`), ca să nu atribuim semnale de ri
 
 ## Demo-ul live pe mock-uri
 
-1. Pe `/`, alege campania „Lansare băutură energizantă iarnă”. `mock.ana` are potrivire mare, dar e penalizată de `mock.bogdan` (muchia roșie).
+1. Pe `/campaigns/1/graf` („Lansare băutură energizantă iarnă”), `mock.ana` are potrivire mare, dar e penalizată de `mock.bogdan` (muchia roșie), la care „alcool sau pariuri” apare în clipuri.
 2. Pe `/monitoring`, apasă „Rulează monitorizarea acum”. În panoul „Activitate” apar progresul și alertele. Clipul nou al lui `mock.ana` o arată cu `mock.bogdan` și un cod Superbet: muchia se întărește, scorul scade, iar alertele duc la dosar, cu criteriul schimbat evidențiat.
 3. Varianta de rezervă: pe dosarul lui `mock.ana` sau `mock.florin`, butonul „Procesează clip nou”.

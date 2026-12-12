@@ -2,12 +2,13 @@
 
 import { LAMBDA_BY_SENSITIVITY, ParsedBrief, type Sensitivity } from "@brand-fit/shared";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Pill } from "../ui";
+import { Button, Hint, Pill } from "../ui";
 
 interface CriterionOption {
   id: string;
   name: string;
   isRisk: boolean;
+  source?: string;
 }
 
 const SENSITIVITY_LABEL: Record<Sensitivity, string> = { mica: "mică", medie: "medie", mare: "mare" };
@@ -51,7 +52,8 @@ export function ParsedBriefEditor({
     setRaw(JSON.stringify(next, null, 2));
   };
   const name = (id: string) => criteria.find((c) => c.id === id)?.name ?? id;
-  const riskCriteria = criteria.filter((c) => c.isRisk);
+  // singurul criteriu permis în excluded: unul calculat, cu is_risk (azi doar „autenticitate”); restul se caută în clipuri (02)
+  const riskCriteria = criteria.filter((c) => c.isRisk && c.source !== "LLM");
 
   return (
     <div className="space-y-4">
@@ -154,19 +156,39 @@ export function ParsedBriefEditor({
           </fieldset>
 
           <fieldset className="space-y-2">
-            <legend className="text-xs font-semibold uppercase tracking-wide text-slate-500">Exclus (doar criterii de risc)</legend>
+            <legend className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Exclus
+              <Hint text="Condițiile scrise de brand („alcool sau pariuri”, „promovează Pepsi în ultimele 90 de zile”). Fiecare se caută în clipurile tuturor influencerilor analizați; doar acest risc se propagă prin graf." />
+            </legend>
+            <div className="grid grid-cols-[1fr_11rem_7rem_auto_auto] gap-2 px-0.5 text-[11px] text-slate-400">
+              <span>condiția, cum o scrie brandul</span>
+              <span>verificată prin</span>
+              <span>severitate</span>
+              <span>hard</span>
+              <span />
+            </div>
             {draft.excluded.map((x, i) => (
-              <div key={i} className="grid grid-cols-[10rem_1fr_7rem_auto_auto] items-center gap-2">
-                <select className={input} value={x.criterion_id} onChange={(e) => update((d) => void (d.excluded[i].criterion_id = e.target.value))}>
+              <div key={i} className="grid grid-cols-[1fr_11rem_7rem_auto_auto] items-center gap-2">
+                <input
+                  className={input}
+                  value={x.condition}
+                  placeholder="de exemplu: alcool sau pariuri"
+                  onChange={(e) => update((d) => void (d.excluded[i].condition = e.target.value))}
+                />
+                <select
+                  className={input}
+                  value={x.criterion_id ?? ""}
+                  onChange={(e) => update((d) => void (d.excluded[i].criterion_id = e.target.value || null))}
+                >
+                  <option value="">căutare în clipuri</option>
                   {riskCriteria.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}
+                      scorul: {c.name}
                     </option>
                   ))}
-                  {!riskCriteria.some((c) => c.id === x.criterion_id) && <option value={x.criterion_id}>{name(x.criterion_id)}</option>}
+                  {x.criterion_id && !riskCriteria.some((c) => c.id === x.criterion_id) && <option value={x.criterion_id}>{name(x.criterion_id)} (nepermis)</option>}
                 </select>
-                <input className={input} value={x.condition} placeholder="condiția" onChange={(e) => update((d) => void (d.excluded[i].condition = e.target.value))} />
-                <label className="flex items-center gap-1 text-xs text-slate-500" title="severitate">
+                <label className="flex items-center gap-1 text-xs text-slate-500" title="Severitatea: cât de grav e pentru brand, 0–1">
                   <input
                     type="range"
                     min={0}
@@ -178,7 +200,7 @@ export function ParsedBriefEditor({
                   />
                   {x.severity.toFixed(1)}
                 </label>
-                <label className="flex items-center gap-1 text-xs text-slate-600" title="Excludere hard: o dovadă recentă pune scorul pe 0">
+                <label className="flex items-center gap-1 text-xs text-slate-600" title="Excludere hard: o potrivire recentă pune scorul pe 0">
                   <input type="checkbox" checked={x.hard} onChange={(e) => update((d) => void (d.excluded[i].hard = e.target.checked))} />
                   hard
                 </label>
@@ -187,12 +209,12 @@ export function ParsedBriefEditor({
                 </button>
               </div>
             ))}
-            <Button
-              variant="ghost"
-              onClick={() => update((d) => void d.excluded.push({ criterion_id: riskCriteria[0]?.id ?? "brand_safety", condition: "", severity: 0.8, hard: false }))}
-            >
+            <Button variant="ghost" onClick={() => update((d) => void d.excluded.push({ criterion_id: null, condition: "", severity: 0.8, hard: false }))}>
               + excludere
             </Button>
+            <p className="text-xs text-slate-500">
+              Fără potriviri, textul afișat e „Nu sunt informații despre „condiție” în n clipuri analizate”: negăsit, nu sigur. Condițiile despre convingeri se reformulează, iar cele despre orientare, sănătate, etnie sau vârstă se refuză.
+            </p>
           </fieldset>
         </div>
       )}

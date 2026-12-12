@@ -3,11 +3,23 @@
 
 import { LAMBDA_BY_SENSITIVITY, ParsedBrief, type Sensitivity } from "@brand-fit/shared";
 import { RESERVED, type AlertRow, type CampaignRow, type CriterionRow, type DossierRow, type EdgeRow, type InfluencerRow, type InteractionRow, type RunRow, type ScoreRow, type VideoRow } from "./data";
-import { addCustomCriterion, checkNewClip, customCriteriaOf, removeCustomCriterion, runSearch, searchById, type ClipSearchRow, type CustomCriterionRow } from "./clipSearch";
+import {
+  addCustomCriterion,
+  checkNewClip,
+  clipMatchesCondition,
+  conditionMatches,
+  customCriteriaOf,
+  planOf,
+  removeCustomCriterion,
+  runSearch,
+  searchById,
+  type ClipSearchRow,
+  type CustomCriterionRow,
+} from "./clipSearch";
 import { isPenalizing, scoreCampaign, scoreOf, scoresOf, teamOf } from "./scoring";
 import {
+  COMPUTED_IDS,
   DAY,
-  FLAG_LABELS,
   addEvidence,
   addInteraction,
   confidenceOf,
@@ -19,6 +31,8 @@ import {
   interactionsBetween,
   norm,
   nowIso,
+  processedCount,
+  profileOf,
   recomputeEdge,
   renderText,
   setComputed,
@@ -75,10 +89,11 @@ const entry = (e: DossierRow) => ({
   summary: e.summary,
   text: renderText(e),
   value: e.value,
-  confidence: confidenceOf(e.evidence),
+  // criteriile calculate: min(1, clipuri / 20), salvat la calcul; restul se recalculează la citire (decay pe vechime)
+  confidence: COMPUTED_IDS.has(e.criterion_id) ? e.confidence : confidenceOf(e.evidence),
   evidence: e.evidence.flatMap((ev) => {
     const v = videoById(ev.video_id);
-    return v ? [{ quote: ev.quote, video: video(v) }] : [];
+    return v ? [{ quote: ev.quote, item: ev.item, evidenceType: ev.evidence_type ? up(ev.evidence_type) : null, video: video(v) }] : [];
   }),
   updatedAt: e.updated_at,
 });
@@ -91,10 +106,19 @@ function influencer(i: InfluencerRow): Record<string, unknown> {
     displayName: i.display_name,
     inRoster: i.in_roster,
     isAnalyzed: i.is_analyzed,
+    tracked: i.tracked,
+    watchBrief: i.watch_brief,
+    addedAt: i.added_at,
+    videoCount: () => videosOf(i.id).length,
+    processedCount: () => processedCount(i.id),
     followers: i.followers,
     metrics: db.metrics.get(i.id) ?? null,
     dossier: () => (i.is_analyzed ? db.criteria.flatMap((c) => entryOf(i.id, c.id) ?? []).map(entry) : []),
-    dossierSummary: db.summaries.get(i.id) ?? null,
+    profile: () =>
+      i.is_analyzed
+        ? profileOf(i.id).map((s) => ({ theme: s.theme, text: s.text, videos: s.video_ids.flatMap((id) => videoById(id) ?? []).map(video) }))
+        : [],
+    dossierSummary: () => (i.is_analyzed ? profileOf(i.id).map((s) => s.text).join(" ") || null : null),
     neighbors: ({ minWeight }: { minWeight: number }) =>
       db.edges
         .filter((e) => (e.src_id === i.id || e.dst_id === i.id) && (e.weight >= minWeight || e.affinity >= minWeight))
@@ -123,7 +147,7 @@ const clipSearch = (s: ClipSearchRow) => ({
   clipsSearched: s.clips_searched,
   matches: s.matches.flatMap((m) => {
     const v = videoById(m.video_id);
-    return v ? [{ quote: m.quote, video: video(v) }] : [];
+    return v ? [{ quote: m.quote, evidenceType: up(m.evidence_type), video: video(v) }] : [];
   }),
   createdAt: s.created_at,
 });
@@ -230,11 +254,25 @@ function alert(a: AlertRow): Record<string, unknown> {
 interface Processed {
   influencerId: number;
   videoId: string;
-  dossierChanges: { criterion_id: string; action: "add" | "reinforce"; item: string; quote: string; summary: string | null }[];
+  dossierChanges: { criterion_id: string; action: "add" | "reinforce"; item: string; quote: string; evidence_type: string; summary: string | null }[];
   newInteractions: InteractionRow[];
   edgeChanges: { source: number; target: number; before: number; after: number }[];
-  newFlags: string[];
+  /** conditie_exclusa (10): o condiție a unei campanii active, fără potriviri în ultimele 90 de zile înainte de clip */
+  conditionHits: { campaignId: number; condition: string; quote: string; evidence_type: string }[];
   customHits: { criterionId: number; question: string; quote: string }[];
+}
+
+/** Condițiile campaniilor active fără potrivire recentă la influencer, înainte de procesarea clipului. */
+function quietConditions(influencerId: number) {
+  const out: { campaignId: number; condition: string }[] = [];
+  for (const c of db.campaigns.filter((x) => x.active)) {
+    for (const ex of c.parsed.excluded) {
+      if (ex.criterion_id) continue;
+      const recent = conditionMatches(influencerId, ex.condition).matches.some((m) => Date.now() - Date.parse(m.posted_at) <= 90 * DAY);
+      if (!recent) out.push({ campaignId: c.id, condition: ex.condition });
+    }
+  }
+  return out;
 }
 
 function processOne(videoId: string): Processed {
@@ -243,18 +281,18 @@ function processOne(videoId: string): Processed {
   if (v.processed_at) throw new Error(`Clipul ${videoId} a fost deja procesat.`);
   const infId = v.influencer_id;
   const script = RESERVED[infId] ?? {
-    dossier: [{ criterion_id: "nisa_teme", item: "lifestyle", quote: "descrierea clipului" }],
+    dossier: [{ criterion_id: "nisa_teme", item: "lifestyle", quote: "descrierea clipului", evidence_type: "mentiune_explicita" as const }],
+    signals: [],
     interactions: [],
   };
+  const quiet = quietConditions(infId);
   v.processed_at = nowIso();
-  const out: Processed = { influencerId: infId, videoId, dossierChanges: [], newInteractions: [], edgeChanges: [], newFlags: [], customHits: [] };
+  const out: Processed = { influencerId: infId, videoId, dossierChanges: [], newInteractions: [], edgeChanges: [], conditionHits: [], customHits: [] };
 
   for (const d of script.dossier) {
     const prior = entryOf(infId, d.criterion_id)?.evidence.filter((e) => e.item === d.item) ?? [];
-    const recentPrior = prior.some((e) => Date.now() - Date.parse(e.posted_at) <= 90 * DAY);
-    const e = addEvidence(infId, d.criterion_id, d.item, d.quote, v);
-    out.dossierChanges.push({ criterion_id: d.criterion_id, action: prior.length ? "reinforce" : "add", item: d.item, quote: d.quote, summary: e.summary });
-    if (d.criterion_id === "brand_safety" && !recentPrior) out.newFlags.push(d.item);
+    const e = addEvidence(infId, d.criterion_id, d.item, d.quote, v, d.evidence_type);
+    out.dossierChanges.push({ criterion_id: d.criterion_id, action: prior.length ? "reinforce" : "add", item: d.item, quote: d.quote, evidence_type: d.evidence_type, summary: e.summary });
   }
   for (const x of script.interactions) {
     out.newInteractions.push(
@@ -272,9 +310,9 @@ function processOne(videoId: string): Processed {
   }
   setComputed(infId);
   out.customHits = checkNewClip(infId, v.id).map((h) => ({ criterionId: h.criterion.id, question: h.criterion.question, quote: h.quote }));
-  if (out.newFlags.length) {
-    const labels = out.newFlags.map((f) => FLAG_LABELS[f] ?? f).join(", ");
-    db.summaries.set(infId, `${db.summaries.get(infId) ?? ""} Cel mai recent clip conține un semnal nou de brand safety: ${labels}.`.trim());
+  for (const q of quiet) {
+    const m = clipMatchesCondition(v.id, q.condition);
+    if (m) out.conditionHits.push({ ...q, quote: m.quote, evidence_type: m.evidence_type });
   }
   return out;
 }
@@ -315,16 +353,17 @@ function maxRisk(influencerId: number) {
 function alertsFor(r: RunRow, processed: Processed[], changes: ScoreChange[]) {
   const out: AlertRow[] = [];
   for (const p of processed) {
-    for (const f of p.newFlags) {
+    for (const h of p.conditionHits) {
+      const c = db.campaigns.find((x) => x.id === h.campaignId)!;
       out.push(
         makeAlert({
           run_id: r.id,
           influencer_id: p.influencerId,
-          campaign_id: null,
-          type: "brand_safety_nou",
+          campaign_id: h.campaignId,
+          type: "conditie_exclusa",
           severity: "mare",
-          title: `Semnal nou de brand safety la ${handle(p.influencerId)}: ${FLAG_LABELS[f] ?? f}`,
-          details: { flag: f, criterion_ids: ["brand_safety"] },
+          title: `${handle(p.influencerId)}: „${h.condition}”, exclus în „${c.name}”`,
+          details: { condition: h.condition, quote: h.quote, evidence_type: h.evidence_type, criterion_ids: [] },
           video_ids: [p.videoId],
         }),
       );
@@ -457,17 +496,22 @@ function fakeParse(name: string, brief: string): ParsedBrief {
   const required: ParsedBrief["required"] = [{ criterion_id: "nisa_teme", desired: themes.join(", ") || "lifestyle", weight: 1 }];
   const tone = ["energic", "umor", "cald", "calm"].filter((t) => b.includes(t));
   if (tone.length || b.includes("vulgar")) required.push({ criterion_id: "ton_limbaj", desired: [...tone, ...(b.includes("vulgar") ? ["fără limbaj vulgar"] : [])].join(", "), weight: 0.6 });
-  const flags = [
+  // excluderile rămân text liber (04): fiecare condiție se caută în clipuri; doar „autenticitate” folosește scorul calculat
+  const topics = [
     ["alcool", "alcool"],
     ["pariuri", "pariuri"],
     ["violen", "violență"],
     ["politic", "conținut politic"],
-    ["controvers", "controversă"],
+    ["controvers", "controverse"],
+    ["fast-food", "fast-food"],
+    ["tutun", "tutun sau vape"],
   ].filter(([k]) => b.includes(k));
   const excluded: ParsedBrief["excluded"] = [];
-  if (flags.length) excluded.push({ criterion_id: "brand_safety", condition: flags.map(([, l]) => l).join(", "), severity: sensitivity === "mare" ? 1 : 0.8, hard: false });
+  if (topics.length) excluded.push({ criterion_id: null, condition: topics.map(([, l]) => l).join(" sau "), severity: sensitivity === "mare" ? 1 : 0.8, hard: false });
   const brands = KNOWN_BRANDS.filter((x) => b.includes(norm(x)));
-  if (brands.length) excluded.push({ criterion_id: "colaborari_comerciale", condition: `promovează ${brands.join(" sau ")} în ultimele 90 de zile`, severity: 1, hard: true });
+  if (brands.length) excluded.push({ criterion_id: null, condition: `promovează ${brands.join(" sau ")} în ultimele 90 de zile`, severity: 1, hard: true });
+  if (/(engagement (suspect|cumparat|fals)|engagementul real|followeri falsi|boti)/.test(b))
+    excluded.push({ criterion_id: "autenticitate", condition: "anomalii de engagement", severity: 0.6, hard: false });
   const age = /(\d{2})\s*[–-]\s*(\d{2})/.exec(brief);
   return {
     campaign_name: name,
@@ -548,6 +592,54 @@ export const rootValue = {
       .map(alert),
 
   // Mutation
+  addInfluencer: async ({
+    input,
+  }: {
+    input: { platform: string; handle: string; displayName?: string | null; inRoster: boolean; watchBrief?: string | null; questions: string[] };
+  }) => {
+    await sleep(700);
+    const h = input.handle.trim().replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9._-]{2,40}$/.test(h)) throw new Error(`Handle invalid: „${input.handle}”. Folosește doar litere, cifre, punct, minus și underscore.`);
+    const platform = input.platform.toLowerCase() as InfluencerRow["platform"];
+    const brief = input.watchBrief?.trim() || null;
+    let i = db.influencers.find((x) => x.platform === platform && x.handle === h);
+    const created = !i;
+    if (!i) {
+      i = {
+        id: db.seq.influencer++,
+        handle: h,
+        platform,
+        display_name: input.displayName?.trim() || null,
+        in_roster: input.inRoster,
+        is_analyzed: false,
+        followers: null,
+        aliases: [],
+        tracked: true,
+        watch_brief: brief,
+        added_at: nowIso(),
+      };
+      db.influencers.push(i);
+    } else {
+      i.tracked = true;
+      i.in_roster = input.inRoster || i.in_roster;
+      i.display_name = input.displayName?.trim() || i.display_name;
+      if (brief) i.watch_brief = i.watch_brief && i.watch_brief !== brief ? `${i.watch_brief}\n\n${brief}` : brief;
+    }
+    const tracked: CustomCriterionRow[] = [];
+    const declined: { question: string; reason: string }[] = [];
+    for (const raw of input.questions) {
+      const q = raw.trim();
+      if (!q) continue;
+      if (q.length > 300) {
+        declined.push({ question: q, reason: "Întrebarea e prea lungă (maxim 300 de caractere)." });
+        continue;
+      }
+      const plan = planOf(q);
+      if (plan.status === "declined") declined.push({ question: q, reason: plan.reason });
+      else tracked.push(addCustomCriterion(i.id, q));
+    }
+    return { influencer: influencer(i), created, trackedCriteria: tracked.map(customCriterion), declined };
+  },
   updateCriterion: ({ id, input }: { id: string; input: { name: string; question: string; type: string; source: string; defaultWeight: number; isRisk: boolean } }) => {
     const c = criterionById(id);
     if (!c) throw new Error(`Criteriul ${id} nu există.`);
@@ -650,9 +742,9 @@ for (const c of db.campaigns) scoreCampaign(c);
   const at = (min: number) => new Date(monday.getTime() + min * 60_000).toISOString();
   db.alerts.push(
     {
-      id: db.seq.alert++, run_id: r.id, influencer_id: 7, campaign_id: 1, type: "concurent_promovat", severity: "mare",
-      title: "mock.geo promovează Red Bull, exclus în „Lansare băutură energizantă iarnă”",
-      details: { brand: "Red Bull", criterion_ids: ["colaborari_comerciale"] }, video_ids: redBull, created_at: at(30), read_at: null,
+      id: db.seq.alert++, run_id: r.id, influencer_id: 7, campaign_id: 1, type: "conditie_exclusa", severity: "mare",
+      title: "mock.geo: „promovează Red Bull sau Monster în ultimele 90 de zile”, exclus în „Lansare băutură energizantă iarnă”",
+      details: { condition: "promovează Red Bull sau Monster în ultimele 90 de zile", criterion_ids: ["colaborari_comerciale"] }, video_ids: redBull, created_at: at(30), read_at: null,
     },
     {
       id: db.seq.alert++, run_id: r.id, influencer_id: 11, campaign_id: null, type: "anomalie_engagement", severity: "medie",

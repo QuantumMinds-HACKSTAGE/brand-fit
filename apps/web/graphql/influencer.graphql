@@ -1,13 +1,13 @@
 # Dosarul unui influencer. Față de 02: scorul e opțional (@include), ca pagina să meargă și fără campanie.
 query InfluencerPage($id: ID!, $campaignId: ID!, $hasCampaign: Boolean!) {
   influencer(id: $id) {
-    id handle displayName platform followers inRoster isAnalyzed
+    id handle displayName platform followers inRoster isAnalyzed tracked watchBrief addedAt videoCount processedCount
     metrics { medianViews engagementRate growth postsPerWeek anomalyScore }
-    dossierSummary
+    profile { theme text videos { id url postedAt } }
     dossier {
-      criterion { id name isRisk source }
-      status text summary confidence updatedAt
-      evidence { quote video { id url postedAt } }
+      criterion { id name question type isRisk source }
+      status text summary value confidence updatedAt
+      evidence { quote item evidenceType video { id url postedAt } }
     }
     score(campaignId: $campaignId) @include(if: $hasCampaign) {
       fit risk penalty score unverified explanation
@@ -39,12 +39,12 @@ mutation ProcessVideo($id: ID!) {
 # Căutarea în clipuri și criteriile custom (14-cautare-clipuri.md)
 fragment ClipSearchFields on ClipSearch {
   id question status searchedAs answer clipsSearched createdAt
-  matches { quote video { id url postedAt caption } }
+  matches { quote evidenceType video { id url postedAt caption } }
 }
 
 query CustomCriteria($id: ID!) {
   influencer(id: $id) {
-    id
+    id isAnalyzed watchBrief
     customCriteria { id question createdAt lastSearch { ...ClipSearchFields } }
   }
 }

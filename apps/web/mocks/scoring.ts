@@ -1,12 +1,12 @@
 // Scorarea, după plan-graf-influenceri.md:
 // fit = Σ p_c m_c / Σ p_c; risk = max(severitate × încredere); penalty = 1 − Π(1 − w_ij risk_j); score = fit (1 − risk)(1 − λ penalty)
 // În mock, m_c (pe care în API îl dă LLM-ul) se aproximează cu o potrivire de cuvinte între cerință și dosar.
+// Riscul vine doar din condițiile excluse din brief, căutate în clipuri (04, 14); excepția e „autenticitate”.
 
-import { BRAND_SAFETY_FLAGS, type CampaignRow, type EdgeRow, type ScoreRow } from "./data";
+import { conditionMatches } from "./clipSearch";
+import { type CampaignRow, type EdgeRow, type ScoreRow } from "./data";
 import {
   DAY,
-  FLAG_LABELS,
-  confidenceOf,
   criterionById,
   db,
   edgeOf,
@@ -37,53 +37,36 @@ function matchScore(desired: string, haystack: string) {
   return round(Math.max(0.05, Math.min(0.98, m)), 2);
 }
 
-const FLAG_SYNONYMS: Record<string, string[]> = {
-  alcool: ["alcool"],
-  pariuri: ["pariuri", "jocuri de noroc", "gambling"],
-  violenta: ["violent"],
-  continut_politic: ["politic"],
-  controversa: ["controvers"],
-  tutun_vape: ["tutun", "vape"],
-  droguri: ["drog"],
-  continut_sexual: ["sexual"],
-};
-
 export interface RiskInfo {
   risk: number;
-  own: { criterion_id: string; severity: number; confidence: number; video_ids: string[]; item: string; hard: boolean } | null;
+  own: { criterion_id: string | null; condition: string; severity: number; confidence: number; video_ids: string[]; hard: boolean } | null;
 }
 
 export function riskOf(c: CampaignRow, influencerId: number): RiskInfo {
   let best: RiskInfo = { risk: 0, own: null };
+  const consider = (risk: number, own: NonNullable<RiskInfo["own"]>) => {
+    if (risk > best.risk) best = { risk: round(risk), own };
+  };
   for (const ex of c.parsed.excluded) {
-    const cond = norm(ex.condition);
-    const e = entryOf(influencerId, ex.criterion_id);
-    const consider = (risk: number, item: string, confidence: number, video_ids: string[], hard: boolean) => {
-      if (risk > best.risk) best = { risk: round(risk), own: { criterion_id: ex.criterion_id, severity: ex.severity, confidence, video_ids, item, hard } };
-    };
-    if (ex.criterion_id === "brand_safety" && e) {
-      for (const flag of BRAND_SAFETY_FLAGS) {
-        if (!FLAG_SYNONYMS[flag].some((s) => cond.includes(s))) continue;
-        const ev = e.evidence.filter((x) => x.item === flag);
-        if (!ev.length) continue;
-        const conf = confidenceOf(ev);
-        const recent = ev.some((x) => Date.now() - Date.parse(x.posted_at) <= 90 * DAY);
-        consider(ex.hard && recent ? 1 : ex.severity * conf, FLAG_LABELS[flag], conf, ev.map((x) => x.video_id), ex.hard && recent);
-      }
-    } else if (ex.criterion_id === "colaborari_comerciale" && e) {
-      const days = Number(/(\d+)\s*de\s*zile/.exec(cond)?.[1] ?? Infinity);
-      const items = (e.value as { items?: { name: string }[] })?.items ?? [];
-      for (const it of items) {
-        if (!cond.includes(norm(it.name))) continue;
-        const ev = e.evidence.filter((x) => x.item === it.name && Date.now() - Date.parse(x.posted_at) <= days * DAY);
-        if (!ev.length) continue;
-        const conf = confidenceOf(ev);
-        consider(ex.hard ? 1 : ex.severity * conf, `promovează ${it.name}`, conf, ev.map((x) => x.video_id), ex.hard);
-      }
-    } else if (ex.criterion_id === "autenticitate") {
+    if (ex.criterion_id === "autenticitate") {
       const anomaly = db.metrics.get(influencerId)?.anomalyScore ?? 0;
-      consider(ex.severity * anomaly, "anomalii de engagement", anomaly, [], false);
+      consider(ex.severity * anomaly, { criterion_id: "autenticitate", condition: ex.condition, severity: ex.severity, confidence: anomaly, video_ids: [], hard: false });
+      continue;
     }
+    if (ex.criterion_id) continue; // alt criteriu nu e permis în excluded (02)
+    const r = conditionMatches(influencerId, ex.condition);
+    if (!r.matches.length) continue;
+    // excludere hard: o potrivire recentă (fereastra din condiție sau 90 de zile) pune scorul pe 0
+    const recent = r.matches.some((m) => Date.now() - Date.parse(m.posted_at) <= (r.windowDays ?? 90) * DAY);
+    const hard = ex.hard && recent;
+    consider(hard ? 1 : ex.severity * r.confidence, {
+      criterion_id: null,
+      condition: ex.condition,
+      severity: ex.severity,
+      confidence: r.confidence,
+      video_ids: r.matches.map((m) => m.video_id),
+      hard,
+    });
   }
   return best;
 }
@@ -106,11 +89,16 @@ function explanationText(
   const top = [...fitBreakdown].sort((a, b) => b.match * b.weight - a.match * a.weight).slice(0, 2).map((f) => name(f.criterion_id));
   const level = fit >= 0.7 ? "mare" : fit >= 0.5 ? "medie" : "slabă";
   const parts = [top.length ? `Potrivire ${level} pe ${top.join(" și ")}.` : "Brief-ul nu are criterii cerute."];
-  if (risk.own?.hard) parts.push(`Excludere hard: ${risk.own.item} (${risk.own.video_ids.length} clipuri), scor 0.`);
-  else if (risk.own && risk.risk >= RISK_MIN) parts.push(`Risc propriu ${risk.risk.toFixed(2)}: ${risk.own.item} (${risk.own.video_ids.length} clipuri).`);
+  if (risk.own?.hard) parts.push(`Excludere hard: „${risk.own.condition}” (${risk.own.video_ids.length} clipuri), scor 0.`);
+  else if (risk.own && risk.risk >= RISK_MIN)
+    parts.push(
+      risk.own.criterion_id === "autenticitate"
+        ? `Risc propriu ${risk.risk.toFixed(2)}: anomalii de engagement, exclus în brief.`
+        : `Risc propriu ${risk.risk.toFixed(2)}: „${risk.own.condition}” în ${risk.own.video_ids.length} clipuri.`,
+    );
   for (const p of penalties) {
     const h = influencerById(p.neighbor_id)?.handle;
-    parts.push(`${p.delta.toFixed(2).replace("-", "−")}: colaborări cu ${h} (${p.video_ids.length} clipuri), ${p.reason}.`);
+    parts.push(`${p.delta.toFixed(2).replace("-", "−")}: apare cu ${h} în ${p.video_ids.length} clipuri; la ${h}: ${p.reason}.`);
   }
   if (unverified.length) parts.push(`De verificat manual: ${unverified.map(name).join(", ")}.`);
   return parts.join(" ");
@@ -155,7 +143,7 @@ export function scoreCampaign(c: CampaignRow): ScoreRow[] {
         w: n.w,
         neighbor_risk: n.r.risk,
         delta: round(-fit * (1 - risk.risk) * c.lambda * n.w * n.r.risk, 2),
-        reason: `${n.r.own?.criterion_id}: ${n.r.own?.item}`,
+        reason: n.r.own?.criterion_id === "autenticitate" ? "anomalii de engagement" : `„${n.r.own?.condition}”`,
         video_ids: [...new Set(interactionsBetween(inf.id, n.id).map((i) => i.video_id))],
       }))
       .sort((a, b) => a.delta - b.delta);
@@ -169,7 +157,10 @@ export function scoreCampaign(c: CampaignRow): ScoreRow[] {
       unverified,
       explanation: {
         fit_breakdown: fitBreakdown,
-        own_risk: risk.own && risk.risk > 0 ? { criterion_id: risk.own.criterion_id, severity: risk.own.severity, confidence: risk.own.confidence, video_ids: risk.own.video_ids } : null,
+        own_risk:
+          risk.own && risk.risk > 0
+            ? { criterion_id: risk.own.criterion_id, condition: risk.own.condition, severity: risk.own.severity, confidence: risk.own.confidence, video_ids: risk.own.video_ids }
+            : null,
         penalties,
         text: explanationText(fitBreakdown, fit, risk, penalties, unverified),
       },

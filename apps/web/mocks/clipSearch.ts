@@ -1,7 +1,8 @@
 // Căutarea în clipuri și criteriile custom (14-cautare-clipuri.md). În API, planul și potrivirile le face
 // LLM-ul după prompts/cautare-clipuri.md; aici, reguli și cuvinte-cheie pe textul clipurilor din mock-uri.
 
-import { db, influencerById, norm, nowIso, videosOf } from "./store";
+import { CERTAINTY, type EvidenceType } from "./data";
+import { COMPUTED_IDS, DAY, confidenceOf, db, influencerById, norm, nowIso, videosOf } from "./store";
 
 export type ClipSearchStatus = "found" | "not_found" | "reframed" | "declined";
 
@@ -14,8 +15,14 @@ export interface ClipSearchRow {
   searched_as: string;
   answer: string;
   clips_searched: number;
-  matches: { video_id: string; quote: string }[];
+  matches: ClipMatchRow[];
   created_at: string;
+}
+
+export interface ClipMatchRow {
+  video_id: string;
+  quote: string;
+  evidence_type: EvidenceType;
 }
 
 export interface CustomCriterionRow {
@@ -136,28 +143,63 @@ function termsOf(searchedAs: string, topic?: string): RegExp[] {
     .map(termRegex);
 }
 
-/** Textele unui clip, fiecare cu citatul care se afișează: descrierea, dovezile din dosar, interacțiunile, sunetul. */
+const AD_MARK = /#(reclama|ad|sponsorizat|parteneriat)\b|cod promo/;
+
+/**
+ * Textele unui clip, fiecare cu citatul afișat și tipul dovezii: descrierea, transcrierea și detecțiile vizuale
+ * confirmate (signals), dovezile din dosar, interacțiunile, sunetul. În API acesta e VideoPackage-ul trimis modelului.
+ */
 function corpusOf(videoId: string) {
   const v = db.videos.find((x) => x.id === videoId)!;
-  const out: { text: string; quote: string }[] = [];
-  if (v.caption) out.push({ text: v.caption, quote: `descriere: „${v.caption}”` });
+  const out: { text: string; quote: string; type: EvidenceType }[] = [];
+  if (v.caption) out.push({ text: v.caption, quote: `descriere: „${v.caption}”`, type: AD_MARK.test(norm(v.caption)) ? "reclama_marcata" : "mentiune_explicita" });
+  for (const sg of v.signals) out.push({ text: sg.text, quote: sg.text, type: sg.evidence_type });
   for (const e of db.dossier) {
+    // dovezile calculate (views, like-uri) nu spun nimic despre conținut
+    if (COMPUTED_IDS.has(e.criterion_id)) continue;
     for (const ev of e.evidence) {
       if (ev.video_id !== videoId) continue;
-      // dovezile calculate (views, like-uri) nu spun nimic despre conținut
-      if (["performanta", "crestere", "frecventa_postari", "autenticitate"].includes(e.criterion_id)) continue;
-      out.push({ text: ev.quote, quote: ev.quote });
+      out.push({ text: ev.quote, quote: ev.quote, type: ev.evidence_type ?? "mentiune_explicita" });
     }
   }
-  for (const i of db.interactions) if (i.video_id === videoId && i.evidence_text) out.push({ text: i.evidence_text, quote: i.evidence_text });
-  if (v.sound_title) out.push({ text: v.sound_title, quote: `sunet: ${v.sound_title}` });
+  for (const i of db.interactions) if (i.video_id === videoId && i.evidence_text) out.push({ text: i.evidence_text, quote: i.evidence_text, type: "mentiune_explicita" });
+  if (v.sound_title) out.push({ text: v.sound_title, quote: `sunet: ${v.sound_title}`, type: "mentiune_explicita" });
   return out;
 }
 
-function matchVideo(videoId: string, terms: RegExp[]) {
+/** Cea mai puternică dovadă din clip care se potrivește cu termenii căutați. */
+function matchVideo(videoId: string, terms: RegExp[]): ClipMatchRow | null {
   if (!terms.length) return null;
-  const hit = corpusOf(videoId).find((c) => terms.some((re) => re.test(norm(c.text))));
-  return hit ? { video_id: videoId, quote: hit.quote } : null;
+  const hits = corpusOf(videoId).filter((c) => terms.some((re) => re.test(norm(c.text))));
+  if (!hits.length) return null;
+  const best = hits.sort((a, b) => CERTAINTY[b.type] - CERTAINTY[a.type])[0];
+  return { video_id: videoId, quote: best.quote, evidence_type: best.type };
+}
+
+/**
+ * O condiție exclusă dintr-un brief, căutată în clipurile procesate ale unui influencer (condition_checks, 04 și 14).
+ * „în ultimele N zile” din condiție limitează fereastra. Încrederea: noisy-OR după tipul dovezii, cu decay (05).
+ */
+export function conditionMatches(influencerId: number, condition: string) {
+  const plan = planOf(condition);
+  const clips = videosOf(influencerId, { processedOnly: true });
+  if (plan.status === "declined") return { matches: [] as (ClipMatchRow & { posted_at: string })[], clipsSearched: 0, confidence: 0, windowDays: null };
+  const windowDays = Number(/(\d+)\s*de\s*zile/.exec(norm(condition))?.[1] ?? NaN) || null;
+  const terms = termsOf(plan.searched_as, plan.topic);
+  const matches = clips
+    .filter((v) => !windowDays || Date.now() - Date.parse(v.posted_at) <= windowDays * DAY)
+    .flatMap((v) => {
+      const m = matchVideo(v.id, terms);
+      return m ? [{ ...m, posted_at: v.posted_at }] : [];
+    });
+  return { matches, clipsSearched: clips.length, confidence: confidenceOf(matches), windowDays };
+}
+
+/** Potrivirea unui singur clip nou cu o condiție (regula conditie_exclusa din 10). */
+export function clipMatchesCondition(videoId: string, condition: string) {
+  const plan = planOf(condition);
+  if (plan.status === "declined") return null;
+  return matchVideo(videoId, termsOf(plan.searched_as, plan.topic));
 }
 
 // ---------------------------------------------------------------------------
@@ -208,8 +250,8 @@ export function addCustomCriterion(influencerId: number, question: string) {
   const plan = planOf(question);
   if (plan.status === "declined") throw new Error(plan.reason);
   const c: CustomCriterionRow = { id: searchDb.seq.criterion++, influencer_id: influencerId, question: question.trim(), created_at: nowIso(), last_search_id: null };
-  const s = runSearch(influencerId, question, c.id);
-  c.last_search_id = s.id;
+  // un cont încă neprocesat nu are clipuri: prima căutare rulează după procesare (02, „Adăugarea unui influencer”)
+  if (influencerById(influencerId)?.is_analyzed) c.last_search_id = runSearch(influencerId, question, c.id).id;
   searchDb.criteria.push(c);
   return c;
 }
