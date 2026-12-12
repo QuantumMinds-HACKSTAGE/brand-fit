@@ -8,7 +8,7 @@ Toate căile de mai jos sunt relative la `DATA_ROOT`, singura variabilă de medi
 
 ## 1. Lista de conturi
 
-1. Lista este `tools/download/accounts.txt`, un handle pe linie.
+1. Lista este `tools/download/accounts.txt`, un handle pe linie. Un cont poate avea o dată proprie de început în `tools/download/accounts_since.txt` (`handle AAAA-LL-ZZ`): descărcarea, cifrele și comentariile lui pornesc de la acea dată, nu de la 2026-09-12. Cele 53 de conturi adăugate pe 2026-12-13 pornesc de la 2026-11-29. Candidații se ordonează cu `tools/stats/candidates.py` (profilurile conturilor taguite de creatorii urmăriți, după followeri); alegerea e făcută de un om.
 2. Snowball: procesarea scrie un raport cu numele taguite în descrieri de cel puțin 2 conturi analizate diferite, care nu sunt pe listă. Echipa alege din raport ce conturi adaugă în `accounts.txt` (problems.md, 3).
 3. `in_roster` îl aleg utilizatorii platformei (Global Records decide pe cine urmărește); procesarea pune implicit `false` și nu îl deduce.
 4. Aliasuri: numele afișat din metadate se folosește automat la potrivire, cu excepțiile din `02` („Potrivirea identității”). Coloana `aliases` din `doc/seeds-draft.csv` păstrează aliasurile confirmate de un om, separate prin `;`.

@@ -243,6 +243,7 @@ def fetch_one(handle: str, post: dict, workdir: Path, box: Box, worker: str) -> 
 
 def do_account(handle: str, a: argparse.Namespace, box: Box, since: int) -> tuple[int, int]:
     """Download one claimed account. Returns (uploaded, failed)."""
+    since = since_for(handle, since)
     posts = list_account(handle, since)
     if posts is None:
         box.finish(handle, complete=False, worker=a.worker)
@@ -287,6 +288,22 @@ def do_account(handle: str, a: argparse.Namespace, box: Box, since: int) -> tupl
 def accounts() -> list[str]:
     lines = ACCOUNTS.read_text(encoding="utf-8").split()
     return [h.lstrip("@").lower() for h in lines if not h.startswith("#")]
+
+
+def since_for(handle: str, since: int) -> int:
+    """The cutoff for one account: `since`, or the later date given in accounts_since.txt.
+
+    accounts_since.txt has lines `handle YYYY-MM-DD` for accounts that are followed only from
+    that date on (the accounts added on 2026-12-13 are followed from 2026-11-29)."""
+    f = HERE / "accounts_since.txt"
+    if not f.exists():
+        return since
+    for line in f.read_text(encoding="utf-8").splitlines():
+        p = line.split()
+        if len(p) == 2 and not line.startswith("#") and p[0].lstrip("@").lower() == handle.lower():
+            own = int(dt.datetime.strptime(p[1], "%Y-%m-%d").replace(tzinfo=dt.timezone.utc).timestamp())
+            return max(since, own)
+    return since
 
 
 def cmd_run(a: argparse.Namespace) -> None:

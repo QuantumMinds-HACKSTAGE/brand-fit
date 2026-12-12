@@ -187,6 +187,7 @@ def comments(video_id: str) -> dict:
 
 def do_stats(handle: str, box: Box, since: int) -> bool:
     """Profile and every post since `since`, written to the database as one measurement."""
+    since = dl.since_for(handle, since)
     taken_at = now_iso()
     try:
         prof = profile(handle)
@@ -204,6 +205,7 @@ def do_stats(handle: str, box: Box, since: int) -> bool:
 def do_comments(handle: str, box: Box, since: int, claim_dir: str, a: argparse.Namespace,
                 min_age_hours: float = 0) -> bool:
     """First page of comments for every post since `since` that has none yet, once per post."""
+    since = dl.since_for(handle, since)
     rows = query(box, "SELECT v.id, coalesce(v.metrics->>'comments', '') FROM videos v "
                       "JOIN influencers i ON i.id = v.influencer_id "
                       f"WHERE i.platform = 'tiktok' AND i.handle = '{handle}' AND v.comments_fetched_at IS NULL "
