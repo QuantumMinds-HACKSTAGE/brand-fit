@@ -7,6 +7,7 @@ query InfluencersPage {
     customCriteria { id }
     alerts(unread: true) { id severity }
     backgroundCheck { status items { key label source search { status matches { evidenceType } } } }
+    videos(limit: 12) { id postedAt metrics }
   }
 }
 

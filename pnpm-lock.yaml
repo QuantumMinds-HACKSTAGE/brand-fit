@@ -47,6 +47,9 @@ importers:
       '@brand-fit/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@fontsource-variable/bricolage-grotesque':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@graphql-typed-document-node/core':
         specifier: ^3.2.0
         version: 3.2.0(graphql@17.1.0)
@@ -715,6 +718,9 @@ packages:
 
   '@fastify/busboy@3.2.7':
     resolution: {integrity: sha512-IVR+ecpSAJX1VOn0VsDccT8dIqgekrpzxgDrZxdZoz+DCYh3OyYyaBS52zsz+qu6ruPeMrFo2fjZoMvp8SLYnQ==}
+
+  '@fontsource-variable/bricolage-grotesque@5.3.2':
+    resolution: {integrity: sha512-Q4zdPkiFwxUc4xSvYU5fUrmBErcyiB/Il1ovE91Esz5GG/IzVHRK5GJsYmc/TINqlWnoM8UVqJkpjP7x2awYIQ==}
 
   '@graphql-codegen/add@8.0.0':
     resolution: {integrity: sha512-V6P890QPPvafeKM+uU+3u4NAqpGmtcWE5tHYl7KPjvlUKul4g5Ou4uKvTrlVchM3aR2E4LgX4dR7K9lPxDJntQ==}
@@ -3162,6 +3168,8 @@ snapshots:
     optional: true
 
   '@fastify/busboy@3.2.7': {}
+
+  '@fontsource-variable/bricolage-grotesque@5.3.2': {}
 
   '@graphql-codegen/add@8.0.0(graphql@17.1.0)':
     dependencies:

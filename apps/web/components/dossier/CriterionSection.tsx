@@ -2,7 +2,7 @@
 
 import { forwardRef, useState } from "react";
 import { EVIDENCE_TYPE, fmtAgo, fmtDate, fmtPct } from "@/lib/format";
-import { EvidenceBadge, Hint, Pill, ScoreBar } from "../ui";
+import { EvidenceBadge, ScoreBar } from "../ui";
 
 export interface DossierEntryView {
   criterion: { id: string; name: string; question: string; type: string; isRisk: boolean; source: string };
@@ -31,6 +31,8 @@ const CONFIDENCE_HINT_COMPUTED = "La criteriile calculate, încrederea este min(
 /** O secțiune a dosarului (05-dosar-influencer.md): textul randat, elementele cu numărul de clipuri, apoi dovezile. */
 export const CriterionSection = forwardRef<HTMLElement, { entry: DossierEntryView; highlight?: boolean }>(function CriterionSection({ entry, highlight }, ref) {
   const [all, setAll] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const open = expanded || !!highlight;
   const [item, setItem] = useState<string | null>(null);
   const empty = entry.status === "FARA_INFORMATII" || entry.evidence.length === 0;
   const computed = entry.criterion.source === "COMPUTED";
@@ -42,35 +44,58 @@ export const CriterionSection = forwardRef<HTMLElement, { entry: DossierEntryVie
   const weak = entry.evidence.filter((e) => e.evidenceType && EVIDENCE_TYPE[e.evidenceType]?.certainty < 0.8).length;
 
   return (
-    <section ref={ref} className={`rounded-xl border bg-white px-4 py-3 transition ${highlight ? "border-amber-300 ring-4 ring-amber-100" : "border-slate-200"}`}>
-      <header className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-slate-900">{DISPLAY_NAME[entry.criterion.id] ?? entry.criterion.name}</h3>
-        <Hint text={`Întrebarea criteriului: ${entry.criterion.question}`} />
-        {computed && <Pill tone="sky">calculat</Pill>}
-        {highlight && <Pill tone="amber">schimbat</Pill>}
-        {!empty && (
-          <span className="text-[11px] text-slate-500">
-            {clips} {clips === 1 ? "clip-dovadă" : "clipuri-dovadă"}
-            {weak > 0 && <span className="text-amber-700"> · {weak} de verificat</span>} · actualizat {fmtAgo(entry.updatedAt)}
-          </span>
-        )}
-        {!empty && (
-          <span className="ml-auto flex w-40 items-center gap-2 text-[11px] text-slate-500" title={computed ? CONFIDENCE_HINT_COMPUTED : CONFIDENCE_HINT_LLM}>
-            încredere
-            <ScoreBar value={entry.confidence} color="#0ea5e9" />
-            <span className="tabular-nums">{entry.confidence.toFixed(2)}</span>
-          </span>
-        )}
-      </header>
+    <section ref={ref} className={`transition ${highlight ? "rounded-xl bg-amber-50 ring-2 ring-amber-200" : ""}`}>
+      <button
+        type="button"
+        onClick={() => setExpanded(!open)}
+        aria-expanded={open}
+        disabled={empty}
+        title={entry.criterion.question}
+        className="grid w-full grid-cols-[1rem_minmax(8rem,12rem)_1fr_7rem] items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-canvas disabled:cursor-default disabled:hover:bg-transparent"
+      >
+        <span className="text-xs text-muted">{empty ? "" : open ? "▾" : "▸"}</span>
+        <span className={`truncate text-sm font-medium ${empty ? "text-slate-400" : "text-ink"}`}>
+          {DISPLAY_NAME[entry.criterion.id] ?? entry.criterion.name}
+          {highlight && <span className="ml-1.5 rounded-full bg-amber-200 px-1.5 text-[10px] text-amber-900">schimbat</span>}
+        </span>
+        <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+          {empty ? (
+            <span className="text-xs text-slate-400">fără informații</span>
+          ) : scale?.value != null ? (
+            <span className="truncate text-xs text-ink/80">
+              {UNIT_LABEL[scale.unit ?? ""]?.(scale.value) ?? `${scale.value} ${scale.unit ?? ""}`}
+              {scale.percentile != null && <span className="text-muted">, percentila {Math.round(scale.percentile * 100)}</span>}
+            </span>
+          ) : items.length ? (
+            items.slice(0, 4).map((i) => (
+              <span key={i.name} className="shrink-0 rounded-full bg-canvas px-2 py-0.5 text-xs text-ink">
+                {i.name} <span className="text-muted">{i.count}</span>
+              </span>
+            ))
+          ) : (
+            <span className="truncate text-xs text-muted">{clips} {clips === 1 ? "clip" : "clipuri"}</span>
+          )}
+          {items.length > 4 && <span className="text-xs text-muted">+{items.length - 4}</span>}
+        </span>
+        <span className="flex items-center gap-1.5" title={`Încredere ${entry.confidence.toFixed(2)}. ${computed ? CONFIDENCE_HINT_COMPUTED : CONFIDENCE_HINT_LLM}`}>
+          {!empty && (
+            <>
+              <ScoreBar value={entry.confidence} color={weak ? "#f59e0b" : "#2e5bff"} />
+              <span className="w-7 text-right text-[11px] tabular-nums text-muted">{Math.round(entry.confidence * 100)}</span>
+            </>
+          )}
+        </span>
+      </button>
 
-      <p className={`mt-1.5 text-sm leading-relaxed ${empty ? "italic text-slate-400" : "text-slate-700"}`}>{entry.text}</p>
+      {open && !empty && (
+      <div className="pb-3 pr-2 pl-9">
+      <p className="text-[11px] text-muted">
+        {clips} {clips === 1 ? "clip-dovadă" : "clipuri-dovadă"}
+        {weak > 0 && <span className="text-amber-700">, {weak} de verificat</span>}, actualizat {fmtAgo(entry.updatedAt)}
+        {computed && ", calculat din metrici"}
+      </p>
 
-      {!empty && scale?.value != null && (
-        <p className="mt-1 text-xs text-slate-500">
-          {UNIT_LABEL[scale.unit ?? ""]?.(scale.value) ?? `${scale.value} ${scale.unit ?? ""}`}
-          {scale.percentile != null && <> · percentila {Math.round(scale.percentile * 100)} în setul analizat</>}
-        </p>
-      )}
+      <p className="mt-1.5 text-sm leading-relaxed text-ink/80">{entry.text}</p>
 
       {!empty && items.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
@@ -113,6 +138,8 @@ export const CriterionSection = forwardRef<HTMLElement, { entry: DossierEntryVie
             </button>
           ) : null}
         </div>
+      )}
+      </div>
       )}
     </section>
   );

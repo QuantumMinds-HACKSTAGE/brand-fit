@@ -191,7 +191,7 @@ function CampaignGraph() {
         {/* Clasamentul */}
         <aside className="flex w-[360px] shrink-0 flex-col border-l border-slate-200 bg-white">
           <div className="space-y-1 border-b border-slate-100 px-4 py-3">
-            <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <h2 className="flex items-center gap-1.5 text-sm font-medium text-ink">
               Clasament
               <Hint text="Click pe un rând centrează nodul în graf și deschide explicația scorului." />
             </h2>

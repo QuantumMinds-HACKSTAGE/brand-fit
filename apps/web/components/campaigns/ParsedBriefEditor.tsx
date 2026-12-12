@@ -122,7 +122,7 @@ export function ParsedBriefEditor({
           </div>
 
           <fieldset className="space-y-2">
-            <legend className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cerut</legend>
+            <legend className="text-sm font-medium text-ink">Cerut</legend>
             {draft.required.map((r, i) => (
               <div key={i} className="grid grid-cols-[10rem_1fr_7rem_auto] items-center gap-2">
                 <select className={input} value={r.criterion_id} onChange={(e) => update((d) => void (d.required[i].criterion_id = e.target.value))}>
@@ -156,7 +156,7 @@ export function ParsedBriefEditor({
           </fieldset>
 
           <fieldset className="space-y-2">
-            <legend className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <legend className="flex items-center gap-1.5 text-sm font-medium text-ink">
               Exclus
               <Hint text="Condițiile scrise de brand („alcool sau pariuri”, „promovează Pepsi în ultimele 90 de zile”). Fiecare se caută în clipurile tuturor influencerilor analizați; doar acest risc se propagă prin graf." />
             </legend>

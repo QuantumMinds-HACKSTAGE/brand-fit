@@ -22,10 +22,11 @@ export function Sidebar() {
   const pathname = usePathname();
   const badge = MODE_BADGE[DATA_MODE];
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-r border-slate-200 bg-slate-50">
+    <aside className="flex w-80 shrink-0 flex-col border-r border-line bg-white">
       <div className="flex items-center justify-between px-4 pb-3 pt-4">
-        <Link href="/" className="text-lg font-semibold tracking-tight text-slate-900">
-          brand<span className="text-emerald-600">-fit</span>
+        <Link href="/" className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-ink">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-cobalt text-sm text-white shadow-sm shadow-cobalt/40">bf</span>
+          brand-fit
         </Link>
         {badge && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${badge.cls}`}>{badge.label}</span>}
       </div>
@@ -34,15 +35,15 @@ export function Sidebar() {
           <Link
             key={n.href}
             href={n.href}
-            className={`flex-1 rounded-lg px-2 py-1.5 text-center text-sm font-medium transition ${
-              n.match(pathname) ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-600 hover:bg-white/70 hover:text-slate-900"
+            className={`flex-1 rounded-full px-2 py-1.5 text-center text-sm font-medium transition ${
+              n.match(pathname) ? "bg-ink text-white" : "text-muted hover:bg-canvas hover:text-ink"
             }`}
           >
             {n.label}
           </Link>
         ))}
       </nav>
-      <div className="mt-3 border-t border-slate-200" />
+      <div className="mt-3 border-t border-line" />
       <ActivityPanel />
     </aside>
   );

@@ -10,7 +10,8 @@ import { CampaignHeader } from "@/components/campaigns/CampaignHeader";
 import { ParsedBriefEditor } from "@/components/campaigns/ParsedBriefEditor";
 import { Ranking } from "@/components/campaigns/Ranking";
 import { Button, Card, ErrorBox, Hint, Loading, Pill } from "@/components/ui";
-import { RISK_THRESHOLD, fmtDate, fmtScore } from "@/lib/format";
+import { RISK_THRESHOLD, fmtDate, fmtScore, scoreColor } from "@/lib/format";
+import { Avatar } from "@/components/visual";
 
 const TEAM_SIZE = 4;
 
@@ -83,16 +84,20 @@ export default function CampaignPage() {
 
         <div className="space-y-5">
           <Exclusions parsed={c.parsed} scores={c.scores} />
-          <Card title={`Echipa propusă (${TEAM_SIZE})`} actions={c.team && <span className="font-mono text-xs text-slate-500">obiectiv {fmtScore(c.team.objective)}</span>}>
+          <Card title={`Echipa propusă (${TEAM_SIZE})`} actions={c.team && <span className="text-xs text-muted">obiectiv {fmtScore(c.team.objective)}</span>}>
             {c.team ? (
               <>
                 <ul className="grid grid-cols-2 gap-2">
                   {c.team.members.map((m) => (
                     <li key={m.influencer.id}>
-                      <Link href={`/influencer/${m.influencer.id}?campaign=${c.id}`} className="block rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 hover:bg-amber-50">
-                        <span className="text-sm font-medium text-slate-900">★ @{m.influencer.handle}</span>
-                        <span className="mt-0.5 block font-mono text-xs text-slate-600">
-                          scor {fmtScore(m.score)} · fit {fmtScore(m.fit)} · risc {fmtScore(m.risk)}
+                      <Link href={`/influencer/${m.influencer.id}?campaign=${c.id}`} className="flex items-center gap-2.5 rounded-xl bg-amber-50 px-3 py-2 hover:bg-amber-100/70">
+                        <Avatar handle={m.influencer.handle} name={m.influencer.displayName} size={36} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-ink">@{m.influencer.handle}</span>
+                          <span className="block text-[11px] text-muted">fit {fmtScore(m.fit)}{m.risk > 0 && `, risc ${fmtScore(m.risk)}`}</span>
+                        </span>
+                        <span className="font-display text-lg font-semibold tabular-nums" style={{ color: scoreColor(m.score) }}>
+                          {fmtScore(m.score)}
                         </span>
                       </Link>
                     </li>

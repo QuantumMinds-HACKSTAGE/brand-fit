@@ -11,6 +11,7 @@ import { useMutation, useQuery } from "urql";
 import { AddInfluencerDocument, BackgroundFlagsDocument, type AddInfluencerMutation, type Platform } from "@/gql/graphql";
 import { PLATFORM_LABEL, parseAccount, splitBrief } from "@/lib/format";
 import { Button, ErrorBox, Hint } from "../ui";
+import { flagColor } from "../visual";
 
 const PLATFORMS: Platform[] = ["TIKTOK", "INSTAGRAM", "YOUTUBE"];
 
@@ -20,8 +21,8 @@ Apare des cu alți creatori din roster?
 Cum vorbește despre brandurile concurente?
 Folosește piese Global Records?`;
 
-const label = "mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500";
-const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200";
+const label = "mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink";
+const field = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-cobalt focus:ring-2 focus:ring-cobalt/20";
 
 export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
   const router = useRouter();
@@ -74,16 +75,16 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <ol className="space-y-1 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-600">
-        <li>
-          <span className="font-semibold text-slate-800">1. Graf.</span> Contul apare imediat ca nod „în coadă”; legăturile cu ceilalți se completează
-          pe măsură ce clipurile sunt procesate.
-        </li>
-        <li>
-          <span className="font-semibold text-slate-800">2. Verificare de fond.</span> Se caută în clipuri semnalele standard și întrebările din „Ce urmărim”,
-          iar rezultatul e descris în limbaj natural, cu clipurile sursă. Nu ține de nicio campanie.
-        </li>
-      </ol>
+      <div className="grid grid-cols-2 gap-2 text-xs">
+        <div className="rounded-xl bg-sky-50 p-3 text-sky-900">
+          <p className="font-display text-sm font-semibold">Intră în graf</p>
+          <p className="mt-0.5 text-sky-800/80">imediat, ca nod „în coadă”</p>
+        </div>
+        <div className="rounded-xl bg-violet-50 p-3 text-violet-900">
+          <p className="font-display text-sm font-semibold">Verificare de fond</p>
+          <p className="mt-0.5 text-violet-800/80">flag-urile și brief-ul, căutate în clipuri</p>
+        </div>
+      </div>
 
       <div>
         <label htmlFor="inf-account" className={label}>
@@ -153,20 +154,21 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
           placeholder={BRIEF_PLACEHOLDER}
           className={`${field} leading-relaxed`}
         />
-        <p className="mt-1 text-xs text-slate-500">
-          Câte o întrebare pe rând. Întrebările despre convingeri se reformulează în căutări de conținut, iar cele despre orientare, sănătate, etnie sau vârstă se refuză.
+        <p className="mt-1 text-xs text-muted" title="Întrebările despre convingeri se reformulează în căutări de conținut, iar cele despre orientare, sănătate, etnie sau vârstă se refuză.">
+          Câte o întrebare pe rând.
         </p>
       </div>
 
       {flags.length > 0 && (
         <div>
           <h3 className={label}>
-            Semnale verificate mereu
+            Flag-uri căutate mereu
             <Hint text="Lista standard a verificării de fond (04). Se caută la orice cont adăugat, indiferent de brief." />
           </h3>
-          <ul className="flex flex-wrap gap-1">
+          <ul className="flex flex-wrap gap-1.5">
             {flags.map((f) => (
-              <li key={f.key} title={f.question} className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs text-slate-600">
+              <li key={f.key} title={f.question} className="flex items-center gap-1 rounded-full bg-canvas px-2 py-0.5 text-xs text-ink">
+                <span className="h-2 w-2 rounded-full" style={{ background: flagColor(f.key) }} />
                 {f.label}
               </li>
             ))}
@@ -175,8 +177,8 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
       )}
 
       {questions.length > 0 && (
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl bg-canvas p-3">
+          <h3 className="mb-2 text-sm font-medium text-ink">
             Întrebări din brief, adăugate la verificare ({kept.length} din {questions.length})
           </h3>
           <ol className="space-y-1">
@@ -204,7 +206,6 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
               );
             })}
           </ol>
-          <p className="mt-2 text-xs text-slate-500">Brief-ul complet se păstrează pe pagina contului, ca referință.</p>
         </div>
       )}
 
@@ -214,7 +215,7 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
         <Button type="submit" loading={state.fetching} disabled={!handleOk}>
           Adaugă în graf și verifică
         </Button>
-        <span className="text-xs text-slate-500">Clipurile se descarcă și se procesează în fundal; verificarea și dosarul apar după procesare.</span>
+
       </div>
 
       {result && (

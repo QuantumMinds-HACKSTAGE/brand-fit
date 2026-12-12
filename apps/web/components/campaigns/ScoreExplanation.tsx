@@ -47,7 +47,7 @@ export function ScoreExplanation({
       </div>
 
       <div>
-        <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Potrivire pe criterii</h4>
+        <h4 className="mb-1.5 text-sm font-medium text-ink">Potrivire pe criterii</h4>
         <ul className="space-y-2">
           {ex.fit_breakdown.map((f) => {
             const unverified = result.unverified.includes(f.criterion_id);
@@ -69,7 +69,7 @@ export function ScoreExplanation({
       </div>
 
       <div>
-        <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <h4 className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
           Risc propriu
           <Hint text="Cea mai gravă condiție exclusă din brief găsită în clipuri: severitate × încredere. Încrederea vine din tipul dovezilor (reclamă marcată 1.0 … ambiguu 0.3), cu decay la 90 de zile. O excludere hard cu o potrivire recentă pune scorul pe 0." />
         </h4>
@@ -97,7 +97,7 @@ export function ScoreExplanation({
       </div>
 
       <div>
-        <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <h4 className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-ink">
           Penalizări din vecini
           <Hint text="Doar riscul se propagă prin graf, un singur hop: vecinii cu apropiere w ≥ 0.2 și risc ≥ 0.3. penalizare = 1 − Π(1 − w × risc)." />
         </h4>

@@ -68,16 +68,16 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
     <Card
       title={
         <span className="flex items-center gap-1.5">
-          Ce urmărim și căutare în clipuri
-          <Hint text="Criteriile urmărite se verifică la fiecare clip nou și dau alertă când se potrivesc. Nu intră în scorul campaniilor." />
+          Caută în clipuri
+          <Hint text="Întreabă orice despre clipuri. „Urmărește” salvează întrebarea: se verifică la fiecare clip nou și dă alertă când se potrivește. Nu intră în scorul campaniilor." />
         </span>
       }
     >
       {watchBrief && (
-        <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Brief de urmărire</h3>
-          <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-700">{watchBrief}</p>
-        </div>
+        <details className="mb-3 rounded-xl bg-canvas px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-medium text-ink">Brief-ul de urmărire, scris la adăugare</summary>
+          <p className="mt-1 whitespace-pre-line leading-relaxed text-ink/80">{watchBrief}</p>
+        </details>
       )}
       <form
         onSubmit={(e) => {
@@ -91,7 +91,7 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
           onChange={(e) => setQuestion(e.target.value)}
           maxLength={300}
           placeholder={analyzed ? `Ce să caut în clipurile lui @${handle}?` : `Ce să urmărim la @${handle} după procesare?`}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+          className="w-full rounded-full border border-line px-4 py-2.5 text-sm outline-none focus:border-cobalt focus:ring-2 focus:ring-cobalt/20"
         />
         <div className="flex flex-wrap items-center gap-1.5">
           {EXAMPLES.map((ex) => (
@@ -102,7 +102,7 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
                 setQuestion(ex);
                 if (analyzed) void onSearch(ex);
               }}
-              className="rounded-full border border-slate-200 px-2.5 py-0.5 text-xs text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+              className="rounded-full bg-canvas px-2.5 py-1 text-xs text-ink/80 hover:bg-cobalt/10 hover:text-cobalt"
             >
               {ex}
             </button>
@@ -117,15 +117,15 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
           <Button type="button" variant={analyzed ? "secondary" : "primary"} disabled={!q} loading={add.fetching} onClick={() => void onTrack()}>
             {analyzed ? "Caută și urmărește" : "Urmărește"}
           </Button>
-          <span className="text-xs text-slate-500">
-            {analyzed ? "Un criteriu urmărit se verifică la fiecare clip nou și dă alertă când se potrivește." : "Contul nu are încă clipuri procesate: căutarea rulează după procesare."}
-          </span>
+          {!analyzed && <span className="text-xs text-muted">Căutarea rulează după procesarea clipurilor.</span>}
         </div>
       </form>
 
-      <p className="mt-3 text-xs leading-relaxed text-slate-500">
-        Raportăm ce apare în clipuri, cu citate. Nu deducem convingeri politice sau religioase, orientare sexuală, sănătate, etnie sau vârstă: o întrebare despre
-        convingeri se transformă într-o căutare de conținut.
+      <p
+        className="mt-2 text-[11px] text-muted"
+        title="Nu deducem convingeri politice sau religioase, orientare sexuală, sănătate, etnie sau vârstă: o întrebare despre convingeri se transformă într-o căutare de conținut."
+      >
+        Raportăm doar ce apare în clipuri, cu citate.
       </p>
 
       {error && (
@@ -140,7 +140,7 @@ export function ClipSearch({ influencerId, handle, highlightCriterionId }: { inf
       )}
 
       <div className="mt-5">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Criterii urmărite ({criteria.length})</h3>
+        <h3 className="text-sm font-medium text-ink">Întrebări urmărite ({criteria.length})</h3>
         {listError && <ErrorBox error={listError} />}
         {criteria.length === 0 && <p className="mt-2 text-sm text-slate-500">Niciun criteriu urmărit pentru @{handle}.</p>}
         <ul className="mt-2 space-y-2">

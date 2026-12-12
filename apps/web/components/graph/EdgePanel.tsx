@@ -67,7 +67,7 @@ export function EdgePanel({ source, target, campaignId, onClose }: { source: str
             {edge.weight < 0.1 && edge.affinity > 0 && (
               <p className="text-xs text-slate-500">Doar afinitate (sunet sau brand comun): nu înseamnă apropiere și nu intră în penalizare.</p>
             )}
-            <h4 className="pt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Clipuri-dovadă</h4>
+            <h4 className="pt-1 text-sm font-medium text-ink">Clipuri-dovadă</h4>
             <ul className="space-y-2">
               {edge.interactions.map((i, idx) => (
                 <li key={idx} className="rounded-lg border border-slate-200 px-3 py-2">
