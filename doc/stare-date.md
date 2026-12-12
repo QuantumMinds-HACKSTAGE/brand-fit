@@ -2,7 +2,7 @@
 
 Actualizat la fiecare lot. Totul e pe computebox, sub `/srv/brandfit/`; nimic din date nu stă în git.
 
-Ultima actualizare: 2026-12-12 17:55 (ora României).
+Ultima actualizare: 2026-12-12 18:00 (ora României).
 
 | Ce | Cât | Unde |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Ultima actualizare: 2026-12-12 17:55 (ora României).
 | Comentarii, cifre, profiluri | 100% | `comments/`, `stats/`, `profiles/`, baza `brandfit` |
 | Detalii din pagina clipului (mențiuni reale, etichete de reclamă, text pe clip) | 100% | `details/` |
 | Detecții vizuale, scanare | 6.719 din 6.719 clipuri video (328 sunt postări foto); 781 de clipuri au cel puțin un candidat | `detections/` |
-| Detecții vizuale, evaluate | 241 de candidați: 52 confirmați, 189 respinși; evaluarea continuă pe logo-uri, alcool, pariuri, simboluri | `detections/`, `log/labels.jsonl` |
+| Detecții vizuale, evaluate | 316 candidați: 97 confirmați, 219 respinși (logo-uri 79 confirmate din 110, alcool 12 din 60, simboluri religioase 5 din 8); evaluarea continuă pe logo-uri | `detections/`, `log/labels.jsonl` |
 | Mențiuni și colaborări între conturi | 68 de interacțiuni (6 co-apariții, 62 mențiuni), 14 perechi | baza `brandfit`: `interactions`, `influencer_links` |
 | Set de date brut și analiză | 4.809 transcrieri în 40 de teme, 145 de clipuri atipice, embeddings | `dataset/raw/`, `dataset/analysis/` (`summary.md`) |
 | Baza aplicației, după schema din `02` | influencers 48, videos 7.047, criteria 12, influencer_snapshots 193, interactions 941, edges 164, dossier_entries 405; restul tabelelor sunt goale | baza `brandfit_app`, `dataset/app/tables/*.jsonl`, `dataset/app/brandfit_app.sql.gz` |
