@@ -14,12 +14,14 @@ expensive step (embeddings) is cached by text.
     build.py status          counts on disk against counts in the dataset
     build.py search "text"   nearest transcript chunks (--handle, --top)
 
-Reads   {DATA_ROOT}/meta, transcripts, detections, videos (file names only)
+Reads   {DATA_ROOT}/meta, transcripts, detections, videos (file names only), and the
+        export of the stats database: profiles, comments, stats (stats_export.py,
+        run first by `all` and `raw` when psql is available; --no-export skips it)
 Writes  {DATA_ROOT}/dataset/raw/ and {DATA_ROOT}/dataset/analysis/
 
-A missing transcript or detection file means "not processed yet"; an existing
-file with nothing in it means "processed, nothing found". The two are kept apart
-everywhere (transcript_status, detections_status).
+A missing transcript, detection or comments file means "not processed yet"; an
+existing file with nothing in it means "processed, nothing found". The two are
+kept apart everywhere (transcript_status, detections_status, comments_status).
 
 The analysis is about content and public numbers. It does not identify people
 and does not infer personal attributes.
@@ -39,7 +41,9 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import statistics
+import subprocess
 import sys
 import time
 import unicodedata
@@ -60,6 +64,7 @@ CHUNK_WORDS = 110                               # stays under the model's 512 to
 MIN_TOPIC_WORDS = 15                            # shorter transcripts are not clustered
 OUTLIER_Z = 3.5                                 # robust z-score threshold (Iglewicz and Hoaglin)
 MIN_CLIPS_FOR_Z = 10
+MIN_GROWTH_HOURS = 1.0                          # no rate from measurements closer than this
 LEXICON_NOTE = ("keyword hits from tools/dataset/lexicons.txt; not a judgment: no context, "
                 "and speech-to-text mishears slang")
 
@@ -131,6 +136,27 @@ def quantile(xs, q: float):
     pos = (len(xs) - 1) * q
     lo, hi = math.floor(pos), math.ceil(pos)
     return xs[lo] + (xs[hi] - xs[lo]) * (pos - lo)
+
+
+def spearman(xs: list, ys: list):
+    """Rank correlation; average ranks for ties."""
+    def ranks(v):
+        order = sorted(range(len(v)), key=lambda i: v[i])
+        r, i = [0.0] * len(v), 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and v[order[j + 1]] == v[order[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                r[order[k]] = (i + j) / 2 + 1
+            i = j + 1
+        return r
+    if len(xs) < 3:
+        return None
+    a, b = ranks(xs), ranks(ys)
+    ma, mb = sum(a) / len(a), sum(b) / len(b)
+    den = math.sqrt(sum((x - ma) ** 2 for x in a) * sum((y - mb) ** 2 for y in b))
+    return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / den if den else None
 
 
 def rnd(x, n: int = 4):
@@ -215,6 +241,98 @@ def read_detections(path: Path, vid: str) -> tuple[dict, str | None]:
             "frames_scanned": doc.get("frames_scanned")}, None
 
 
+def iso_z(s: str | None) -> str | None:
+    """Timestamps of the stats export ('2026-12-12T12:50:43.123+00:00') in our ISO form."""
+    if not s:
+        return None
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def read_comments(path: Path, vid: str) -> tuple[dict, str | None]:
+    """First page of comments (up to 20, no usernames) from the stats export."""
+    empty = {"has_comments": False, "comments_status": "missing", "comments_fetched_at": None,
+             "comments_total": None, "top_comments": None, "comments": None}
+    if not path.exists():
+        return empty, None
+    doc = load_json(path)
+    ok = (isinstance(doc, dict) and str(doc.get("video_id")) == vid
+          and isinstance(doc.get("comments"), list))
+    if not ok:
+        return {**empty, "comments_status": "invalid"}, "invalid_comments"
+    rich = [{"text": c.get("text") or "", "likes": c.get("likes") or 0, "replies": c.get("replies"),
+             "posted_at": iso_z(c.get("posted_at")), "language": c.get("language")}
+            for c in doc["comments"] if isinstance(c, dict)]
+    return {"has_comments": True, "comments_status": "found" if rich else "empty",
+            "comments_fetched_at": iso_z(doc.get("fetched_at")),
+            "comments_total": doc.get("total"),          # what TikTok reported when they were read
+            # VideoPackage shape; comments with no text (stickers, images) are left out here
+            "top_comments": [{"text": c["text"], "likes": c["likes"]} for c in rich if c["text"].strip()],
+            "comments": rich}, None
+
+
+STAT_KEYS = ("views", "likes", "comments", "shares", "saves")
+
+
+def read_stats(path: Path, vid: str) -> tuple[dict, str | None]:
+    """Count history of one post from the stats export; the latest measurement is pulled out."""
+    empty = {"has_stats": False, "stats_latest": None, "stats_taken_at": None,
+             "stats_snapshots": None, "stats_history": None, "stats_mentions": None}
+    if not path.exists():
+        return empty, None
+    doc = load_json(path)
+    ok = (isinstance(doc, dict) and str(doc.get("video_id")) == vid
+          and isinstance(doc.get("snapshots"), list))
+    if not ok:
+        return empty, "invalid_stats"
+    hist = sorted(({"taken_at": iso_z(s.get("taken_at")), **{k: s.get(k) for k in STAT_KEYS}}
+                   for s in doc["snapshots"] if isinstance(s, dict) and s.get("taken_at")),
+                  key=lambda s: s["taken_at"])
+    last = hist[-1] if hist else None
+    return {"has_stats": True,
+            "stats_latest": {k: last[k] for k in STAT_KEYS} if last else None,
+            "stats_taken_at": last["taken_at"] if last else None,
+            "stats_snapshots": len(hist), "stats_history": hist,
+            # as stored by the stats scraper: the text after @ up to the first character that
+            # is not a letter, digit, '_', '.' or '-'. Display text cut short, not handles.
+            "stats_mentions": doc.get("mentions") or []}, None
+
+
+def read_profile(platform: str, handle: str) -> dict:
+    empty = {"has_profile": False, "followers": None, "following": None, "total_likes": None,
+             "video_count": None, "verified": None, "bio": None, "profile_taken_at": None,
+             "profile_snapshots": None}
+    doc = load_json(ROOT / "profiles" / platform / f"{handle}.json")
+    if not isinstance(doc, dict) or doc.get("handle") != handle:
+        return empty
+    hist = sorted(({"taken_at": iso_z(s.get("taken_at")), "followers": s.get("followers"),
+                    "following": s.get("following"), "total_likes": s.get("total_likes"),
+                    "video_count": s.get("video_count")}
+                   for s in doc.get("snapshots") or [] if s.get("taken_at")), key=lambda s: s["taken_at"])
+    last = hist[-1] if hist else {}
+    return {"has_profile": True,
+            "followers": last.get("followers", doc.get("followers")),
+            "following": last.get("following"), "total_likes": last.get("total_likes"),
+            "video_count": last.get("video_count"), "verified": doc.get("verified"),
+            "bio": doc.get("bio"), "profile_taken_at": last.get("taken_at"),
+            "profile_snapshots": hist}
+
+
+def run_export() -> str:
+    """Dump the stats database to files first, so the join below sees its current state."""
+    script = HERE / "stats_export.py"
+    if not script.exists():
+        return "skipped: stats_export.py not found"
+    if not shutil.which("psql"):
+        return "skipped: psql not available"
+    t0 = time.time()
+    r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
+    if r.returncode != 0:
+        log(f"stats export failed, joining the files already on disk: {(r.stderr or r.stdout).strip()[:300]}")
+        return "failed"
+    log(f"stats export: {', '.join(r.stdout.strip().splitlines())} ({time.time() - t0:.1f}s)")
+    return "ran"
+
+
 def build_clip(meta_path: Path, media: Path | None, seen: dict, rejects: list) -> dict | None:
     platform, handle, vid = meta_path.parts[-3], meta_path.parts[-2], meta_path.stem
 
@@ -279,8 +397,16 @@ def build_clip(meta_path: Path, media: Path | None, seen: dict, rejects: list) -
     d, err = read_detections(ROOT / "detections" / platform / handle / f"{vid}.json", vid)
     if err:
         reject("detections", err)
+    cm, err = read_comments(ROOT / "comments" / platform / handle / f"{vid}.json", vid)
+    if err:
+        reject("comments", err)
+    st, err = read_stats(ROOT / "stats" / platform / handle / f"{vid}.json", vid)
+    if err:
+        reject("stats", err)
     row.update(t)
     row.update(d)
+    row.update(cm)
+    row.update(st)
     return row
 
 
@@ -319,6 +445,9 @@ def account_rows(clips: list[dict]) -> list[dict]:
             "speech_share": rnd(len(speech) / len(done)) if done else None,
             "languages": dict(langs.most_common()),
             "clips_with_detections": sum(c["has_detections"] for c in cs),
+            "clips_with_comments": sum(c["has_comments"] for c in cs),
+            "clips_with_stats": sum(c["has_stats"] for c in cs),
+            **read_profile(platform, handle),
         })
     return rows
 
@@ -339,7 +468,10 @@ def write_parquet(clips: list[dict]) -> str:
             elif k == "sound":
                 for sk, sv in v.items():
                     cols[f"sound_{sk}"].append(sv)
-            elif k in ("segments", "detections", "detections_counts"):
+            elif k == "stats_latest":
+                for mk in STAT_KEYS:
+                    cols[f"stats_{mk}"].append(v[mk] if v else None)
+            elif k in ("segments", "detections", "detections_counts", "comments", "top_comments", "stats_history"):
                 cols[f"{k}_json"].append(None if v is None else json.dumps(v, ensure_ascii=False))
             else:
                 cols[k].append(v)
@@ -347,7 +479,9 @@ def write_parquet(clips: list[dict]) -> str:
              "speech_seconds": pa.float64(), "transcript_words": pa.int64(),
              "frames_scanned": pa.int64(), "media_bytes": pa.int64(),
              "hashtags": pa.list_(pa.string()), "mentions_raw": pa.list_(pa.string()),
-             "mention_tokens": pa.list_(pa.string()),
+             "mention_tokens": pa.list_(pa.string()), "stats_mentions": pa.list_(pa.string()),
+             "has_comments": pa.bool_(), "has_stats": pa.bool_(), "comments_total": pa.int64(),
+             "stats_snapshots": pa.int64(), **{f"stats_{k}": pa.int64() for k in STAT_KEYS},
              "is_photo_post": pa.bool_(), "has_transcript": pa.bool_(),
              "has_detections": pa.bool_(), "sound_is_original": pa.bool_(),
              **{k: pa.int64() for k in ("views", "likes", "comments", "shares", "saves")}}
@@ -358,7 +492,37 @@ def write_parquet(clips: list[dict]) -> str:
     return "written"
 
 
-def cmd_raw() -> None:
+def unmatched_exports(clips: list[dict], accounts: list[dict]) -> dict:
+    """Ids present on one side of the join only. Nothing is dropped silently."""
+    have = {(c["platform"], c["handle"], c["video_id"]) for c in clips}
+    where = {c["video_id"]: c["handle"] for c in clips}
+
+    def orphans(folder: str) -> list[dict]:
+        out = []
+        for p in sorted(ROOT.glob(f"{folder}/*/*/*.json")):
+            key = (p.parts[-3], p.parts[-2], p.stem)
+            if key not in have:
+                doc = load_json(p) or {}
+                out.append({"video_id": p.stem, "handle": p.parts[-2], "posted_at": iso_z(doc.get("posted_at")),
+                            # set when the same id was downloaded under another account
+                            "downloaded_under": where.get(p.stem)})
+        return out
+
+    handles = {(a["platform"], a["handle"]) for a in accounts}
+    profiles = {(p.parts[-2], p.stem) for p in ROOT.glob("profiles/*/*.json")}
+    return {
+        "note": "join keys are video_id and (platform, handle); rows below exist on one side only",
+        "clips_without_stats": [{"video_id": c["video_id"], "handle": c["handle"], "posted_at": c["posted_at"]}
+                                for c in clips if not c["has_stats"]],
+        "stats_without_clip": orphans("stats"),
+        "comments_without_clip": orphans("comments"),
+        "accounts_without_profile": sorted(h for _, h in handles - profiles),
+        "profiles_without_clips": sorted(h for _, h in profiles - handles),
+    }
+
+
+def cmd_raw(export: bool = True) -> None:
+    exported = run_export() if export else "skipped: --no-export"
     t0 = time.time()
     media = {}
     for f in ROOT.glob("videos/*/*/*"):
@@ -386,6 +550,9 @@ def cmd_raw() -> None:
     n = len(clips)
     st = collections.Counter(c["transcript_status"] for c in clips)
     sd = collections.Counter(c["detections_status"] for c in clips)
+    sc = collections.Counter(c["comments_status"] for c in clips)
+    n_stats = sum(c["has_stats"] for c in clips)
+    taken = [c["stats_taken_at"] for c in clips if c["stats_taken_at"]]
     models = collections.Counter(c["transcript_model"] or "none" for c in clips if c["has_transcript"])
     manifest = {
         "built_at": iso(time.time()),
@@ -407,7 +574,17 @@ def cmd_raw() -> None:
                            "detections_by_review": dict(sorted(sum(
                                (collections.Counter(c["detections_counts"]) for c in clips if c["detections_counts"]),
                                collections.Counter()).items()))},
+            "comments": {"clips": sc["found"] + sc["empty"], "share": rnd((sc["found"] + sc["empty"]) / n) if n else None,
+                         "by_status": dict(sorted(sc.items())),
+                         "comments_kept": sum(len(c["comments"]) for c in clips if c["comments"])},
+            "stats": {"clips": n_stats, "share": rnd(n_stats / n) if n else None,
+                      "clips_with_2_or_more_snapshots": sum(1 for c in clips if (c["stats_snapshots"] or 0) >= 2),
+                      "latest_snapshot_range": [min(taken), max(taken)] if taken else None},
+            "profiles": {"accounts": sum(a["has_profile"] for a in accounts),
+                         "accounts_with_2_or_more_snapshots": sum(1 for a in accounts if len(a["profile_snapshots"] or []) >= 2)},
         },
+        "stats_export": exported,
+        "unmatched": unmatched_exports(clips, accounts),
         "status_values": {
             "transcript_status": {"missing": "not transcribed yet", "speech": "transcribed, has text",
                                   "no_speech": "transcribed, no speech found (music or noise)",
@@ -415,7 +592,12 @@ def cmd_raw() -> None:
             "detections_status": {"missing": "not scanned yet", "empty": "scanned, nothing found",
                                   "found": "scanned, has detections (see status per detection)",
                                   "invalid": "file breaks the contract"},
+            "comments_status": {"missing": "comments not fetched yet", "empty": "fetched, the post has none",
+                                "found": "fetched, first page kept (up to 20, no usernames)",
+                                "invalid": "file breaks the expected shape"},
         },
+        "metrics_sources": "metrics = yt-dlp at fetched_at (download time); stats_latest = stats database at "
+                           "stats_taken_at (usually later, so fresher). Neither overwrites the other.",
         "photo_posts": sum(c["is_photo_post"] for c in clips),
         "audio_hours": round(sum(c["duration"] or 0 for c in clips) / 3600, 2),
         "files": {"clips.jsonl": "one row per downloaded clip", "accounts.jsonl": "one row per account",
@@ -424,7 +606,8 @@ def cmd_raw() -> None:
     }
     write_json(RAW / "manifest.json", manifest)
     log(f"raw: {n} clips, {len(accounts)} accounts, {manifest['coverage']['transcripts']['clips']} transcripts, "
-        f"{manifest['coverage']['detections']['clips']} detection files, {len(rejects)} rejects, "
+        f"{manifest['coverage']['detections']['clips']} detection files, {sc['found'] + sc['empty']} comment files, "
+        f"{n_stats} stats files, {manifest['coverage']['profiles']['accounts']} profiles, {len(rejects)} rejects, "
         f"parquet {parquet}, {time.time() - t0:.1f}s")
 
 
@@ -728,6 +911,27 @@ def robust_z(xs: list) -> list:
     return [None if x is None else 0.6745 * (x - med) / mad for x in xs]
 
 
+def growth(history: list[dict] | None, keys: tuple) -> dict:
+    """Change between the first and the last measurement. A rate is computed only when they
+    are at least MIN_GROWTH_HOURS apart: two measurements a minute apart say nothing."""
+    hist = history or []
+    out = {"measurements": len(hist), "span_hours": None, "computed": False, "reason": None,
+           "from": None, "to": None, "delta": None, "per_day": None}
+    if len(hist) < 2:
+        out["reason"] = "fewer than 2 measurements"
+        return out
+    a, b = hist[0], hist[-1]
+    hours = (parse_iso(b["taken_at"]) - parse_iso(a["taken_at"])).total_seconds() / 3600
+    out.update({"span_hours": rnd(hours, 2), "from": a["taken_at"], "to": b["taken_at"]})
+    if hours < MIN_GROWTH_HOURS:
+        out["reason"] = f"measurements less than {MIN_GROWTH_HOURS:g} hour apart"
+        return out
+    delta = {k: (b[k] - a[k]) if a.get(k) is not None and b.get(k) is not None else None for k in keys}
+    out.update({"computed": True, "delta": delta,
+                "per_day": {k: rnd(v / hours * 24, 2) if v is not None else None for k, v in delta.items()}})
+    return out
+
+
 def local_hour(ts: dt.datetime) -> int:
     try:
         from zoneinfo import ZoneInfo
@@ -805,6 +1009,12 @@ def account_profiles(clips, accounts, feats, topics, edges) -> list[dict]:
                 lex[cat]["clips"] += 1
         clusters = collections.Counter(topics["labels"][c["video_id"]][0] for c in cs
                                        if c["video_id"] in topics["labels"])
+        fol = a.get("followers")
+        vpf = [c["metrics"]["views"] / fol for c in cs if fol and c["metrics"]["views"] is not None]
+        epf = [(c["metrics"]["likes"] + c["metrics"]["comments"] + c["metrics"]["shares"]) / fol for c in cs
+               if fol and None not in (c["metrics"]["likes"], c["metrics"]["comments"], c["metrics"]["shares"])]
+        with_c = [c for c in cs if c["has_comments"]]
+        grown = [feats[c["video_id"]]["growth"] for c in cs if feats[c["video_id"]]["growth"]["computed"]]
         out.append({
             "handle": h,
             "display_name": a["display_name"],
@@ -829,6 +1039,34 @@ def account_profiles(clips, accounts, feats, topics, edges) -> list[dict]:
             "views": {"median": median(views), "p25": rnd(quantile(views, .25), 0),
                       "p75": rnd(quantile(views, .75), 0), "max": max((v for v in views if v is not None), default=None)},
             "outlier_clips": sum(1 for c in cs if feats[c["video_id"]]["is_outlier"]),
+            "audience": {
+                "followers": fol, "following": a.get("following"), "total_likes": a.get("total_likes"),
+                "video_count": a.get("video_count"), "verified": a.get("verified"),
+                "measured_at": a.get("profile_taken_at"),
+                # per clip, over the clips of the period; null until the profile is known
+                "views_per_follower": {"median": rnd(median(vpf), 4), "p25": rnd(quantile(vpf, .25), 4),
+                                       "p75": rnd(quantile(vpf, .75), 4)},
+                "engagements_per_follower": {"median": rnd(median(epf), 5), "p25": rnd(quantile(epf, .25), 5),
+                                             "p75": rnd(quantile(epf, .75), 5)},
+                "note": "views (or likes + comments + shares) of a clip from the yt-dlp metrics, divided by the "
+                        "followers of the account at measured_at; the follower count at posting time is not known",
+            },
+            "growth": {
+                "profile": growth(a.get("profile_snapshots"), ("followers", "following", "total_likes", "video_count")),
+                "clips_with_growth": len(grown),
+                "views_gained": sum(g["delta"]["views"] or 0 for g in grown) if grown else None,
+                "note": f"computed only between measurements at least {MIN_GROWTH_HOURS:g} hour apart",
+            },
+            "comments": {
+                "clips_fetched": len(with_c),
+                "clips_fetched_without_comments": sum(1 for c in with_c if not c["comments"]),
+                "comments_kept": sum(len(c["comments"]) for c in with_c),
+                "likes_on_kept_comments": sum(x["likes"] for c in with_c for x in c["comments"]),
+                "languages": dict(collections.Counter(x["language"] or "unknown" for c in with_c
+                                                      for x in c["comments"]).most_common(6)),
+                "note": "first page only (up to 20 per clip); languages are TikTok's own tag per comment, "
+                        "often wrong on short text; clips not fetched yet are not counted",
+            },
             "speech": {
                 "clips_transcribed": len(done),
                 "clips_with_speech": len(speech),
@@ -886,6 +1124,9 @@ def write_summary(clips, accounts, profiles, feats, topics, edges, outliers, raw
          f"| Clipuri cu transcriere | {fmt(cov['transcripts']['clips'])} ({pct(cov['transcripts']['share'])}) |",
          f"| din care cu vorbire | {fmt(len(speech))} ({pct(len(speech) / len(done)) if done else 'n/a'} din cele transcrise) |",
          f"| Clipuri scanate vizual | {fmt(cov['detections']['clips'])} ({pct(cov['detections']['share'])}) |",
+         f"| Clipuri cu comentarii luate | {fmt(cov['comments']['clips'])} ({pct(cov['comments']['share'])}), {fmt(cov['comments']['comments_kept'])} comentarii |",
+         f"| Clipuri cu cifre din baza de statistici | {fmt(cov['stats']['clips'])} ({pct(cov['stats']['share'])}) |",
+         f"| Conturi cu profil (followeri) | {cov['profiles']['accounts']} din {len(accounts)} |",
          f"| Postări foto (doar audio) | {fmt(raw_manifest['photo_posts'])} ({pct(raw_manifest['photo_posts'] / n)}) |",
          f"| Vizualizări, total | {fmt(sum(c['metrics']['views'] or 0 for c in clips))} |",
          "", "Un clip fără transcriere sau fără scanare înseamnă „neprocesat încă”, nu „nimic găsit”. "
@@ -983,11 +1224,40 @@ def write_summary(clips, accounts, profiles, feats, topics, edges, outliers, raw
              f"{sum(e['count'] for e in edges)} mențiuni ({pairs} perechi de conturi) se potrivesc exact cu un cont din listă. "
              "Graful din metadate rămâne rar; potrivirile sunt brute, neverificate." + e_txt)
 
+    known = [p for p in profiles if p["audience"]["followers"]]
+    if known:
+        fols = [p["audience"]["followers"] for p in known]
+        big_k = [p for p in known if p["clips"] >= 20 and p["audience"]["views_per_follower"]["median"] is not None]
+        txt = (f"**Followeri.** {len(known)} conturi au profilul măsurat: de la {fmt(min(fols))} la {fmt(max(fols))} followeri, "
+               f"mediana {fmt(median(fols))}; {sum(1 for p in known if p['audience']['verified'])} sunt verificate.")
+        if big_k:
+            hi = max(big_k, key=lambda p: p["audience"]["views_per_follower"]["median"])
+            lo = min(big_k, key=lambda p: p["audience"]["views_per_follower"]["median"])
+            txt += (f" Un clip tipic strânge între {pct(lo['audience']['views_per_follower']['median'])} din numărul de followeri "
+                    f"(`{lo['handle']}`) și {pct(hi['audience']['views_per_follower']['median'])} (`{hi['handle']}`); mediana conturilor "
+                    f"este {pct(median(p['audience']['views_per_follower']['median'] for p in big_k))}. "
+                    f"Corelația de rang (Spearman) între followeri și mediana vizualizărilor pe clip, pe aceste {len(big_k)} conturi, "
+                    f"este {fmt(spearman([p['audience']['followers'] for p in big_k], [p['views']['median'] for p in big_k]))}.")
+        F.append(txt)
+    with_c = [c for c in clips if c["has_comments"]]
+    if with_c:
+        kept = sum(len(c["comments"]) for c in with_c)
+        none = sum(1 for c in with_c if not c["comments"])
+        F.append(f"**Comentarii.** Luate pentru {fmt(len(with_c))} clipuri ({pct(len(with_c) / n)}); restul sunt „neluate încă”, nu „fără comentarii”. "
+                 f"S-au păstrat {fmt(kept)} comentarii (prima pagină, cel mult 20 pe clip, fără nume de utilizator), "
+                 f"cu mediana {fmt(median(len(c['comments']) for c in with_c))} pe clip; {none} clipuri luate nu au niciun comentariu.")
+    g_prof = sum(1 for p in profiles if p["growth"]["profile"]["computed"])
+    g_clip = sum(1 for f in feats.values() if f["growth"]["computed"])
+    multi = sum(1 for f in feats.values() if f["growth"]["measurements"] >= 2)
+    F.append(f"**Creștere.** {g_prof} conturi și {g_clip} clipuri au două măsurări la cel puțin {MIN_GROWTH_HOURS:g} oră distanță, "
+             f"deci doar pentru ele se calculează un ritm ({multi} clipuri au două măsurări în total; cele prea apropiate sunt ignorate). "
+             "Cifrele apar pe măsură ce actualizarea orară a statisticilor adaugă măsurări.")
+
     L += [f"{i}. {t}" for i, t in enumerate(F, 1)]
     L += ["", "## Fișiere", "",
           "| Fișier | Conținut |", "| --- | --- |",
-          "| `clip_features.jsonl` | per clip: rata de engagement, scoruri z, cluster, potriviri de cuvinte-cheie |",
-          "| `account_profiles.jsonl` | per cont: ritm, engagement, vorbire, hashtag-uri, termeni, sunete, mențiuni |",
+          "| `clip_features.jsonl` | per clip: rata de engagement, scoruri z, cluster, potriviri de cuvinte-cheie, comentarii, creștere |",
+          "| `account_profiles.jsonl` | per cont: ritm, engagement, audiență (followeri), creștere, vorbire, hashtag-uri, termeni, sunete, mențiuni, comentarii |",
           "| `topics.json` | clusterele, cu termeni, conturi și exemple |",
           "| `outliers.jsonl` | clipurile mult peste mediana contului |",
           "| `co_mentions.jsonl` | mențiuni între conturile din listă (brute) |",
@@ -1031,6 +1301,12 @@ def cmd_analyze() -> None:
             # null = no transcript to search yet; {} = searched, no keyword found
             "lexicon_transcript": lexicon_hits(c["text"], lex) if c["has_transcript"] and c["text"] is not None else None,
             "lexicon_caption": lexicon_hits(c["caption"], lex),
+            # null = comments not fetched yet; 0 = fetched, none
+            "comments_fetched": len(c["comments"]) if c["has_comments"] else None,
+            "comments_total_reported": c["comments_total"],
+            "comments_likes": sum(x["likes"] for x in c["comments"]) if c["has_comments"] else None,
+            "comments_replies": sum(x["replies"] or 0 for x in c["comments"]) if c["has_comments"] else None,
+            "growth": growth(c["stats_history"], STAT_KEYS),
         }
     outliers = []
     for h, cs in by_handle.items():
@@ -1074,7 +1350,14 @@ def cmd_analyze() -> None:
         "clips_clustered": len(topics["ids"]), "clusters": len(topics["clusters"]),
         "outliers": {"views": len(view_outliers), "any": len(outliers), "threshold_z": OUTLIER_Z,
                      "min_clips_per_account": MIN_CLIPS_FOR_Z},
-        "co_mention_edges": len(edges), "embeddings": emb["info"],
+        "co_mention_edges": len(edges),
+        "accounts_with_followers": sum(1 for p in profiles if p["audience"]["followers"]),
+        "growth": {"min_hours_between_measurements": MIN_GROWTH_HOURS,
+                   "accounts_computed": sum(1 for p in profiles if p["growth"]["profile"]["computed"]),
+                   "clips_computed": sum(1 for f in feats.values() if f["growth"]["computed"]),
+                   "clips_with_2_or_more_measurements": sum(1 for f in feats.values() if f["growth"]["measurements"] >= 2)},
+        "clips_with_comments": sum(1 for c in clips if c["has_comments"]),
+        "embeddings": emb["info"],
         "lexicon_categories": sorted(lex), "lexicon_note": LEXICON_NOTE, "seconds": timings})
     log(f"analysis: {len(topics['ids'])} clips in {len(topics['clusters'])} clusters, {len(outliers)} outliers, "
         f"{len(edges)} co-mention edges, {timings}")
@@ -1087,7 +1370,9 @@ def cmd_status() -> None:
         return sum(1 for p in ROOT.glob(pattern) if not p.name.startswith("_"))
     disk = {"meta": count("meta/*/*/*.json"),
             "media": sum(1 for p in ROOT.glob("videos/*/*/*") if p.suffix in MEDIA_EXT),
-            "transcripts": count("transcripts/*/*/*.json"), "detections": count("detections/*/*/*.json")}
+            "transcripts": count("transcripts/*/*/*.json"), "detections": count("detections/*/*/*.json"),
+            "comments": count("comments/*/*/*.json"), "stats": count("stats/*/*/*.json"),
+            "profiles": count("profiles/*/*.json")}
     print("on disk now:  " + "  ".join(f"{k} {v}" for k, v in disk.items()))
     man = load_json(RAW / "manifest.json")
     if not man:
@@ -1099,9 +1384,19 @@ def cmd_status() -> None:
           f"detections {cov['detections']['clips']} ({pct(cov['detections']['share'])})  rejects {man['rejects']}")
     print(f"              transcript status {cov['transcripts']['by_status']}")
     print(f"              detections status {cov['detections']['by_status']}")
+    um = man["unmatched"]
+    print(f"              comments {cov['comments']['clips']} ({pct(cov['comments']['share'])}) {cov['comments']['by_status']}  "
+          f"stats {cov['stats']['clips']} ({pct(cov['stats']['share'])})  profiles {cov['profiles']['accounts']}  "
+          f"export: {man['stats_export']}")
+    print(f"              unmatched: {len(um['clips_without_stats'])} clips without stats, "
+          f"{len(um['stats_without_clip'])} stats posts without a clip, "
+          f"{len(um['comments_without_clip'])} comment files without a clip")
     behind = {k: disk[k] - v for k, v in (("meta", man["meta_files"]), ("transcripts", cov["transcripts"]["clips"]),
-                                          ("detections", cov["detections"]["clips"])) if disk[k] != v}
-    print(f"              {'behind the disk by ' + str(behind) + ': run build.py' if behind else 'up to date with the disk'}")
+                                          ("detections", cov["detections"]["clips"]),
+                                          ("comments", cov["comments"]["clips"] + len(um["comments_without_clip"])),
+                                          ("stats", cov["stats"]["clips"] + len(um["stats_without_clip"]))) if disk[k] != v}
+    print(f"              {'behind the disk by ' + str(behind) + ': run build.py' if behind else 'up to date with the disk'}"
+          "  (comments and stats on disk are as of the last export)")
     am = load_json(ANALYSIS / "manifest.json")
     if not am:
         print("analysis:     not built yet")
@@ -1135,6 +1430,7 @@ def main() -> None:
     ap.add_argument("query", nargs="?", help="text to search for (search)")
     ap.add_argument("--handle", help="search within one account")
     ap.add_argument("--top", type=int, default=10)
+    ap.add_argument("--no-export", action="store_true", help="do not run stats_export.py before the join")
     args = ap.parse_args()
     if args.command == "status":
         return cmd_status()
@@ -1143,7 +1439,7 @@ def main() -> None:
             sys.exit('usage: build.py search "text" [--handle h] [--top n]')
         return cmd_search(args.query, args.handle, args.top)
     if args.command in ("all", "raw"):
-        cmd_raw()
+        cmd_raw(export=not args.no_export)
     if args.command in ("all", "analyze"):
         cmd_analyze()
 
