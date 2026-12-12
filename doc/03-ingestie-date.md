@@ -111,9 +111,26 @@ O detecție poate avea trei câmpuri în plus față de contractul din `02` (ad�
 | `text_boxes` | toate rândurile de text citite în cadru, fiecare cu `text` și `box` |
 
 1. La 2026-12-12: 130 din cele 206 logo-uri confirmate au `box`. Restul de 76 au brandul recunoscut după siglă sau formă, fără text citit, deci nu au dreptunghi.
-2. Celelalte categorii (alcool, simboluri, pariuri) sunt găsite de un clasificator pe tot cadrul și nu au dreptunghi: detecția se referă la cadrul întreg.
-3. Lipsa câmpului `box` înseamnă „fără poziție”, nu „tot cadrul e brandul”. Interfața arată atunci cadrul fără dreptunghi.
+2. Detecțiile fără text citit (alcool, simboluri, pariuri, logo-uri recunoscute după formă) primesc dreptunghiul de la `tools/detect/add_window_boxes.py`, cu `box_source = siglip_window` și `box_score`: cadrul e tăiat în ferestre pătrate suprapuse, iar fereastra care seamănă cel mai mult cu categoria devine dreptunghiul. E aproximativ: arată zona din cadru, nu conturul obiectului.
+3. Lipsa câmpului `box` înseamnă „fără poziție” (de exemplu cadrul nu mai e pe disc).
 4. Dreptunghiul e pe cadrul salvat (448 px pe latura mare), dar fiind în fracții se aplică la orice mărime.
+
+### Momentele din vorbire cu limbaj sau subiecte sensibile
+
+`tools/dataset/speech_flags.py` trece fiecare propoziție din transcrieri prin listele de cuvinte din `tools/dataset/lexicons.txt` și scrie câte un marcaj pentru fiecare potrivire, în `speech_flags/tiktok/<handle>/<video_id>.json` (câmpul `flags`; listă goală dacă nu e nimic) și, toate la un loc, în `dataset/analysis/speech_flags.jsonl`.
+
+| Câmp | Ce conține |
+| --- | --- |
+| `category` | `profanity`, `alcohol`, `tobacco_vape`, `gambling`, `politics` |
+| `start`, `end` | secundele din clip între care e propoziția |
+| `text` | propoziția, cum a transcris-o Whisper |
+| `terms` | cuvintele care s-au potrivit |
+| `status` | `candidate`: potrivire de cuvinte, neverificată |
+| `time_precision` | `sentence_estimate` |
+
+1. La 2026-12-12: 1.044 de marcaje în 662 de clipuri din 7.047 (profanity 656, alcohol 174, politics 118, tobacco_vape 62, gambling 34).
+2. Timpul e estimat. Whisper dă timpi pe segment (adesea 20–30 s), iar propoziția e plasată după poziția ei în segment; eroarea poate fi de câteva secunde.
+3. Un marcaj spune că acel cuvânt a fost rostit (sau că Whisper a auzit asta). Nu spune nimic despre context sau despre persoană: „politics” înseamnă că s-a pomenit un termen politic, nu o opinie.
 
 ## 3. Validarea unei înregistrări
 
