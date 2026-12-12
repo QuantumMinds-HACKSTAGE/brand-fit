@@ -305,7 +305,7 @@ function StatStrip({ inf }: { inf: Inf }) {
           <span className="ml-1 text-sm font-normal text-muted">clipuri/săpt.</span>
         </p>
         <p className={`text-xs font-medium ${growth >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-          {growth >= 0 ? "▲" : "▼"} {fmtPct(Math.abs(growth))} views pe săptămână
+          {growth >= 0 ? "▲" : "▼"} {fmtPct(Math.abs(growth))} views față de clipurile dinainte
         </p>
       </div>
       <div className={tile} title="Anomalii de engagement, scor 0–1 față de set. Un semnal de verificat, nu o acuzație.">

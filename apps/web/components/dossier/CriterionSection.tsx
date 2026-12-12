@@ -20,6 +20,7 @@ const DISPLAY_NAME: Record<string, string> = { autenticitate: "Anomalii de engag
 const UNIT_LABEL: Record<string, (v: number) => string> = {
   engagement_rate: (v) => `engagement rate ${fmtPct(v)}`,
   panta_log_views: (v) => `creștere ${fmtPct(v)} pe săptămână`,
+  views_vs_anterior: (v) => `views ${v >= 0 ? "+" : ""}${fmtPct(v)} față de cele 10 clipuri dinainte`,
   clipuri_pe_saptamana: (v) => `${v.toFixed(1)} clipuri pe săptămână`,
   scor_anomalie: (v) => `scor de anomalie ${v.toFixed(2)}`,
 };

@@ -14,6 +14,8 @@ import { bus, rootValue } from "./server";
 import { db } from "./store";
 
 const PORT = Number(process.env.PORT ?? 4000);
+// doar local: serverul nu are autentificare; de pe alt calculator se ajunge prin tunel ssh (ssh -L 4000:localhost:4000)
+const HOST = process.env.PROTO_HOST ?? "127.0.0.1";
 const schemaPath = fileURLToPath(new URL("../../../../packages/shared/graphql/schema.graphql", import.meta.url));
 const schema = buildSchema(readFileSync(schemaPath, "utf8"));
 
@@ -53,15 +55,25 @@ const server = createServer((req, res) => {
     );
     return;
   }
-  if (req.method !== "POST" || !req.url?.startsWith("/graphql")) {
+  if (!req.url?.startsWith("/graphql") || (req.method !== "POST" && req.method !== "GET")) {
     res.writeHead(404, cors).end();
     return;
   }
+  // urql trimite interogările prin GET (?query=&variables=&operationName=) și mutațiile prin POST
+  const url = new URL(req.url, "http://localhost");
   let body = "";
   req.on("data", (d) => (body += d));
   req.on("end", async () => {
     try {
-      const { query, variables, operationName } = JSON.parse(body) as { query: string; variables?: Record<string, unknown>; operationName?: string };
+      const { query, variables, operationName } = (
+        req.method === "GET"
+          ? {
+              query: url.searchParams.get("query") ?? "",
+              variables: url.searchParams.get("variables") ? JSON.parse(url.searchParams.get("variables")!) : undefined,
+              operationName: url.searchParams.get("operationName") ?? undefined,
+            }
+          : JSON.parse(body)
+      ) as { query: string; variables?: Record<string, unknown>; operationName?: string };
       const started = Date.now();
       const result = await graphql({ schema, source: query, rootValue, variableValues: variables, operationName });
       if (result.errors?.length) console.error(`[graphql] ${operationName ?? "?"}: ${result.errors.map((e) => e.message).join("; ")}`);
@@ -76,6 +88,6 @@ const server = createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: "/graphql" });
 useServer({ schema, roots: { query: rootValue, mutation: rootValue, subscription: { monitoringEvents } } }, wss);
 
-server.listen(PORT, () => {
-  console.log(`brand-fit prototip: http://localhost:${PORT}/graphql (${db.influencers.length} influenceri, ${db.videos.length} clipuri, ${db.edges.length} muchii)`);
+server.listen(PORT, HOST, () => {
+  console.log(`brand-fit prototip: http://${HOST}:${PORT}/graphql (${db.influencers.length} influenceri, ${db.videos.length} clipuri, ${db.edges.length} muchii)`);
 });

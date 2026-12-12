@@ -671,6 +671,8 @@ export const rootValue = {
       if (plan.status === "declined") declined.push({ question: q, reason: plan.reason });
       else tracked.push(addCustomCriterion(i.id, q));
     }
+    touchedInfluencers.add(i.id);
+    saveState();
     return { influencer: influencer(i), created, trackedCriteria: tracked.map(customCriterion), declined };
   },
   updateCriterion: ({ id, input }: { id: string; input: { name: string; question: string; type: string; source: string; defaultWeight: number; isRisk: boolean } }) => {
@@ -782,10 +784,24 @@ export const rootValue = {
 
 const STATE_FILE = join(DATA_DIR, "state.json");
 
+/** Conturile adăugate sau modificate din site (addInfluencer); se salvează întregi, ca să nu se piardă la repornire. */
+const touchedInfluencers = new Set<number>();
+
 function saveState() {
+  const influencers = db.influencers.filter((i) => touchedInfluencers.has(i.id));
   writeFileSync(
     STATE_FILE,
-    JSON.stringify({ campaigns: db.campaigns, criteria: searchDb.criteria, searches: searchDb.searches, seq: { campaign: db.seq.campaign, ...searchDb.seq } }, null, 1),
+    JSON.stringify(
+      {
+        campaigns: db.campaigns,
+        criteria: searchDb.criteria,
+        searches: searchDb.searches,
+        influencers,
+        seq: { campaign: db.seq.campaign, influencer: db.seq.influencer, ...searchDb.seq },
+      },
+      null,
+      1,
+    ),
   );
 }
 
@@ -795,8 +811,17 @@ function loadState() {
     campaigns: CampaignRow[];
     criteria: CustomCriterionRow[];
     searches: ClipSearchRow[];
-    seq: { campaign: number; criterion: number; search: number };
+    influencers?: InfluencerRow[];
+    seq: { campaign: number; criterion: number; search: number; influencer?: number };
   };
+  // conturile adăugate din site: cele noi se adaugă, cele existente își păstrează roster-ul, numele și brief-ul
+  for (const saved of st.influencers ?? []) {
+    const existing = db.influencers.find((x) => x.platform === saved.platform && x.handle === saved.handle);
+    if (existing) Object.assign(existing, { tracked: true, in_roster: saved.in_roster, display_name: saved.display_name, watch_brief: saved.watch_brief });
+    else db.influencers.push(saved);
+    touchedInfluencers.add(existing?.id ?? saved.id);
+  }
+  if (st.seq.influencer) db.seq.influencer = Math.max(db.seq.influencer, st.seq.influencer);
   db.campaigns.push(...st.campaigns);
   searchDb.criteria.push(...st.criteria);
   searchDb.searches.push(...st.searches);

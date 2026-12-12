@@ -486,6 +486,27 @@ export function applyDossierFacts(facts: DossierFact[]) {
   db.version++;
 }
 
+/**
+ * Intrările de dosar gata făcute din brandfit_app (pipeline-ul tools/process + tools/appdata), în forma tabelului din 02.
+ * Criteriile calculate nu se iau de aici: prototipul le recalculează din clipuri (setComputed).
+ */
+function applyDossierEntries(rows: DossierRow[]) {
+  for (const r of rows) {
+    const c = criterionById(r.criterion_id);
+    if (!c || c.source !== "llm" || !influencerById(r.influencer_id)) continue;
+    const evidence = (r.evidence ?? []).filter((e) => videoById(e.video_id));
+    const e = ensureEntry(r.influencer_id, r.criterion_id);
+    e.status = r.status === "are_informatii" && evidence.length ? "are_informatii" : "fara_informatii";
+    e.summary = r.summary;
+    e.value = r.value ?? e.value;
+    e.evidence = evidence;
+    e.confidence = r.confidence;
+    e.updated_at = r.updated_at;
+    if (e.status === "are_informatii") dossierInfluencers.add(r.influencer_id);
+  }
+  db.version++;
+}
+
 /** Conturile cu dosar generat (scripts/buildDossiers.ts). Restul au cifre, clipuri și căutare, dar criteriile LLM goale. */
 export const dossierInfluencers = new Set<number>();
 
@@ -559,6 +580,9 @@ function init() {
   }
 
   computeMetrics();
+  // dosarele: din brandfit_app (scripts/export_app.py), altfel cele generate local (scripts/buildDossiers.ts)
+  const entries = readJson<DossierRow[]>("dossier_entries.json", []);
+  if (entries.length) applyDossierEntries(entries);
   const facts = readJson<DossierFact[]>("dossiers.json", []);
   for (const f of facts) dossierInfluencers.add(f.influencer_id);
   applyDossierFacts(facts);
