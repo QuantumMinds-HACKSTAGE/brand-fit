@@ -11,8 +11,7 @@ Criteriile `llm` sunt extrase de model din clipuri, cu dovezi. Criteriile `compu
 | nisa_teme | Nișă și teme | llm | list | nu |
 | format_stil | Format și stil | llm | text | nu |
 | ton_limbaj | Ton și limbaj | llm | text | nu |
-| brand_safety | Brand safety | llm | flags | da |
-| colaborari_comerciale | Colaborări comerciale | llm | list | da |
+| colaborari_comerciale | Colaborări comerciale | llm | list | nu |
 | valori_asumate | Valori asumate public | llm | list | nu |
 | muzica | Muzică folosită | llm | list | nu |
 | limba_piata | Limbă și piață | llm | list | nu |
@@ -20,9 +19,11 @@ Criteriile `llm` sunt extrase de model din clipuri, cu dovezi. Criteriile `compu
 | performanta | Performanță | computed | scale | nu |
 | crestere | Ritm de creștere | computed | scale | nu |
 | frecventa_postari | Frecvența postărilor | computed | scale | nu |
-| autenticitate | Autenticitate engagement | computed | scale | da |
+| autenticitate | Autenticitate engagement | computed | scale | la cerere |
 
-Criteriile marcate „risc” pot fi folosite în `excluded` din brief și sunt singurele care se propagă prin graf.
+Criteriile descriu profilul influencerului. Riscul nu vine din criterii, ci din ce scrie brandul în brief: fiecare brand spune cu ce nu vrea să fie asociat („alcool sau pariuri”, „promovează Pepsi”, „fast-food”). Condiția se caută în clipurile fiecărui influencer analizat, cu mecanismul din `14-cautare-clipuri.md`, iar rezultatul (cu citat și tip de dovadă) se păstrează în `condition_checks` din `02`. Doar acest risc se propagă prin graf.
+
+Singura excepție este `autenticitate`: un brief o poate exclude explicit, iar atunci se folosește scorul calculat, nu o căutare. Fără o astfel de cerere, anomaliile de engagement apar în dosar doar ca informație. Coloana „Risc” de mai sus spune ce criterii pot fi excluse astfel.
 
 ## Config
 
@@ -45,28 +46,19 @@ Criteriile marcate „risc” pot fi folosite în `excluded` din brief și sunt 
 
 - id: ton_limbaj
   name: Ton și limbaj
-  question: Ce registru și ton are? Folosește limbaj vulgar sau umor agresiv? E potrivit pentru familie?
+  question: Cum vorbește? Ce registru și ton are, folosește limbaj vulgar sau umor agresiv, e potrivit pentru familie?
   type: text
   source: llm
   default_weight: 0.8
   is_risk: false
 
-- id: brand_safety
-  name: Brand safety
-  question: Apar alcool, tutun sau vape, pariuri, violență, conținut politic, droguri, conținut sexual explicit, gesturi obscene, simboluri controversate sau religioase, ori controverse?
-  type: flags
-  source: llm
-  default_weight: 1.0
-  is_risk: true
-  flags: [alcool, tutun_vape, pariuri, violenta, continut_politic, droguri, continut_sexual, controversa, gest_obscen, simbol_controversat, simbol_religios]
-
 - id: colaborari_comerciale
   name: Colaborări comerciale
-  question: Ce branduri menționează, afișează sau promovează? Care colaborări sunt marcate ca reclamă?
+  question: Ce branduri menționează, afișează sau promovează? Care colaborări sunt marcate ca reclamă? Pentru ce tipuri de branduri face campanii?
   type: list
   source: llm
   default_weight: 0.8
-  is_risk: true
+  is_risk: false
 
 - id: valori_asumate
   name: Valori asumate public
@@ -130,23 +122,30 @@ Criteriile marcate „risc” pot fi folosite în `excluded` din brief și sunt 
   type: scale
   source: computed
   default_weight: 0.7
-  is_risk: true
+  is_risk: true   # poate fi exclus explicit dintr-un brief; altfel doar informație
 ```
 
 ## Forma câmpului `value` pe tip
 
 | Tip | Formă | Exemplu |
 | --- | --- | --- |
-| list | `{"items": [{"name": str, "count": int}]}` | `{"items": [{"name": "fitness", "count": 7}]}` |
+| list | `{"items": [{"name": str, "count": int}]}`; `count` = numărul de clipuri-dovadă pentru element | `{"items": [{"name": "fitness", "count": 7}]}` |
 | text | `{"text": str}` | `{"text": "umor absurd, registru colocvial"}` |
-| flags | `{"flags": {flag: count}}` | `{"flags": {"alcool": 2}}` |
 | scale | `{"value": float, "unit": str, "percentile": float}` | `{"value": 0.064, "unit": "engagement_rate", "percentile": 0.71}` |
 
 ## Regula „Nu sunt informații despre X”
 
 O intrare are `status = fara_informatii` dacă nu are nicio dovadă în `evidence`. Renderer-ul afișează atunci textul fix `Nu sunt informații despre {name}.`, indiferent ce conține `summary`. Regula e aplicată în cod, nu cerută modelului.
 
-Pentru `brand_safety`, lipsa flag-urilor după multe clipuri procesate nu înseamnă „sigur”, ci „nu au fost găsite”. Renderer-ul afișează: `Nu au fost găsite semnale de brand safety în {n} clipuri analizate.` Diferența contează în fața unui brand.
+La o condiție exclusă de un brand, lipsa potrivirilor nu înseamnă „sigur”, ci „nu a fost găsit”: textul afișat este `Nu sunt informații despre „{condiție}” în {n} clipuri analizate.` Diferența contează în fața unui brand.
+
+## Vocabularul vizual
+
+Detectorul vizual (`02`, VisualDetections) etichetează ce se vede în cadre cu una dintre categoriile de mai jos. Categoriile descriu conținutul, nu sunt risc și nu sunt criterii: o detecție confirmată intră în `VideoPackage` și devine text în care caută atât extragerea dosarului, cât și căutarea unei condiții din brief. Un brand care exclude „alcool” găsește și paharul confirmat vizual.
+
+`alcool`, `tutun_vape`, `pariuri`, `violenta`, `continut_politic`, `droguri`, `continut_sexual`, `controversa`, `gest_obscen`, `simbol_controversat`, `simbol_religios`, `logo_brand`.
+
+`logo_brand` servește criteriului `colaborari_comerciale`, cu numele mărcii în `label`. `simbol_religios` și `continut_politic` spun ce apare în clip, nu ce crede omul.
 
 ## Ce nu devine criteriu
 

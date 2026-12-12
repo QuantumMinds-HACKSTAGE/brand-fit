@@ -26,8 +26,7 @@ Toate trei folosesc aceeași funcție, `run(accounts, trigger)` din `apps/api/sr
 
 | Tip | Condiție | Severitate |
 | --- | --- | --- |
-| brand_safety_nou | Un flag de brand safety apare pentru prima dată sau după 90 de zile fără el | mare |
-| concurent_promovat | Un brand din `excluded` al unei campanii active apare în `colaborari_comerciale` | mare |
+| conditie_exclusa | Un clip nou se potrivește cu o condiție exclusă de o campanie activă (`condition_checks`, `04`) și influencerul nu avea nicio potrivire pentru ea în ultimele 90 de zile | mare |
 | asociere_riscanta | O muchie nouă sau întărită cu cel puțin 0.2 spre un nod cu `risk ≥ 0.3` | medie |
 | scadere_scor | Scorul pentru o campanie activă scade cu cel puțin 0.1 sau trece sub 0.5 | medie |
 | anomalie_engagement | `autenticitate` crește cu cel puțin 0.2 față de rularea anterioară | medie |
