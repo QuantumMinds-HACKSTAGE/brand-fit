@@ -35,7 +35,7 @@ Folosește mereu același nume pe aceeași mașină. Două mașini nu folosesc a
 - Un cont e luat de o singură mașină o dată. Dacă mașina se oprește și nu mai dă semne 30 de minute, contul poate fi preluat de alta.
 - Un clip aflat deja pe computebox nu se mai descarcă. Nimic nu se face de două ori.
 - Împărțirea e automată: nu există o listă fixă de conturi per om. Cine termină un cont ia următorul liber, deci o mașină mai rapidă sau cu internet mai bun face mai mult. Cu 36 de conturi și 7 mașini, fiecare ajunge la circa 5 conturi.
-- Se ia varianta 1080p a fiecărui clip. Motivul e sunetul: TikTok pune audio de 64 kbps doar în varianta 1080p; variantele mici au 32 kbps. Sunetul nu se recodează nicăieri.
+- Se ia varianta 1080p a fiecărui clip. Motivul e sunetul: TikTok pune audio de 64 kbps doar în varianta 1080p; variantele mici au 32 kbps. Sunetul nu se recodează nicăieri. Video-ul se păstrează așa cum vine, fără micșorare (decizie din 2026-12-12).
 - Pe disc local rămân doar fișierele în curs, în `~/brandfit-dl`.
 
 ## Progres
