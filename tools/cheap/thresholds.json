@@ -1,0 +1,322 @@
+{
+ "brand_named": {
+  "thr": 0.5417,
+  "target": 0.9,
+  "kept": 1730,
+  "precision": 0.904,
+  "recall": 0.619,
+  "gold": 2526
+ },
+ "format:alt": {
+  "thr": 0.5907,
+  "target": 0.9,
+  "kept": 11,
+  "precision": 0.909,
+  "recall": 0.068,
+  "gold": 147
+ },
+ "format:necunoscut": {
+  "thr": 0.6956,
+  "target": 0.9,
+  "kept": 1226,
+  "precision": 0.9,
+  "recall": 0.798,
+  "gold": 1383
+ },
+ "format:reclama": {
+  "thr": 0.8366,
+  "target": 0.9,
+  "kept": 52,
+  "precision": 0.904,
+  "recall": 0.237,
+  "gold": 198
+ },
+ "format:review_unboxing": {
+  "thr": 0.6509,
+  "target": 0.9,
+  "kept": 25,
+  "precision": 0.92,
+  "recall": 0.129,
+  "gold": 178
+ },
+ "format:skit": {
+  "thr": 0.5505,
+  "target": 0.9,
+  "kept": 73,
+  "precision": 0.904,
+  "recall": 0.322,
+  "gold": 205
+ },
+ "format:storytime": {
+  "thr": 0.2878,
+  "target": 0.8,
+  "kept": 5,
+  "precision": 0.8,
+  "recall": 0.054,
+  "gold": 74
+ },
+ "format:tutorial": {
+  "thr": 0.4566,
+  "target": 0.9,
+  "kept": 37,
+  "precision": 0.919,
+  "recall": 0.34,
+  "gold": 100
+ },
+ "format:vlog": {
+  "thr": 0.4528,
+  "target": 0.9,
+  "kept": 60,
+  "precision": 0.9,
+  "recall": 0.302,
+  "gold": 179
+ },
+ "format:vorbit_la_camera": {
+  "thr": 0.776,
+  "target": 0.9,
+  "kept": 350,
+  "precision": 0.9,
+  "recall": 0.382,
+  "gold": 825
+ },
+ "format_stil": {
+  "thr": 0.9505,
+  "target": 0.8,
+  "kept": 6,
+  "precision": 0.833,
+  "recall": 0.007,
+  "gold": 709
+ },
+ "limba:franceză": {
+  "thr": 0.5805,
+  "target": 0.8,
+  "kept": 20,
+  "precision": 0.8,
+  "recall": 0.941,
+  "gold": 17
+ },
+ "limba:română": {
+  "thr": 0.77,
+  "target": 0.9,
+  "kept": 2291,
+  "precision": 0.9,
+  "recall": 0.89,
+  "gold": 2318
+ },
+ "muzica": {
+  "thr": 1.0,
+  "target": 0.9,
+  "kept": 359,
+  "precision": 0.942,
+  "recall": 0.963,
+  "gold": 351
+ },
+ "nisa:actualitate și social": {
+  "thr": 0.9633,
+  "target": 0.8,
+  "kept": 8,
+  "precision": 0.875,
+  "recall": 0.117,
+  "gold": 60
+ },
+ "nisa:artă și creație": {
+  "thr": 0.7525,
+  "target": 0.9,
+  "kept": 7,
+  "precision": 1.0,
+  "recall": 0.212,
+  "gold": 33
+ },
+ "nisa:auto-moto": {
+  "thr": 0.7056,
+  "target": 0.9,
+  "kept": 227,
+  "precision": 0.903,
+  "recall": 0.807,
+  "gold": 254
+ },
+ "nisa:bani și afaceri": {
+  "thr": 0.8298,
+  "target": 0.9,
+  "kept": 93,
+  "precision": 0.903,
+  "recall": 0.6,
+  "gold": 140
+ },
+ "nisa:călătorii": {
+  "thr": 0.7224,
+  "target": 0.9,
+  "kept": 38,
+  "precision": 0.921,
+  "recall": 0.427,
+  "gold": 82
+ },
+ "nisa:divertisment și vedete": {
+  "thr": 0.9504,
+  "target": 0.9,
+  "kept": 8,
+  "precision": 1.0,
+  "recall": 0.079,
+  "gold": 101
+ },
+ "nisa:fitness și sport": {
+  "thr": 0.7507,
+  "target": 0.9,
+  "kept": 45,
+  "precision": 0.911,
+  "recall": 0.526,
+  "gold": 78
+ },
+ "nisa:frumusețe și îngrijire": {
+  "thr": 0.7771,
+  "target": 0.9,
+  "kept": 177,
+  "precision": 0.904,
+  "recall": 0.672,
+  "gold": 238
+ },
+ "nisa:gaming": {
+  "thr": 0.8482,
+  "target": 0.9,
+  "kept": 65,
+  "precision": 0.908,
+  "recall": 0.602,
+  "gold": 98
+ },
+ "nisa:lifestyle": {
+  "thr": 0.7338,
+  "target": 0.8,
+  "kept": 7,
+  "precision": 0.857,
+  "recall": 0.113,
+  "gold": 53
+ },
+ "nisa:modă": {
+  "thr": 0.8394,
+  "target": 0.9,
+  "kept": 186,
+  "precision": 0.903,
+  "recall": 0.654,
+  "gold": 257
+ },
+ "nisa:muzică": {
+  "thr": 0.9658,
+  "target": 0.9,
+  "kept": 20,
+  "precision": 0.9,
+  "recall": 0.098,
+  "gold": 184
+ },
+ "nisa:mâncare și gătit": {
+  "thr": 0.8026,
+  "target": 0.9,
+  "kept": 164,
+  "precision": 0.902,
+  "recall": 0.583,
+  "gold": 254
+ },
+ "nisa:relații și familie": {
+  "thr": 0.9529,
+  "target": 0.9,
+  "kept": 14,
+  "precision": 0.929,
+  "recall": 0.066,
+  "gold": 198
+ },
+ "nisa:shopping și haul": {
+  "thr": 0.9011,
+  "target": 0.9,
+  "kept": 63,
+  "precision": 0.905,
+  "recall": 0.317,
+  "gold": 180
+ },
+ "nisa:sărbători": {
+  "thr": 0.9605,
+  "target": 0.8,
+  "kept": 6,
+  "precision": 0.833,
+  "recall": 0.098,
+  "gold": 51
+ },
+ "nisa:tehnologie": {
+  "thr": 0.6566,
+  "target": 0.8,
+  "kept": 16,
+  "precision": 0.812,
+  "recall": 0.333,
+  "gold": 39
+ },
+ "nisa:umor": {
+  "thr": 0.9452,
+  "target": 0.9,
+  "kept": 6,
+  "precision": 1.0,
+  "recall": 0.044,
+  "gold": 137
+ },
+ "nisa:viața de creator": {
+  "thr": 0.7746,
+  "target": 0.8,
+  "kept": 11,
+  "precision": 0.818,
+  "recall": 0.138,
+  "gold": 65
+ },
+ "promoted_false": {
+  "thr": 0.8457,
+  "target": 0.9,
+  "kept": 698,
+  "precision": 0.901,
+  "recall": 0.644,
+  "gold": 977
+ },
+ "promoted_true": {
+  "thr": 0.8136,
+  "target": 0.9,
+  "kept": 336,
+  "precision": 0.902,
+  "recall": 0.481,
+  "gold": 630
+ },
+ "reactia_audientei": {
+  "thr": 1.0,
+  "target": 0.9,
+  "kept": 2977,
+  "precision": 0.923,
+  "recall": 0.999,
+  "gold": 2752
+ },
+ "theme:afirmatii_financiare": {
+  "thr": 0.9136,
+  "target": 0.8,
+  "kept": 31,
+  "precision": 0.806,
+  "recall": 0.735,
+  "gold": 34
+ },
+ "theme:continut_politic": {
+  "thr": 0.9825,
+  "target": 0.9,
+  "kept": 13,
+  "precision": 0.923,
+  "recall": 0.414,
+  "gold": 29
+ },
+ "theme:controversa": {
+  "thr": 0.9095,
+  "target": 0.9,
+  "kept": 15,
+  "precision": 0.933,
+  "recall": 0.171,
+  "gold": 82
+ },
+ "ton_limbaj": {
+  "thr": 0.8772,
+  "target": 0.9,
+  "kept": 781,
+  "precision": 0.9,
+  "recall": 0.514,
+  "gold": 1368
+ }
+}

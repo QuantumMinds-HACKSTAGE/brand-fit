@@ -1,0 +1,15 @@
+{
+ "theme:continut_sexual": 0.05,
+ "theme:limbaj_vulgar": 0.06438729649149888,
+ "theme:violenta": 0.05,
+ "theme:controversa": 0.10616805280158825,
+ "theme:continut_pentru_copii": 0.005873256214305259,
+ "theme:tutun_vape": 0.05,
+ "theme:alcool": 0.05,
+ "theme:afirmatii_medicale": 0.05,
+ "theme:continut_politic": 0.05,
+ "theme:afirmatii_financiare": 0.44027202721417413,
+ "theme:cascadorii_periculoase": 0.05,
+ "theme:pariuri": 0.05,
+ "theme:droguri": 0.05
+}

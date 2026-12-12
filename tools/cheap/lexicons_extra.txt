@@ -1,0 +1,324 @@
+# Extra keyword lists for the themes that tools/dataset/lexicons.txt does not cover.
+# Same format. KEYWORD HITS, never verdicts: a hit is a candidate (ambiguu) that a model or a person must confirm.
+# Written from the theme definitions in tools/process/PROMPT.md, not tuned on the labels.
+
+[drugs]
+droguri
+drogurile
+drug
+drugs
+drogat*
+canabis
+cannabis
+marijuana
+iarba
+weed
+cocaina
+cocaină
+heroina
+heroină
+amfetamin*
+ecstasy
+mdma
+lsd
+halucinogen*
+overdoza
+overdoză
+dealer
+narcotic*
+stupefiant*
+joint
+blunt
+ciuperci magice
+
+[violence]
+bataie
+bătaie
+bataie
+batut
+bătut
+batai
+bătăi
+ma bat
+te bat
+te omor
+omor
+omorat
+omorât
+ucis
+crima
+crimă
+cutit
+cuțit
+pistol
+arma
+armă
+arme
+impuscat
+împușcat
+glont
+glonț
+sange
+sânge
+snge
+violenta
+violență
+agresat
+agresiune
+lovit
+lovesc
+bomba
+bombă
+razboi
+război
+fight
+fighting
+stabbed
+shooting
+murder
+kill
+killed
+gun
+weapon
+
+[sexual]
+sex
+sexual
+sexuala
+sexuală
+sexy
+porno
+porn
+pornografie
+orgasm*
+erotic*
+nud
+nuda
+nudă
+nuditate
+dormit impreuna
+fututa
+futut
+masturb*
+strip
+stripper*
+onlyfans
+pula
+pizda
+oral
+anal
+xxx
+nsfw
+penis
+vagin*
+sani
+sâni
+boobs
+horny
+
+[medical]
+tratament
+trateaza
+tratează
+vindeca
+vindecă
+vindecare
+cura
+leac
+remediu
+suplimente
+supliment
+vitamine
+detox
+slabit
+slăbit
+slabesti
+slăbești
+dieta
+dietă
+cancer
+diabet
+tensiune
+colesterol
+imunitate
+antibiotic*
+pastile
+medicament*
+simptome
+boala
+boală
+boli
+sanatate
+sănătate
+doctor
+medic
+terapie
+analgezic*
+cure
+cures
+heal
+healing
+supplement*
+weight loss
+
+[financial]
+investitii
+investiții
+investesc
+investeste
+investește
+investitie
+investiție
+crypto
+cripto
+bitcoin
+ethereum
+actiuni
+acțiuni
+bursa
+bursă
+trading
+trader
+forex
+dividende
+dobanda
+dobândă
+credit
+imprumut
+împrumut
+venit pasiv
+bani online
+castig
+câștig
+castigi
+câștigi
+profit
+milionar
+milioane de euro
+mii de euro
+afacere
+bani usori
+bani ușori
+get rich
+passive income
+investment
+invest
+stocks
+financial freedom
+libertate financiara
+libertate financiară
+randament
+fonduri
+
+[stunts]
+cascadorie
+cascadorii
+sar de pe
+sarit de pe
+sărit de pe
+sar din
+din avion
+parașută
+parasuta
+parkour
+drift
+drifturi
+viteza
+viteză
+curse
+cursa
+cursă
+accident
+periculos
+periculoasa
+periculoasă
+challenge
+provocare
+nu incercati
+nu încercați
+nu faceti acasa
+nu faceți acasă
+stunt
+stunts
+dangerous
+extreme
+extrem
+extremă
+bungee
+free solo
+focuri de artificii
+jocuri periculoase
+
+[kids]
+copii
+copilasi
+copilași
+copil
+copilul
+copiii
+jucarii
+jucării
+jucarie
+jucărie
+lego
+barbie
+peppa
+desene animate
+desen animat
+gradinita
+grădiniță
+bebelus
+bebeluș
+bebe
+kids
+children
+toys
+toy
+baby
+cartoon
+nursery
+paw patrol
+
+[controversy]
+scandal
+scandalul
+scandalos
+acuzatii
+acuzații
+acuzat
+acuzata
+acuzată
+acuza
+dezvaluiri
+dezvăluiri
+dezvaluire
+dezvăluire
+beef
+cancel
+cancelled
+hate
+hater
+haters
+procesul
+proces
+tribunal
+dosar penal
+politia
+poliția
+politie
+poliție
+denunt
+denunț
+ceart
+cearta
+ceartă
+conflict
+drama
+dramă
+exposed
+expus
+minciuna
+minciună
+mint
+mintit
+scandal public
