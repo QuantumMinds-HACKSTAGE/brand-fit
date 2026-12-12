@@ -10,15 +10,27 @@ importers:
 
   apps/api:
     dependencies:
+      '@brand-fit/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@electric-sql/pglite':
         specifier: ^0.6.3
         version: 0.6.3
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.3)(postgres@4.3.0)
+      graphql:
+        specifier: ^17.1.0
+        version: 17.1.0
+      graphql-ws:
+        specifier: ^6.5.0
+        version: 6.5.0(graphql@17.1.0)(ws@8.23.2)
       postgres:
         specifier: ^4.3.0
         version: 4.3.0
+      ws:
+        specifier: ^8.23.2
+        version: 8.23.2
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -29,6 +41,9 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11

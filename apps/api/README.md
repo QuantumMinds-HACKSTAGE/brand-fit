@@ -20,3 +20,30 @@ pnpm --filter @brand-fit/api typecheck
 - `DATABASE_URL`: `memory:`, `pglite:<folder>` sau `postgres://…` pe server.
 
 Datele personale: local se lucrează doar pe date fictive (conturi `mock.*`). În loguri și în `ingest_rejects` nu se scriu descrieri, transcrieri sau nume.
+
+## Prototipul pe date reale (demo)
+
+Până la API-ul complet din `doc/01`, `src/proto/` servește schema GraphQL din `packages/shared` pe datele reale de pe computebox. Logica (dosar, muchii, scor, căutare în clipuri, monitorizare) e portată din `apps/web/mocks`, cu datele fictive înlocuite de snapshot-ul real. Modelul se apelează cu `claude -p` (Claude Code, abonamentul celui logat pe mașină), fără cheie API.
+
+```bash
+bash apps/api/scripts/snapshot.sh                       # 1. copiază local, doar prin citire, datele de pe computebox (în apps/api/.data/, ignorat de git)
+pnpm --filter @brand-fit/api proto:dossiers             # 2. dosarele celor 12 influenceri din demo (ALL=1 pentru toți); rezultatul în .data/dossiers.json
+pnpm --filter @brand-fit/api proto                      # 3. serverul, pe http://localhost:4000/graphql
+```
+
+Site-ul se leagă de server cu `apps/web/.env.local`:
+
+```
+NEXT_PUBLIC_USE_MOCKS=false
+NEXT_PUBLIC_GRAPHQL_URL=http://localhost:4000/graphql
+```
+
+Cum funcționează:
+
+- **Muchiile** vin din `interactions` (relațiile clasificate pe computebox), cu `w = 0.5^(zile de la ultimul clip / 60)` (`doc/plan-graf-influenceri.md`).
+- **Căutarea în clipuri și condițiile din brief**: cuvintele-cheie aleg clipurile candidate (descriere, transcriere, text pe clip, etichete de reclamă, detecții confirmate), iar modelul confirmă fiecare potrivire, cu citat exact și tipul dovezii. O potrivire neconfirmată nu se afișează și nu intră în scor. Verdictele se păstrează în `.data/verdicts.json`.
+- **Brief-ul** se parsează cu modelul; dacă modelul nu răspunde, cu regulile euristice din mock-uri. Condițiile excluse se verifică în fundal după creare, iar scorurile se actualizează pe subscription.
+- **Ce creează utilizatorii** (campanii, criterii urmărite, căutări) se păstrează în `.data/state.json`.
+- Răspunsurile modelului se păstrează în `.data/llm-cache/`, deci aceeași cerere nu pleacă de două ori. `PROTO_LLM=off` oprește modelul (doar cuvinte-cheie); `PROTO_MODEL` și `PROTO_LLM_PARALLEL` aleg modelul și câte apeluri rulează în paralel.
+
+Limite: monitorizarea nu are clipuri noi (toate clipurile din snapshot sunt deja procesate), iar fit-ul pe criterii e o potrivire de cuvinte între brief și dosar, ca în mock-uri.

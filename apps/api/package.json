@@ -7,17 +7,24 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "proto": "tsx src/proto/http.ts",
+    "proto:dossiers": "tsx scripts/buildDossiers.ts"
   },
   "dependencies": {
+    "@brand-fit/shared": "workspace:*",
     "@electric-sql/pglite": "^0.6.3",
     "drizzle-orm": "^0.45.4",
+    "graphql": "^17.1.0",
+    "graphql-ws": "^6.5.0",
     "postgres": "^4.3.0",
+    "ws": "^8.23.2",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
