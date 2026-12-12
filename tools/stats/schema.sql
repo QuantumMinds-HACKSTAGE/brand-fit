@@ -47,6 +47,14 @@ CREATE TABLE IF NOT EXISTS videos (
   processed_at        TIMESTAMPTZ
 );
 
+-- Urmărirea postărilor dispărute (adăugat de David, 2026-12-12). O postare care lipsește din listarea
+-- contului primește missing_since; dacă lipsește și la o măsurare cu cel puțin 50 de minute mai târziu,
+-- primește deleted_at (ștearsă sau făcută privată). Dacă reapare, ambele se golesc. Rândul și istoricul
+-- ei din video_snapshots se păstrează.
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS last_seen_at  TIMESTAMPTZ;
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS missing_since TIMESTAMPTZ;
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS deleted_at    TIMESTAMPTZ;
+
 CREATE TABLE IF NOT EXISTS monitoring_runs (
   id               SERIAL PRIMARY KEY,
   trigger          TEXT NOT NULL,           -- schedule | manual_all | manual_one
@@ -137,6 +145,20 @@ BEGIN
          (x->>'shares')::bigint, (x->>'saves')::bigint
   FROM jsonb_array_elements(p->'posts') x
   ON CONFLICT DO NOTHING;
+
+  -- Postări dispărute. Doar când listarea a adus ceva (o listare goală e mai probabil o eroare) și
+  -- doar în fereastra listată (`since`), cu o oră de margine la capătul vechi.
+  IF p ? 'since' AND jsonb_array_length(p->'posts') > 0 THEN
+    UPDATE videos SET last_seen_at = t, missing_since = NULL, deleted_at = NULL
+     WHERE id IN (SELECT x->>'id' FROM jsonb_array_elements(p->'posts') x);
+    UPDATE videos
+       SET deleted_at = CASE WHEN missing_since IS NOT NULL AND t - missing_since >= interval '50 minutes'
+                             THEN t END,
+           missing_since = COALESCE(missing_since, t)
+     WHERE influencer_id = inf AND deleted_at IS NULL
+       AND posted_at >= (p->>'since')::timestamptz + interval '1 hour'
+       AND id NOT IN (SELECT x->>'id' FROM jsonb_array_elements(p->'posts') x);
+  END IF;
 
   RETURN jsonb_array_length(p->'posts');
 END $$;

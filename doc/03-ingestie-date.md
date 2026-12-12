@@ -22,9 +22,13 @@ Conturile analizate au `is_analyzed = true`. Numele taguite care nu se potrivesc
 | --- | --- | --- |
 | Clipul | `tools/download/dl.py` (yt-dlp, varianta 1080p) | `videos/tiktok/<handle>/<video_id>.mp4` (sau `.m4a`/`.mp3` pentru carusel foto) |
 | Metadatele | același script, `--write-info-json` | `meta/tiktok/<handle>/<video_id>.json` |
-| Transcrierea | `tools/transcribe/transcribe.py` (ElevenLabs Scribe v3) | `transcripts/tiktok/<handle>/<video_id>.json` (contractul `Transcript` din `02`) |
+| Transcrierea | `tools/transcribe/whisper_worker.py` (Whisper large-v3, pe mașinile cu GPU); `transcribe.py` (ElevenLabs Scribe v3) rămâne pentru o cheie plătită | `transcripts/tiktok/<handle>/<video_id>.json` (contractul `Transcript` din `02`) |
 | Detecții vizuale și cadre | `tools/detect/detect.py` | `detections/tiktok/<handle>/<video_id>.json`, `frames/tiktok/<handle>/<video_id>/` (contractul `VisualDetections` din `02`) |
-| Comentarii | o trecere separată cu yt-dlp `--skip-download --write-comments` (problems.md, 2), încă nerulată | `comments/tiktok/<handle>/<video_id>.json` |
+| Comentarii | `tools/stats/bulk.py` (primele 20 per postare, fără nume de utilizator), exportate cu `tools/dataset/stats_export.py` | `comments/tiktok/<handle>/<video_id>.json` |
+| Profil și istoricul lui | `tools/stats` (followeri exacți, urmăriri, total like-uri, bio), același export | `profiles/tiktok/<handle>.json` |
+| Istoricul cifrelor per postare | `tools/stats` (`bulk.py` o dată, `update.py` din oră în oră pe computebox), același export | `stats/tiktok/<handle>/<video_id>.json` |
+| Mențiuni reale, duet, etichete de reclamă, ID-ul sunetului, text scris pe clip | `tools/details/details.py` (pagina publică a clipului) | `details/tiktok/<handle>/<video_id>.json` |
+| Setul de date brut și analiza simplă | `tools/dataset/build.py` | `dataset/raw/`, `dataset/analysis/` |
 
 Fișierele brute nu se modifică niciodată; tot ce urmează se poate regenera din ele.
 
@@ -41,6 +45,45 @@ Consecințe:
 1. În descriere, `@` e urmat de obicei de **numele afișat**, nu de handle, iar numele poate avea spații. De aceea legătura se face căutând numele cunoscute (`02`, „Potrivirea identității”). Pe datele din 2026-12-12 asta dă doar 10 mențiuni între conturile din listă (5 perechi): graful din metadate e rar. Se îmbogățește cu numele rostite găsite de LLM în transcrieri (`prompts/extragere-interactiuni.md`).
 2. Colab, duet, stitch și followerii lipsesc până la o altă sursă. Am decis să nu folosim Apify (decizii.md).
 3. Sunetul comun se recunoaște după titlu și artist normalizate (`sound.key`).
+
+### Ce s-a adăugat peste metadatele yt-dlp
+
+Stare la 2026-12-12: **metadatele postărilor TikTok sunt complete** pentru cele 48 de conturi, de la 2026-09-12.
+
+| Ce | Acoperire | Sursa |
+| --- | --- | --- |
+| Clipuri și metadate yt-dlp | 7.047 din 7.048 postări listate (una nu mai are format video) | `tools/download` |
+| Profil (followeri exacți, urmăriri, total like-uri, bio, verificat) | 48 din 48 conturi | `tools/stats` |
+| Cifre per postare, cu istoric | 7.055 postări în baza de statistici; 7.046 se leagă de un clip descărcat | `tools/stats` |
+| Comentarii (primele 20) | 7.054 din 7.055 postări | `tools/stats` |
+| Mențiuni cu handle și ID de utilizator, duet, etichete de reclamă, ID-ul sunetului | 6.337 din 7.047 clipuri (rularea a fost oprită; pentru rest, mențiunile se iau din textul descrierii) | `tools/details` |
+| Mențiuni între conturile din listă | 2.045 de `@` în descrieri, din care 68 spre un cont din listă (68 de candidați de clasificat) și 380 de răspunsuri la comentarii | `tools/interactions` |
+
+Ce trebuie știut la folosire:
+
+1. Baza de statistici (`tools/stats/schema.sql`, Postgres pe computebox) este o **sursă**, nu baza aplicației. Forma de referință rămâne schema din `02` (`apps/api/src/db/schema.ts`). Legătura se face prin fișierele exportate, după `video_id` și `(platform, handle)`; ID-urile seriale din baza de statistici nu se folosesc nicăieri în afara ei. Maparea coloanelor e în `tools/dataset/README.md`.
+2. Coloana `mentions` din baza de statistici este text trunchiat din descriere (`@L’Oréal Paris` devine `L`), nu handle-uri. Handle-urile reale sunt în `details/…/mentions`. Mențiunile cu `kind: "reply"` sunt persoane private care au comentat și nu intră în graf.
+3. `is_analyzed` este `true` pentru toate conturile din baza de statistici; valoarea nu se copiază în baza aplicației.
+4. Vizionările sunt rotunjite la sute; like-urile peste 10.000 sunt și ele rotunjite la sute. `comments_total` include răspunsurile, deci nu se compară cu numărul de comentarii păstrate.
+5. `duet_of` vine din pagina clipului; în datele de acum niciun duet nu leagă două conturi din listă. Colaborarea explicită între doi influenceri se stabilește prin clasificarea relației (`02`, „InteractionCandidate”), pe candidații din `tools/interactions`; stitch-ul și colaborarea formală TikTok nu sunt extrase separat.
+6. Reîmprospătarea, postările șterse și istoricul sunt descrise mai jos, în „Reîmprospătarea cifrelor”.
+
+### Reîmprospătarea cifrelor
+
+Un singur proces pe computebox: `tools/stats/update.py --worker david-box --full-hour 2 --full-since 2026-09-12` (pornit cu `/srv/brandfit/repo-tools/stats/start-update.sh`, jurnal în `/srv/brandfit/log/run-stats-update-david-box.out`). Colegii rulează doar `bulk.py`, o dată.
+
+| Când | Ce măsoară |
+| --- | --- |
+| Din oră în oră (UTC) | Profilul fiecărui cont și postările din ultimele 7 zile |
+| O dată pe zi, la 02:00 UTC | Profilul și toate postările de la 2026-09-12, ca să aibă istoric și clipurile mai vechi de o săptămână |
+
+1. **Nimic nu se suprascrie.** Fiecare măsurare adaugă un rând în `video_snapshots` (vizionări, like-uri, comentarii, distribuiri, salvări, cu `taken_at`) și unul în `influencer_snapshots` (followeri, urmăriri, total like-uri, număr de postări). `videos.metrics` ține doar ultima valoare. Așa se vede cum s-a schimbat expunerea unui clip în timp; exportul le pune în `stats/tiktok/<handle>/<video_id>.json` (`snapshots`).
+2. **Postări șterse.** Dacă o postare din fereastra măsurată lipsește din listarea contului, primește `videos.missing_since`. Dacă lipsește și la o măsurare cu cel puțin 50 de minute mai târziu, primește `videos.deleted_at` (ștearsă sau făcută privată). Dacă reapare, ambele se golesc. `videos.last_seen_at` este ultima măsurare în care a fost văzută. Rândul și istoricul nu se șterg niciodată. O listare goală nu marchează nimic, pentru că e mai probabil o eroare.
+3. Clipurile descărcate pe care TikTok nu le mai listează se înregistrează cu `tools/stats/register_missing.py` (din metadatele `yt-dlp`, cu `deleted_at`). La 2026-12-12: una, `azteca` `7702883474121837846`.
+4. O postare listată dar fără format video (`melekminca` `7687614051567865121`) nu e ștearsă: are cifre și comentarii, doar clipul nu se poate descărca (`meta/…/<id>.skipped`).
+5. Comentariile unei postări noi se iau o singură dată, după 24 de ore online.
+6. Creșterea se calculează doar din măsurări aflate la cel puțin o oră distanță (`tools/dataset`).
+7. Procesul e pornit simplu, în fundal: nu repornește singur după un restart al computebox-ului.
 
 ## 3. Validarea unei înregistrări
 
@@ -74,7 +117,9 @@ Monitorizarea săptămânală refolosește exact pașii din această pagină, do
 ## 6. Ordinea de rulare
 
 1. `python tools/download/dl.py --worker <nume>` descarcă clipurile și metadatele, distribuit pe mașinile echipei.
-2. `tools/transcribe/transcribe.py` transcrie, cele mai noi clipuri întâi.
-3. `tools/detect/detect.py` scanează cadrele; detecțiile se etichetează (`confirmed` sau `rejected`).
-4. `pnpm --filter @brand-fit/api ingest` construiește pachetele și le încarcă în baza de date; scrie raportul de snowball.
-5. `pnpm --filter @brand-fit/api process` construiește interacțiunile, muchiile și dosarele, cronologic per influencer, doar pentru clipurile cu transcriere.
+2. `python tools/stats/bulk.py --worker <nume>` ia profilurile, cifrele și comentariile; `python tools/details/details.py --shard i/n` ia mențiunile reale, duetul și etichetele de reclamă.
+3. `tools/transcribe/whisper_worker.py` transcrie, cele mai noi clipuri întâi.
+4. `tools/detect/detect.py` scanează cadrele; detecțiile se etichetează cu `tools/label` (`confirmed` sau `rejected`).
+5. `tools/dataset/build.py` exportă baza de statistici în fișiere și construiește setul de date brut; `tools/interactions/build.py candidates` găsește mențiunile dintre conturile din listă.
+6. `pnpm --filter @brand-fit/api ingest` construiește pachetele și le încarcă în baza de date; scrie raportul de snowball.
+7. `pnpm --filter @brand-fit/api process` construiește interacțiunile, muchiile și dosarele, cronologic per influencer, doar pentru clipurile cu transcriere.

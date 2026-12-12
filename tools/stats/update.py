@@ -13,6 +13,7 @@ old, so they have had time to collect comments. Run tools/stats/bulk.py first.
 """
 from __future__ import annotations
 
+import calendar
 import random
 import time
 
@@ -24,6 +25,9 @@ if __name__ == "__main__":
     ap.add_argument("--days", type=float, default=7, help="posts of the last N days are measured")
     ap.add_argument("--comments-after", type=float, default=24, help="hours a post must be online before its comments are taken")
     ap.add_argument("--once", action="store_true", help="only the current round, then stop")
+    ap.add_argument("--full-hour", type=int, default=None,
+                    help="UTC hour of the daily full round: every post since --full-since is measured")
+    ap.add_argument("--full-since", default="2026-09-12", help="start date of the daily full round")
     a = ap.parse_args()
     box = common.start(a)
     start = lambda: int(time.time()) // 3600 * 3600  # noqa: E731  the current round
@@ -35,7 +39,12 @@ if __name__ == "__main__":
         while True:
             s = start()
             common.log(f"round {time.strftime('%Y-%m-%d %H:00 UTC', time.gmtime(s))}")
-            common.run_jobs(box, a, claims_root(s), int(s - a.days * 86400), a.comments_after)
+            full = a.full_hour is not None and time.gmtime(s).tm_hour == a.full_hour
+            since = (calendar.timegm(time.strptime(a.full_since, "%Y-%m-%d"))
+                     if full else int(s - a.days * 86400))
+            if full:
+                common.log(f"daily full round: every post since {a.full_since}")
+            common.run_jobs(box, a, claims_root(s), since, a.comments_after)
             if a.once:
                 break
             wait = s + 3600 - time.time() + random.uniform(0, 120)

@@ -39,6 +39,21 @@ Comun:
 - Revendicările sunt pe computebox, în `/srv/brandfit/stats/claims/`, ca la descărcare. Un cont abandonat 30 de minute poate fi preluat de altă mașină.
 - După 5 cereri eșuate la rând, scriptul oprește contul: TikTok probabil limitează IP-ul. Repornește mai târziu cu `--jobs 1`.
 
+## Reîmprospătarea de pe computebox, postări șterse
+
+Pe computebox rulează un singur `update.py`, cu o rundă completă pe zi:
+
+```bash
+/srv/brandfit/repo-tools/stats/start-update.sh    # update.py --worker david-box --full-hour 2 --full-since 2026-09-12
+```
+
+- Din oră în oră: profilul și postările din ultimele 7 zile. La 02:00 UTC (`--full-hour`): toate postările de la `--full-since`.
+- Fiecare măsurare adaugă rânduri în `video_snapshots` și `influencer_snapshots`; nimic nu se suprascrie.
+- O postare care lipsește din listare primește `videos.missing_since`; dacă lipsește și la o măsurare cu cel puțin 50 de minute mai târziu, primește `videos.deleted_at`. Dacă reapare, ambele se golesc. `videos.last_seen_at` este ultima măsurare în care a fost văzută.
+- `register_missing.py` adaugă în `videos`, cu `deleted_at`, clipurile descărcate pe care TikTok nu le mai listează.
+
+Cu aceste adăugiri, colegii rulează doar `bulk.py`; `update.py` rămâne pe computebox.
+
 ## Baza de date
 
 Pe computebox, baza `brandfit` (Postgres 18, doar pe `127.0.0.1`). Schema și funcțiile prin care scriu scripturile sunt în `schema.sql`; după o schimbare:

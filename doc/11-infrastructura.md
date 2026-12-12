@@ -106,6 +106,12 @@ brandfit/
   transcripts_raw/<platforma>/<handle>/<video_id>.json  răspunsul brut Scribe, cu timpi per cuvânt
   detections/<platforma>/<handle>/<video_id>.json   detecții vizuale (vezi `02`, VisualDetections)
   frames/<platforma>/<handle>/<video_id>/           cadre extrase, dacă e nevoie
+  comments/<platforma>/<handle>/<video_id>.json     comentarii, exportate din baza de statistici
+  profiles/<platforma>/<handle>.json                profilul și istoricul lui (followeri, total like-uri)
+  stats/<platforma>/<handle>/<video_id>.json        cifrele postării la fiecare măsurare
+  details/<platforma>/<handle>/<video_id>.json      mențiuni reale, duet, etichete de reclamă, ID-ul sunetului
+  dataset/raw/, dataset/analysis/                   setul de date brut și analiza (`tools/dataset`)
+  log/labels.jsonl                                  toate verdictele de etichetare, doar adăugare
   db-backups/                                       dump-uri Postgres
   tmp/                                              provizoriu; se poate șterge oricând
 ```

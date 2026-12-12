@@ -15,6 +15,15 @@ Stare la 2026-12-12, după citirea întregii documentații, a codului din `apps/
 | 19 | Aliasuri automate din numele afișat, cu excepții; coloana `aliases` în `seeds-draft.csv` (`02`, `03`) |
 | 22 | Parțial: dovezile sub 0.8 se afișează „de verificat” (`05`) |
 
+## Rezolvate în cod și date pe 2026-12-12 (David)
+
+| # | Cum |
+| --- | --- |
+| 1 | Mențiunile au handle și ID de utilizator reale din pagina clipului pentru 6.337 din 7.047 clipuri (`tools/details`); pentru rest se folosește textul descrierii. `tools/interactions` produce candidații pentru clasificarea relației: 68 de mențiuni între conturile din listă și 45 de conturi din afara listei taguite de cel puțin 2 influenceri (raportul de snowball) |
+| 2 | Comentariile sunt descărcate pentru 7.054 din 7.055 postări (`tools/stats`), exportate în `comments/…` |
+| 8 | Followerii și cifrele vin din `tools/stats`; `update.py` rulează din oră în oră pe computebox, cu o rundă completă pe zi, și adaugă măsurări în `influencer_snapshots` și `video_snapshots`; postările dispărute primesc `deleted_at` |
+| 26 | Reparat în `dl.py`: o postare care nu se poate descărca primește un marcaj `.skipped` și contul se închide; o revendicare o eliberează doar proprietarul ei |
+
 ## Rezumat
 
 | # | Problemă | Gravitate | Rol | Când |
