@@ -11,6 +11,7 @@ import { fmtCount } from "@/lib/format";
 import { DATA_MODE } from "@/lib/urql";
 import { useActivity } from "./activity/ActivityContext";
 import { ActivityPanel } from "./activity/ActivityPanel";
+import { AddInfluencerButton } from "./AddDisabled";
 import { BellIcon, CampaignIcon, CloseIcon, PeopleIcon, PlusIcon, PressIcon, SearchIcon } from "./icons";
 import { Avatar } from "./visual";
 
@@ -170,10 +171,10 @@ export function TopBar() {
           <div className="ml-auto flex items-center gap-1 md:gap-2">
             <CreatorSearch />
             <ActivityMenu />
-            <Link href="/influencer/nou" aria-label="Adaugă influencer" className="flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-wash lg:h-10 lg:w-auto lg:bg-ink lg:px-4 lg:text-sm lg:font-medium lg:text-white lg:hover:bg-ink/85">
+            <AddInfluencerButton label="Adaugă influencer" className="flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-wash lg:h-10 lg:w-auto lg:bg-ink lg:px-4 lg:text-sm lg:font-medium lg:text-white lg:hover:bg-ink/85">
               <PlusIcon className="lg:hidden" />
               <span className="hidden lg:inline">Adaugă influencer</span>
-            </Link>
+            </AddInfluencerButton>
           </div>
         </div>
       </header>

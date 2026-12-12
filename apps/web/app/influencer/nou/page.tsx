@@ -1,22 +1,22 @@
-"use client";
-
-// „Adaugă influencer”, pagină separată: contul intră în graf și primește verificarea de fond (06).
+// „Adaugă influencer” e oprit temporar: pagina spune asta în loc să arate formularul (components/AddDisabled.tsx).
 
 import Link from "next/link";
+import { ADD_DISABLED_TEXT, ADD_DISABLED_TITLE } from "@/components/AddDisabled";
 import { ArrowIcon } from "@/components/icons";
-import { AddInfluencerForm } from "@/components/influencers/AddInfluencerForm";
 
 export default function Page() {
   return (
-    <div className="mx-auto max-w-[1200px] px-4 py-6 md:px-6 md:py-8">
-      <header className="mb-6 md:mb-8">
-        <Link href="/" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink md:min-h-0">
-          <ArrowIcon width={18} height={18} className="rotate-180" /> Influenceri
+    <div className="mx-auto max-w-[640px] px-4 py-10 md:px-6 md:py-16">
+      <Link href="/" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-ink md:min-h-0">
+        <ArrowIcon width={18} height={18} className="rotate-180" /> Influenceri
+      </Link>
+      <div role="alert" className="mt-4 rounded-2xl border border-line p-6">
+        <h1 className="text-xl font-semibold text-ink">{ADD_DISABLED_TITLE}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted">{ADD_DISABLED_TEXT}</p>
+        <Link href="/" className="mt-6 inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-sm font-medium text-white hover:bg-ink/85">
+          Înapoi la influenceri
         </Link>
-        <h1 className="mt-1 text-2xl font-semibold text-ink md:mt-2 md:text-[32px] md:leading-tight">Adaugă influencer</h1>
-        <p className="mt-1 text-sm text-muted">Contul apare imediat în graf și primește o verificare de fond, separat de campanii.</p>
-      </header>
-      <AddInfluencerForm />
+      </div>
     </div>
   );
 }

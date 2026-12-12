@@ -3,7 +3,7 @@
 // Pagina principală: influencerii ca galerie de poze. Filtrul după ce s-a găsit în clipuri stă la vedere,
 // restul filtrelor sunt după butonul „Filtre”. Tabelul cu toate cifrele e la un click.
 
-import Link from "next/link";
+import { AddInfluencerButton } from "@/components/AddDisabled";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useQuery } from "urql";
@@ -215,9 +215,7 @@ function InfluencersPage() {
                 Arată toate conturile
               </button>
               {q && (
-                <Link href="/influencer/nou" className="flex h-11 items-center hover:underline">
-                  Adaugă un cont nou
-                </Link>
+                <AddInfluencerButton className="flex h-11 items-center hover:underline">Adaugă un cont nou</AddInfluencerButton>
               )}
             </div>
           </div>
