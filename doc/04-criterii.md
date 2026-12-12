@@ -53,12 +53,12 @@ Criteriile marcate „risc” pot fi folosite în `excluded` din brief și sunt 
 
 - id: brand_safety
   name: Brand safety
-  question: Apar alcool, tutun sau vape, pariuri, violență, conținut politic, droguri, conținut sexual explicit sau controverse?
+  question: Apar alcool, tutun sau vape, pariuri, violență, conținut politic, droguri, conținut sexual explicit, gesturi obscene, simboluri controversate sau religioase, ori controverse?
   type: flags
   source: llm
   default_weight: 1.0
   is_risk: true
-  flags: [alcool, tutun_vape, pariuri, violenta, continut_politic, droguri, continut_sexual, controversa]
+  flags: [alcool, tutun_vape, pariuri, violenta, continut_politic, droguri, continut_sexual, controversa, gest_obscen, simbol_controversat, simbol_religios]
 
 - id: colaborari_comerciale
   name: Colaborări comerciale

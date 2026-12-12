@@ -4,6 +4,9 @@ O linie per decizie. Cea mai nouă sus. Înainte să redeschideți o discuție, 
 
 | Data | Decizie | Motiv | Cine |
 | --- | --- | --- | --- |
+| 2026-12-12 | Flag-uri noi la `brand_safety`: `gest_obscen`, `simbol_controversat`, `simbol_religios`. Contracte noi în `02`: `Transcript` și `VisualDetections` | Semnalele vizuale (gesturi, simboluri, NSFW) nu apar în transcript; trebuie găsite în cadre și verificate înainte să devină dovadă | David |
+| 2026-12-12 | Detecțiile vizuale au stări: `candidate` → `confirmed` sau `rejected`. Doar cele `confirmed` pot fi dovadă în dosar | Un fals pozitiv despre un om real e mai grav decât o detecție ratată (vezi `problems.md`, 22) | David |
+| 2026-12-12 | Transcrierea se face cu ElevenLabs Scribe v3, pe toate clipurile, cele mai noi întâi | Cea mai bună calitate pe română dintre variantele comparate în `13` | David |
 | 2026-12-12 | Clipurile TikTok se descarcă cu `yt-dlp`, distribuit pe mașinile echipei (`tools/download/dl.py`), toate postările de la 2026-09-12, varianta 1080p; totul ajunge pe computebox în `/srv/brandfit` | Fără cost, fără conturi TikTok; varianta 1080p e singura cu audio de 64 kbps | David |
 | 2026-12-12 | Rădăcina monorepo-ului și `packages/shared` (schema GraphQL copiată din 02, `codegen.ts`, zod pentru `ParsedBrief` și `ScoreExplanation`) au fost create odată cu site-ul, pe branch-ul `frontend/ui`. Graf completează codegen-ul cu tipurile resolverelor | Site-ul avea nevoie de codegen ca să pornească | Vlad |
 | 2026-12-12 | Mock-urile site-ului execută schema GraphQL reală în browser (`apps/web/mocks`), cu formulele din plan-graf și o monitorizare simulată; conturile din mock-uri sunt fictive | Răspunsurile mock au garantat forma din 02, iar demo-ul live se poate repeta fără API | Vlad |
