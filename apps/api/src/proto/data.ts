@@ -99,6 +99,8 @@ export interface CampaignRow {
   lambda: number;
   active: boolean;
   created_at: string;
+  /** Influencerii scoși de un om din această campanie: nu se scorează și nu apar în clasament sau în echipă. */
+  excluded_influencers?: number[];
 }
 
 export interface ScoreRow {

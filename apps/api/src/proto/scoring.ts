@@ -106,7 +106,8 @@ function explanationText(
 
 /** Recalculează și salvează scorurile unei campanii (campaign_scores). */
 export function scoreCampaign(c: CampaignRow): ScoreRow[] {
-  const analyzed = db.influencers.filter((i) => i.is_analyzed);
+  const excluded = new Set(c.excluded_influencers ?? []);
+  const analyzed = db.influencers.filter((i) => i.is_analyzed && !excluded.has(i.id));
   const risks = new Map(analyzed.map((i) => [i.id, riskOf(c, i.id)]));
   const rows: ScoreRow[] = analyzed.map((inf) => {
     const unverified: string[] = [];

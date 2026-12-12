@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { cache } from "react";
 import { CampaignDetailDocument } from "@/gql/graphql";
 import { TEAM_SIZE } from "@/components/campaigns/risk";
@@ -20,8 +21,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function Page({ params }: Props) {
   const { id } = await params;
+  const d = await detail(id);
+  // o campanie ștearsă (sau un id greșit) e o pagină care nu există, nu un mesaj pe o pagină goală
+  if (d && !d.campaign) notFound();
   return (
-    <Seed data={await seedOf([req(CampaignDetailDocument, { id, k: TEAM_SIZE }, await detail(id))])}>
+    <Seed data={await seedOf([req(CampaignDetailDocument, { id, k: TEAM_SIZE }, d)])}>
       <View />
     </Seed>
   );
