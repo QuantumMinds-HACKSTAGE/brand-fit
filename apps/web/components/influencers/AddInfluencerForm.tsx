@@ -1,13 +1,14 @@
 "use client";
 
-// „Adaugă influencer”: contul intră în coadă pentru descărcare și analiză, iar brief-ul de urmărire
-// devine criterii urmărite, câte unul per întrebare (02, „Adăugarea unui influencer”; 14).
+// „Adaugă influencer” are două efecte (02, „Adăugarea unui influencer”; 04, „Verificarea de fond”):
+// contul apare imediat în graf (nod „în coadă”) și primește o verificare de fond: semnalele standard plus
+// întrebările din brief-ul de urmărire, căutate în clipuri și descrise în limbaj natural. Fără legătură cu campaniile.
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { useMutation } from "urql";
-import { AddInfluencerDocument, type AddInfluencerMutation, type Platform } from "@/gql/graphql";
+import { useMutation, useQuery } from "urql";
+import { AddInfluencerDocument, BackgroundFlagsDocument, type AddInfluencerMutation, type Platform } from "@/gql/graphql";
 import { PLATFORM_LABEL, parseAccount, splitBrief } from "@/lib/format";
 import { Button, ErrorBox, Hint } from "../ui";
 
@@ -31,6 +32,8 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
   const [brief, setBrief] = useState("");
   const [dropped, setDropped] = useState<Set<string>>(new Set());
   const [state, add] = useMutation(AddInfluencerDocument);
+  const [{ data: flagsData }] = useQuery({ query: BackgroundFlagsDocument });
+  const flags = flagsData?.backgroundFlags ?? [];
   const [result, setResult] = useState<AddInfluencerMutation["addInfluencer"] | null>(null);
 
   const parsed = parseAccount(account);
@@ -71,6 +74,17 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
 
   return (
     <form onSubmit={submit} className="space-y-4">
+      <ol className="space-y-1 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-600">
+        <li>
+          <span className="font-semibold text-slate-800">1. Graf.</span> Contul apare imediat ca nod „în coadă”; legăturile cu ceilalți se completează
+          pe măsură ce clipurile sunt procesate.
+        </li>
+        <li>
+          <span className="font-semibold text-slate-800">2. Verificare de fond.</span> Se caută în clipuri semnalele standard și întrebările din „Ce urmărim”,
+          iar rezultatul e descris în limbaj natural, cu clipurile sursă. Nu ține de nicio campanie.
+        </li>
+      </ol>
+
       <div>
         <label htmlFor="inf-account" className={label}>
           Cont
@@ -144,10 +158,26 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
         </p>
       </div>
 
+      {flags.length > 0 && (
+        <div>
+          <h3 className={label}>
+            Semnale verificate mereu
+            <Hint text="Lista standard a verificării de fond (04). Se caută la orice cont adăugat, indiferent de brief." />
+          </h3>
+          <ul className="flex flex-wrap gap-1">
+            {flags.map((f) => (
+              <li key={f.key} title={f.question} className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs text-slate-600">
+                {f.label}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {questions.length > 0 && (
         <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Criterii urmărite ({kept.length} din {questions.length})
+            Întrebări din brief, adăugate la verificare ({kept.length} din {questions.length})
           </h3>
           <ol className="space-y-1">
             {questions.map((q, i) => {
@@ -182,9 +212,9 @@ export function AddInfluencerForm({ onAdded }: { onAdded?: () => void }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" loading={state.fetching} disabled={!handleOk}>
-          Adaugă și pune în coadă
+          Adaugă în graf și verifică
         </Button>
-        <span className="text-xs text-slate-500">Clipurile se descarcă și se procesează în fundal; dosarul apare după procesare.</span>
+        <span className="text-xs text-slate-500">Clipurile se descarcă și se procesează în fundal; verificarea și dosarul apar după procesare.</span>
       </div>
 
       {result && (

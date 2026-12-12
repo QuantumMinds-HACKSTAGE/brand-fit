@@ -187,6 +187,9 @@ function InfluencersPage() {
                   <th className="px-3 py-2 text-right font-medium" title="Criterii urmărite pentru acest cont">
                     Urmărite
                   </th>
+                  <th className="px-3 py-2 text-left font-medium" title="Verificarea de fond: semnale găsite în clipuri (standard și din brief)">
+                    Verificare
+                  </th>
                   {th("alerts", "Alerte", "Alerte necitite")}
                   {th("updated", "Actualizat")}
                 </tr>
@@ -240,6 +243,9 @@ function InfluencersPage() {
                         )}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.customCriteria.length || <span className="text-slate-300">0</span>}</td>
+                      <td className="px-3 py-2">
+                        <CheckCell r={r} />
+                      </td>
                       <td className="px-3 py-2 text-right">
                         {r.alerts.length > 0 ? (
                           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${severe ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}`}>{r.alerts.length}</span>
@@ -253,7 +259,7 @@ function InfluencersPage() {
                 })}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={11} className="px-3 py-8 text-center text-sm text-slate-500">
+                    <td colSpan={12} className="px-3 py-8 text-center text-sm text-slate-500">
                       Niciun influencer pentru filtrele alese.
                     </td>
                   </tr>
@@ -272,5 +278,25 @@ function InfluencersPage() {
         <AddInfluencerForm onAdded={() => refetch({ requestPolicy: "network-only" })} />
       </Card>
     </div>
+  );
+}
+
+// Coloana „Verificare”: câte semnale a găsit verificarea de fond; detaliile sunt pe pagina contului
+function CheckCell({ r }: { r: Row }) {
+  const c = r.backgroundCheck;
+  if (c.status === "PENDING") return r.tracked ? <span className="text-xs text-slate-500">în așteptare</span> : <span className="text-slate-300">–</span>;
+  const hits = c.items.filter((i) => i.search && i.search.status !== "DECLINED" && i.search.matches.length > 0);
+  if (!hits.length) return <span className="text-xs text-emerald-700">nimic găsit</span>;
+  return (
+    <span title={hits.map((h) => h.label).join(", ")} className="text-xs">
+      <span className="rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-800">{hits.length}</span>{" "}
+      <span className="text-slate-600">
+        {hits
+          .slice(0, 2)
+          .map((h) => (h.source === "brief" ? "brief" : h.label.toLowerCase()))
+          .join(", ")}
+        {hits.length > 2 && "…"}
+      </span>
+    </span>
   );
 }

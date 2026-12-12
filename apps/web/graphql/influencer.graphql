@@ -62,3 +62,20 @@ mutation AddCustomCriterion($influencerId: ID!, $question: String!) {
 mutation RemoveCustomCriterion($id: ID!) {
   removeCustomCriterion(id: $id)
 }
+
+# Verificarea de fond (04): semnalele standard și întrebările din brief, independentă de campanii
+fragment BackgroundCheckFields on BackgroundCheck {
+  status checkedAt clipsSearched summary
+  items { key label source confidence search { ...ClipSearchFields } }
+}
+
+query BackgroundCheck($id: ID!) {
+  influencer(id: $id) {
+    id handle isAnalyzed
+    backgroundCheck { ...BackgroundCheckFields }
+  }
+}
+
+mutation RunBackgroundCheck($influencerId: ID!) {
+  runBackgroundCheck(influencerId: $influencerId) { ...BackgroundCheckFields }
+}

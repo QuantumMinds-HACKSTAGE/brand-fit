@@ -12,6 +12,8 @@ export interface GraphNodeData {
   handle: string;
   inRoster: boolean;
   isAnalyzed: boolean;
+  /** adăugat din site și urmărit; neanalizat încă înseamnă „în coadă” */
+  tracked?: boolean;
   followers?: number | null;
   score?: number | null;
   risk?: number | null;
@@ -68,6 +70,7 @@ const STYLE = [
     },
   },
   { selector: "node[?external]", style: { "border-style": "dashed", "border-color": "#9ca3af", color: "#94a3b8" } },
+  { selector: "node[?queued]", style: { "border-style": "dotted", "border-width": 3, "border-color": "#0284c7", "background-color": "#e0f2fe", color: "#0369a1" } },
   { selector: "node[?risky]", style: { "border-width": 4, "border-color": "#e11d48" } },
   { selector: "node[?alerts]", style: { "underlay-color": "#f59e0b", "underlay-opacity": 0.35, "underlay-padding": 7, "underlay-shape": "ellipse" } },
   { selector: "node.team", style: { "border-width": 5, "border-color": "#f59e0b" } },
@@ -84,13 +87,16 @@ const STYLE = [
 function nodeData(n: GraphNodeData, hasCampaign: boolean) {
   const size = n.followers ? Math.max(16, Math.min(64, 16 + (Math.log10(n.followers) - 4) * 14)) : 14;
   const color = !n.isAnalyzed ? "#e5e7eb" : hasCampaign ? scoreColor(n.score) : "#64748b";
-  const label = `${n.unreadAlerts > 0 ? `⚠${n.unreadAlerts} ` : ""}${n.handle}${n.isAnalyzed ? "" : "\n(neanalizat)"}`;
+  const queued = !n.isAnalyzed && !!n.tracked;
+  const suffix = n.isAnalyzed ? "" : queued ? "\n(în coadă)" : "\n(neanalizat)";
+  const label = `${n.unreadAlerts > 0 ? `⚠${n.unreadAlerts} ` : ""}${n.handle}${suffix}`;
   return {
     id: n.id,
     label,
     color,
     size,
-    external: !n.isAnalyzed,
+    external: !n.isAnalyzed && !queued,
+    queued,
     risky: hasCampaign && (n.risk ?? 0) >= RISK_THRESHOLD,
     alerts: n.unreadAlerts > 0,
   };

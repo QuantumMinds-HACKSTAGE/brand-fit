@@ -147,6 +147,31 @@ Detectorul vizual (`02`, VisualDetections) etichetează ce se vede în cadre cu 
 
 `logo_brand` servește criteriului `colaborari_comerciale`, cu numele mărcii în `label`. `simbol_religios` și `continut_politic` spun ce apare în clip, nu ce crede omul.
 
+## Verificarea de fond
+
+La adăugarea unui influencer (și apoi după fiecare clip nou), sistemul face o verificare de fond, independentă de campanii: caută în clipuri semnalele de mai jos și întrebările din brief-ul de urmărire, cu mecanismul din `14`, și le descrie în limbaj natural. Rezultatul nu intră în dosar și nici în scor; scorul unei campanii folosește doar condițiile excluse de brandul ei.
+
+| Cheie | Etichetă | Întrebarea căutată |
+| --- | --- | --- |
+| alcool | Alcool | Apare alcool în clipuri? |
+| tutun_vape | Tutun sau vape | Apar tutun sau vape în clipuri? |
+| pariuri | Pariuri | Apar pariuri sau case de pariuri în clipuri? |
+| droguri | Droguri | Apar droguri în clipuri? |
+| violenta | Violență | Apare violență în clipuri? |
+| continut_sexual | Conținut sexual explicit | Apare conținut sexual explicit în clipuri? |
+| continut_politic | Subiecte politice | Apar subiecte politice în clipuri? |
+| controversa | Controverse | Apar controverse sau scandaluri în jurul clipurilor? |
+| gest_obscen | Gesturi obscene | Apar gesturi obscene în clipuri? |
+| simbol_controversat | Simboluri controversate | Apar simboluri controversate sau ofensatoare în clipuri? |
+
+`simbol_religios` și `logo_brand` nu sunt semnale de verificare: primul ar transforma o credință în „flag”, al doilea ține de `colaborari_comerciale`. Lista stă în `apps/api/src/config/background.yaml`, ca și criteriile.
+
+Reguli de afișare, aceleași ca în dosar și în căutare:
+
+1. Fiecare semnal găsit are clipurile, citatele și tipul dovezii; sub certitudinea 0.8 se arată „de verificat”.
+2. Un semnal negăsit se afișează „Nu sunt informații despre „X” în n clipuri analizate”: negăsit, nu sigur.
+3. Rezumatul în limbaj natural (3–6 propoziții) îl scrie LLM-ul doar din rezultatele calculate; cifrele vin din cod și nu atribuie convingeri persoanei.
+
 ## Ce nu devine criteriu
 
 Nu adăugăm criterii care deduc lucruri despre persoană: religie, orientare sexuală, sănătate, convingeri politice, etnie, vârstă exactă. „Conținut politic prezent în clipuri” este acceptabil, „are convingeri de dreapta” nu este.

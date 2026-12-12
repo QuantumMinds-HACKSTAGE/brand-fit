@@ -1,7 +1,7 @@
 # Graful unei campanii (02-contracte-api-si-date.md). Față de 02: graful se deschide doar dintr-o campanie.
 query GraphPage($campaignId: ID) {
   graph(minWeight: 0.1, campaignId: $campaignId) {
-    nodes { id handle platform inRoster isAnalyzed followers score risk unreadAlerts }
+    nodes { id handle platform inRoster isAnalyzed tracked followers score risk unreadAlerts }
     edges { source target weight affinity penalizing }
   }
   campaigns(active: true) { id name }

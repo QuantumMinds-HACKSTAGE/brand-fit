@@ -10,8 +10,8 @@ Utilizatorii sunt profesioniști (brand partnerships), deci ecranele arată toat
 
 | Ecran | Rută | Operații GraphQL | Ce arată |
 | --- | --- | --- | --- |
-| Influenceri | `/` | `influencers`, `addInfluencer` | Tabelul conturilor (stare, followeri, clipuri procesate, views, ER, anomalii, acoperirea dosarului, criterii urmărite, alerte), cu filtre și sortare; secțiunea „Adaugă influencer” |
-| Dosar influencer | `/influencer/[id]` | `InfluencerPage`, `refreshInfluencer`, `searchClips`, `addCustomCriterion` | Brief-ul de urmărire și criteriile urmărite, profilul pe propoziții, secțiunile pe criterii cu dovezi, scorul pentru o campanie, metricile, vecinii. Pentru un cont în coadă: etapele analizei |
+| Influenceri | `/` | `influencers`, `addInfluencer`, `backgroundFlags` | Tabelul conturilor (stare, followeri, clipuri procesate, views, ER, anomalii, acoperirea dosarului, criterii urmărite, semnalele găsite de verificarea de fond, alerte), cu filtre și sortare; secțiunea „Adaugă influencer” |
+| Dosar influencer | `/influencer/[id]` | `InfluencerPage`, `BackgroundCheck`, `runBackgroundCheck`, `refreshInfluencer`, `searchClips`, `addCustomCriterion` | Verificarea de fond, brief-ul de urmărire și criteriile urmărite, profilul pe propoziții, secțiunile pe criterii cu dovezi, scorul pentru o campanie, metricile, vecinii. Pentru un cont în coadă: etapele analizei |
 | Campanii | `/campaigns` | `campaigns`, `createCampaign` | Lista și formularul de brief nou |
 | Brief și clasament | `/campaigns/[id]` | `campaign { scores team }`, `updateCampaignParsed`, `scoreCampaign`, `setCampaignActive` | Brief-ul parsat editabil, condițiile excluse și la cine au fost găsite, echipa propusă, clasamentul cu fit, risc, penalizare și scor |
 | Graful campaniei | `/campaigns/[id]/graf` | `GraphPage`, `CampaignPanel`, `scoreCampaign` | Graful colorat după scorul campaniei, clasamentul alături, filtrul „doar candidații și vecinii lor” |
@@ -20,6 +20,11 @@ Utilizatorii sunt profesioniști (brand partnerships), deci ecranele arată toat
 Graful nu are pagină proprie: se deschide doar dintr-o campanie, pentru că fără scor și fără condiții excluse nu are ce arăta (culoarea, conturul roșu și muchiile care penalizează țin toate de campanie).
 
 ## Adaugă influencer
+
+Adăugarea are două efecte, separate de campanii:
+
+1. **Graf.** Contul apare imediat ca nod „în coadă” (contur punctat albastru), iar legăturile lui se completează pe măsură ce clipurile sunt procesate.
+2. **Verificare de fond** (`04`, „Verificarea de fond”). Se caută în clipuri semnalele standard (`backgroundFlags`) și întrebările din brief-ul de urmărire. Rezultatul e descris în limbaj natural, într-un rezumat de 3–6 propoziții, plus un tabel pe semnale: găsit sau negăsit, n/N clipuri, încrederea și „de verificat” sub 0.8. Se pot deschide citatele, cu tipul dovezii și link spre clip. Cât timp contul e în coadă, cardul arată `PENDING` și lista a ce se va căuta. Butonul „Rulează din nou” apelează `runBackgroundCheck`. Verificarea nu schimbă niciun scor.
 
 Formularul de pe `/` cere platforma, handle-ul sau link-ul profilului (din link se recunoaște și platforma), numele afișat opțional, „în roster” și brief-ul de urmărire: ce vrea echipa să afle despre cont. Site-ul împarte brief-ul în întrebări, câte una pe rând, și le arată înainte de trimitere; omul poate scoate oricare. Fiecare întrebare păstrată devine un criteriu urmărit (`14`). Întrebările refuzate de plan se afișează cu motivul. Detaliile mutației sunt în `02`, „Adăugarea unui influencer”.
 
@@ -40,6 +45,7 @@ Panouri care se deschid peste graf, fără schimbarea paginii:
 | Conturul nodului | Roșu dacă `risk ≥ 0.3`, adică o condiție exclusă din brief a fost găsită în clipuri |
 | Mărimea nodului | Logaritmul numărului de followeri |
 | Nod extern | Gri deschis, fără scor, etichetă „neanalizat” |
+| Nod adăugat, în coadă | Albastru deschis, contur punctat, etichetă „în coadă” |
 | Grosimea muchiei | `weight` |
 | Muchie roșie | `penalizing = true` pentru campania selectată |
 | Muchie punctată | Doar afinitate (sunet sau brand comun), fără apropiere |
