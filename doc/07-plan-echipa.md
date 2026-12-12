@@ -49,4 +49,4 @@ La fiecare punct de integrare: 10 minute, toți, merge pe `main`, se rulează fl
 
 ## Ce taiem dacă rămânem în urmă
 
-În această ordine: echipa propusă, al doilea hop în graf, raportul săptămânal, interacțiunile extrase de LLM (rămân doar cele din metadate), monitorizarea (revenim la butonul „Procesează clip nou”), momentul live (înlocuit cu un diff precalculat), metricile de creștere.
+În această ordine: echipa propusă, al doilea hop în graf, raportul săptămânal, clasificarea relației cu LLM (tagurile din descriere intră direct ca mențiuni, cu riscul ca un clip de conflict să devină muchie), monitorizarea (revenim la butonul „Procesează clip nou”), momentul live (înlocuit cu un diff precalculat), metricile de creștere.

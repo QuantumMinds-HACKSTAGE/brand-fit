@@ -30,13 +30,25 @@ Regula „Nu sunt informații despre X” se aplică la afișare: orice dossier\
 
 ## Extragerea interacțiunilor din clipuri
 
-Fiecare clip produce zero sau mai multe interacțiuni, din două surse: metadate (deterministe, fără LLM) și conținut (LLM pe transcript, caption și frame-uri). Metadatele au prioritate, pentru că nu pot fi halucinate.
+Fiecare clip produce zero sau mai multe interacțiuni, în doi pași:
+
+1. **Candidații, în cod, fără LLM.** Mențiunile cu handle real de pe pagina clipului (`tools/details`, câmpul `mentions` cu `kind = mention`), plus numele cunoscute găsite în descriere (`@Nume`) și în transcriere, prin potrivire exactă (`02`, „Potrivirea identității”). Mențiunile cu `kind = reply` sunt răspunsuri la comentariile unor persoane private și nu devin candidați.
+2. **Relația, cu LLM.** Pentru fiecare candidat, modelul citește descrierea, transcrierea, comentariile și detecțiile confirmate și spune dacă clipul arată o colaborare, o mențiune, un conflict sau nu se poate spune (`02`, „InteractionCandidate”; `prompts/extragere-interactiuni.md`).
+
+| Relație găsită | Tip interacțiune | Intră în muchie |
+| --- | --- | --- |
+| Colaborare: persoana participă la clip | co\_appearance | da |
+| Mențiune pozitivă sau neutră, fără participare | mention | da |
+| Conflict: critică, reacție negativă, ceartă publică | nu se salvează | **nu** |
+| Neclar | mention, doar dacă persoana e taguită cu `@` în descriere | doar ca mențiune |
+
+Pe cei în conflict nu îi legăm: o muchie înseamnă apropiere, iar riscul se propagă pe muchii. N-ar fi corect ca X să fie penalizat pentru că l-a criticat pe Y. Un clip de conflict nu șterge însă interacțiunile din alte clipuri ale aceleiași perechi.
+
+Ce rămâne din metadate, fără LLM:
 
 | Tip interacțiune | Cum se detectează | Sursă |
 | --- | --- | --- |
-| co\_appearance | Postare colab (TikTok/IG collab), sau tag în caption confirmat de LLM că persoana apare în clip | Metadate + LLM |
-| duet\_stitch | Câmpurile de duet/stitch/remix din scraper | Metadate |
-| mention | @handle în caption sau nume rostit în transcript, potrivit cu un influencer cunoscut | Metadate + LLM |
+| duet\_stitch | `duet_of` de pe pagina clipului (`tools/details`), potrivit cu un influencer cunoscut | Metadate |
 | shared\_sound | Același sound\_id folosit de amândoi | Metadate |
 | shared\_brand | Același brand promovat (din dosar, criteriul Colaborări comerciale) | Dosar |
 
@@ -132,7 +144,7 @@ Orele sunt relative la start. Rolurile se pot cumula dacă echipa e mică: Date 
 | Risc | Fallback |
 | --- | --- |
 | Graful iese prea rar, puține muchii | Snowball pe tag-uri încă o iterație; afișăm și muchiile de afinitate (sunet, brand) |
-| LLM-ul extrage interacțiuni greșite | Muchiile se construiesc întâi doar din metadate; LLM-ul doar le confirmă |
+| LLM-ul clasifică greșit relația (de exemplu o glumă între prieteni ca un conflict) | Citat obligatoriu, la ezitare varianta mai slabă, măsurare pe setul etichetat (`08`). Un candidat clasificat greșit se poate corecta de mână, iar muchia se recalculează |
 | Internet slab la locație | Toate ecranele au răspunsuri cache-uite; clipul live e preprocesat, doar scorarea rulează live |
 | Penalizări care par nedrepte pentru artiști Global Records | Prag pe w și risk, decay, și explicație cu clipuri la fiecare penalizare |
 | Lipsă de timp | Se taie în ordine: echipa propusă, al doilea hop, update incremental live |

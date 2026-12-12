@@ -383,12 +383,30 @@ Descrierea detaliată a influencerului, 6–10 propoziții grupate pe teme, rege
 {
   "video_id": "7301234567890",
   "interactions": [
-    {"name_or_handle": "alt.creator", "type": "co_appearance", "evidence": "îl prezintă pe nume la secunda 4 și apare în cadru"}
+    {"name_or_handle": "alt.creator", "relation": "co_appearance", "evidence": "transcript: „azi am invitat-o pe Ana, hai să facem provocarea” (sec. 2)"},
+    {"name_or_handle": "alt.creator2", "relation": "conflict", "evidence": "transcript: „am văzut ce a zis X despre mine și nu e ok” (sec. 15)"}
   ]
 }
 ```
 
 Graful acceptă un candidat doar dacă `name_or_handle` se potrivește cu un influencer analizat, după regulile de mai jos.
+
+Clasificarea relației (`prompts/extragere-interactiuni.md`): codul găsește întâi candidații (mențiunile cu handle real din `tools/details`, cu `kind = mention`, și numele cunoscute din descriere și transcriere, după potrivirea identității de mai jos), apoi LLM-ul spune, pentru fiecare candidat, ce fel de relație arată clipul. Mențiunile cu `kind = reply` (răspuns la comentariul unei persoane private) nu devin candidați.
+
+| `relation` | Când | Ce se salvează în `interactions` |
+| --- | --- | --- |
+| `co_appearance` | Persoana participă la clip: vorbește, e prezentată, colaborează cu creatorul | O interacțiune `co_appearance` |
+| `mention` | Persoana e pomenită sau taguită pozitiv ori neutru (shout-out, mulțumire, recomandare), fără să participe | O interacțiune `mention` |
+| `conflict` | Rivalitate: critică, reacție negativă, ceartă publică între cei doi | Nimic. Un clip de conflict nu contribuie la muchie |
+| `neclar` | Din text nu se poate spune | O interacțiune `mention` doar dacă persoana e taguită cu `@` în descriere; altfel nimic |
+
+Regulile:
+
+1. Fiecare clasificare are `evidence`, un citat exact din descriere, transcriere sau comentarii. Fără citat, candidatul se ignoră.
+2. La ezitare, modelul alege varianta mai slabă (`neclar` în loc de `conflict` sau `co_appearance`). A marca greșit un conflict între doi oameni reali e mai grav decât a-l rata.
+3. Un clip de conflict nu șterge interacțiunile din alte clipuri: dacă doi influenceri apar împreună într-un clip și se critică în altul, muchia vine doar din primul.
+4. Clasificarea descrie clipul, nu oamenii: „în clip, X critică un clip al lui Y”, nu „X și Y sunt rivali”.
+5. Clipurile fără niciun nume cunoscut nu ajung la LLM, deci volumul e mic.
 
 ### Potrivirea identității (metadate și LLM → graf)
 
@@ -404,7 +422,8 @@ Un nume (din `mentions`, dintr-un `@Nume` din descriere sau dintr-un `Interactio
 2. Un nume care se potrivește cu mai mulți influenceri nu se leagă de niciunul; se notează în `ingest_rejects` cu motivul `ambiguous_name`.
 3. Auto-mențiunile (influencerul își pomenește propriul nume) se ignoră.
 4. Numele care nu se potrivesc nu devin noduri. Ele intră în raportul de snowball: numele taguite de cel puțin 2 conturi analizate diferite, din care echipa alege ce conturi adaugă la descărcare (03).
-5. Interacțiunile din metadate se pot regenera oricând din `videos`, de exemplu după ce un om confirmă un alias: se șterg cele cu `source = metadata` și se recalculează, apoi se recalculează muchiile.
+5. Interacțiunile se pot regenera oricând din `videos`, de exemplu după ce un om confirmă un alias: se recalculează candidații, se clasifică doar candidații noi (cei deja clasificați își păstrează relația), apoi se recalculează muchiile.
+6. Un `@Nume` din descriere sau un nume rostit nu creează singur o interacțiune: e doar un candidat pentru clasificarea relației de mai sus. Așa, un tag dintr-un clip de conflict nu ajunge în graf.
 
 ### ParsedBrief (LLM → scorare)
 

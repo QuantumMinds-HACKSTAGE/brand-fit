@@ -1,0 +1,1 @@
+python tools/stats/bulk.py --worker iosif
