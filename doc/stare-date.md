@@ -6,20 +6,22 @@ Ultima actualizare: 2026-12-13 01:00 (ora României).
 
 | Ce | Cât | Unde |
 | --- | --- | --- |
-| Clipuri TikTok descărcate | 7.047 (48 de conturi, de la 2026-09-12) | `videos/`, `meta/` |
-| Transcrieri | 7.047 din 7.047 (complet) | `transcripts/` |
-| Comentarii, cifre, profiluri | 100% | `comments/`, `stats/`, `profiles/`, baza `brandfit` |
-| Detalii din pagina clipului (mențiuni reale, etichete de reclamă, text pe clip) | 100% | `details/` |
-| Detecții vizuale, scanare | 6.719 din 6.719 clipuri video (328 sunt postări foto); 781 de clipuri au cel puțin un candidat | `detections/` |
-| Detecții vizuale, evaluate | 588 de candidați: 236 confirmați, 352 respinși (logo-uri 206 confirmate din 336, toate evaluate; simboluri religioase 15 din 26; alcool 12 din 60; pariuri 1, conținut politic 1, simbol controversat 1). Neevaluați: 594 (alcool 137, restul în categorii fără nicio confirmare până acum). Descrierile spun doar ce e în cadru, nu ceva despre persoană | `detections/`, `log/labels.jsonl` |
+| Clipuri TikTok descărcate | 8.637 postări din 97 de conturi (alte 4 conturi din listă, `alexmontrey`, `nebunulajokuri77777`, `petrestefan_11` și `simutteo`, nu au nicio postare în ultimele două săptămâni, deci nu au clipuri). 48 de conturi de la 2026-09-12, restul din ultimele două săptămâni. 8.287 video, 350 postări foto cu sunet. Descărcarea s-a încheiat | `videos/`, `meta/` |
+| Transcrieri | 8.637 din 8.637 (complet); 6.941 au vorbire, 1.696 sunt doar muzică sau zgomot | `transcripts/` |
+| Comentarii, cifre, profiluri | cifre pentru 8.545 postări (restul intră la următoarea rundă orară), comentarii pentru 8.480, profiluri pentru toate conturile | `comments/`, `stats/`, `profiles/`, baza `brandfit` |
+| Detalii din pagina clipului (mențiuni reale, etichete de reclamă, text pe clip) | 8.637 din 8.637 | `details/` |
+| Detecții vizuale, scanare | 8.287 din 8.287 clipuri video (complet); 1.763 de candidați | `detections/` |
+| Detecții vizuale, evaluate | toți cei 1.763 de candidați v1 au verdict: 416 confirmați, 1.347 respinși, 0 neevaluați. Confirmați: logo-uri 249, simboluri religioase 98, alcool 51, gest obscen 8, tutun 4, violență 2 (cadre de film), conținut politic 2, pariuri 1, simbol controversat 1; conținut sexual 0 din 227, droguri 0 din 127. Descrierile spun doar ce e în cadru, nu ceva despre persoană. Candidații noi de la `tools/detect3` se adaugă separat | `detections/`, `log/labels.jsonl` |
 | Dreptunghiuri pe detecții | 1292 din 1753 detecții au `box` (336 confirmate); exact pe textul brandului, aproximativ în rest; `03`, „Dreptunghiul unei detecții” | `detections/` |
-| Momente din vorbire (limbaj, alcool, tutun, pariuri, politică) | 1.044 de marcaje cu secunda din clip, în 662 de clipuri; potriviri de cuvinte, neverificate | `speech_flags/`, `dataset/analysis/speech_flags.jsonl` |
-| Mențiuni și colaborări între conturi | 68 de interacțiuni (6 co-apariții, 62 mențiuni), 14 perechi | baza `brandfit`: `interactions`, `influencer_links` |
-| Set de date brut și analiză | 4.809 transcrieri în 40 de teme, 145 de clipuri atipice, embeddings | `dataset/raw/`, `dataset/analysis/` (`summary.md`) |
-| Baza aplicației, după schema din `02` | influencers 48, videos 7.047, criteria 12, influencer_snapshots 193, interactions 941, edges 164, dossier_entries 405; restul tabelelor sunt goale | baza `brandfit_app`, `dataset/app/tables/*.jsonl`, `dataset/app/brandfit_app.sql.gz` |
-| `VideoPackage` per clip | 7.047 | `packages/tiktok/<handle>/<video_id>.json` |
+| Momente din vorbire (limbaj, alcool, tutun, pariuri, politică) | 1.209 marcaje cu secunda din clip, în 774 de clipuri (limbaj 734, alcool 216, politică 156, tutun 66, pariuri 37); potriviri de cuvinte, neverificate | `speech_flags/`, `dataset/analysis/speech_flags.jsonl` |
+| Mențiuni și colaborări între conturi | 68 de interacțiuni (6 co-apariții, 62 mențiuni), 12 muchii. Sunetul comun nu mai creează legături (`decizii.md`, 2026-12-12) | baza `brandfit`: `interactions`, `influencer_links` |
+| Set de date brut și analiză | 6.079 transcrieri (cel puțin 15 cuvinte) în 40 de teme, embeddings, trăsături per clip | `dataset/raw/`, `dataset/analysis/` (`summary.md`) |
+| Baza aplicației, după schema din `02` | influencers 101, videos 8.637, criteria 12, influencer_snapshots 787, interactions 68, edges 12, dossier_entries 976; restul tabelelor sunt goale; `build.py check` trece | baza `brandfit_app`, `dataset/app/tables/*.jsonl`, `dataset/app/brandfit_app.sql.gz` |
+| `VideoPackage` per clip | 8.637 | `packages/tiktok/<handle>/<video_id>.json` |
 | Dovezi de dosar per clip (etichetare cu agenți) | 8637 clipuri din 97 conturi, cele mai noi întâi; 24456 fapte în forma `DossierFact` a prototipului, fiecare cu citat exact | `dossier_diffs/tiktok/<handle>/<video_id>.json`, `dossier_diffs/dossiers.json` |
 | Fișe de clip (branduri, persoane taguite, teme excluse de obicei, cu citat) | 8637 clipuri | `clip_cards/tiktok/<handle>/<video_id>.json` |
+
+Cum au fost făcute dovezile de dosar: 6.899 de clipuri citite de agenți (`model` = `claude-haiku-5-5` sau `claude-fable-5-2`), 1.738 de clipuri prin calea ieftină, fără agent (`model` = `cheap-rules-v1`, reguli și clasificatoare; nu scrie teme de risc, deci lipsa temelor acolo nu înseamnă „verificat”). Clipurile de verificat de un om sunt în `de-verificat-de-om.md`; capcanele, în `capcane-detector-vizual.md`.
 
 Demo-ul arată doar detecțiile cu `status = confirmed` (`03`, „Starea unei detecții vizuale”).
 
