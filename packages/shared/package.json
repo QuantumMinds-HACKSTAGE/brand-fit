@@ -1,0 +1,25 @@
+{
+  "name": "@brand-fit/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./graphql/schema.graphql": "./graphql/schema.graphql"
+  },
+  "scripts": {
+    "codegen": "graphql-codegen --config codegen.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/client-preset": "^7.0.1",
+    "@graphql-codegen/introspection": "^7.0.0",
+    "@types/node": "^26.6.12",
+    "graphql": "^17.1.0",
+    "typescript": "^7.0.2"
+  }
+}

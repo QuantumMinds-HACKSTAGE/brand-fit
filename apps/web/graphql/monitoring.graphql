@@ -1,0 +1,43 @@
+# Panoul „Activitate” (02-contracte-api-si-date.md)
+subscription Activity {
+  monitoringEvents {
+    __typename
+    ... on RunStarted { run { id trigger } accountsTotal }
+    ... on RunProgress { runId accountsChecked newVideos }
+    ... on AlertCreated {
+      alert {
+        id type severity title details createdAt readAt
+        influencer { id handle }
+        videos { id url }
+      }
+    }
+    ... on ScoreChange { campaignId influencerId before after }
+    ... on RunFinished { run { id status newVideos alertsCreated } }
+  }
+}
+
+query RecentAlerts {
+  alerts(limit: 30) {
+    id type severity title details createdAt readAt
+    influencer { id handle }
+    videos { id url }
+  }
+}
+
+mutation MarkAlertRead($id: ID!) {
+  markAlertRead(id: $id) { id readAt }
+}
+
+query MonitoringPage {
+  monitoringRuns(limit: 20) {
+    id trigger status startedAt finishedAt accountsChecked newVideos alertsCreated errors
+  }
+}
+
+query MonitoringRunReport($id: ID!) {
+  monitoringRun(id: $id) { id status startedAt finishedAt reportMd }
+}
+
+mutation RunMonitoring {
+  runMonitoring { id status trigger startedAt }
+}

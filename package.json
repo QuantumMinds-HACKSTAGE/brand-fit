@@ -1,0 +1,11 @@
+{
+  "name": "brand-fit",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter \"./apps/*\" dev",
+    "dev:web": "pnpm --filter @brand-fit/web dev",
+    "build:web": "pnpm --filter @brand-fit/web build",
+    "codegen": "pnpm --filter @brand-fit/shared codegen",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

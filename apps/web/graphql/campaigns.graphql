@@ -1,0 +1,40 @@
+# Numele criteriilor, pentru etichete (criteriile sunt dinamice, 04-criterii.md)
+query CriteriaNames {
+  criteria { id name isRisk }
+}
+
+query Campaigns {
+  campaigns { id name brief lambda active createdAt }
+}
+
+mutation CreateCampaign($name: String!, $brief: String!) {
+  createCampaign(name: $name, brief: $brief) { id name }
+}
+
+query CampaignDetail($id: ID!, $k: Int!) {
+  campaign(id: $id) {
+    id name brief parsed lambda active createdAt
+    scores(limit: 50) {
+      influencer { id handle displayName inRoster }
+      fit risk penalty score unverified explanation
+    }
+    team(k: $k) {
+      members { influencer { id handle displayName } score fit risk penalty }
+      internalEdges { source target weight affinity penalizing }
+      objective
+    }
+  }
+  criteria { id name isRisk source type }
+}
+
+mutation UpdateCampaignParsed($id: ID!, $parsed: JSON!) {
+  updateCampaignParsed(id: $id, parsed: $parsed) { id parsed lambda }
+}
+
+mutation ScoreCampaign($id: ID!) {
+  scoreCampaign(id: $id) { influencer { id } score }
+}
+
+mutation SetCampaignActive($id: ID!, $active: Boolean!) {
+  setCampaignActive(id: $id, active: $active) { id active }
+}

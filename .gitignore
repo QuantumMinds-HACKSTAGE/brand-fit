@@ -1,5 +1,18 @@
+node_modules/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
 __pycache__/
 *.pyc
-.env
+
+# date locale și secrete (07-plan-echipa.md)
 data/
-node_modules/
+.env
+.env.local
+.env.*.local
+
+.DS_Store
+Thumbs.db

@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  /* fonturi de sistem: site-ul trebuie să meargă și fără internet (fallback-ul din 06) */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --animate-flash: flash 1.2s ease-in-out 3;
+}
+
+@keyframes flash {
+  0%,
+  100% {
+    background-color: transparent;
+  }
+  50% {
+    background-color: rgb(254 243 199);
+  }
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
