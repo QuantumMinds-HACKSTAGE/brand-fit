@@ -38,7 +38,14 @@ function queueFor(host: string): PQueue {
  * robots.txt
  * ------------------------------------------------------------------ */
 
-const robotsCache = new Map<string, string[]>();
+interface Robots {
+  /** Disallow prefixes that apply to us. */
+  rules: string[];
+  /** `Sitemap:` lines. These are global to the file, not per user-agent. */
+  sitemaps: string[];
+}
+
+const robotsCache = new Map<string, Robots>();
 
 /**
  * Deliberately minimal: collects Disallow prefixes that apply to us
@@ -48,11 +55,12 @@ const robotsCache = new Map<string, string[]>();
  * The bias is to over-respect: an unparseable or unreachable robots.txt is
  * treated as "no rules", but any matching Disallow prefix blocks the fetch.
  */
-async function disallowedPrefixes(origin: string): Promise<string[]> {
+async function robotsFor(origin: string): Promise<Robots> {
   const cached = robotsCache.get(origin);
   if (cached) return cached;
 
   let rules: string[] = [];
+  const sitemaps: string[] = [];
   try {
     const res = await fetch(`${origin}/robots.txt`, {
       headers: { 'user-agent': USER_AGENT },
@@ -71,6 +79,8 @@ async function disallowedPrefixes(origin: string): Promise<string[]> {
           applies = value === '*' || USER_AGENT.toLowerCase().includes(value.toLowerCase());
         } else if (key === 'disallow' && applies && value) {
           rules.push(value);
+        } else if (key === 'sitemap' && /^https?:\/\//i.test(value)) {
+          sitemaps.push(value);
         }
       }
     }
@@ -78,13 +88,19 @@ async function disallowedPrefixes(origin: string): Promise<string[]> {
     rules = []; // unreachable robots.txt is not a licence, but it is not a block either
   }
 
-  robotsCache.set(origin, rules);
-  return rules;
+  const robots = { rules, sitemaps };
+  robotsCache.set(origin, robots);
+  return robots;
+}
+
+/** Sitemaps a publisher declares in robots.txt - the honest place to start. */
+export async function robotsSitemaps(origin: string): Promise<string[]> {
+  return (await robotsFor(origin)).sitemaps;
 }
 
 export async function isAllowed(url: string): Promise<boolean> {
   const u = new URL(url);
-  const rules = await disallowedPrefixes(u.origin);
+  const { rules } = await robotsFor(u.origin);
   const path = u.pathname + u.search;
   return !rules.some((prefix) => prefix === '/' || path.startsWith(prefix));
 }
@@ -106,7 +122,24 @@ export class RobotsDisallowed extends Error {
   }
 }
 
-export async function fetchArticle(url: string): Promise<FetchResult> {
+export interface RawFetchResult {
+  body: Buffer;
+  status: number;
+  finalUrl: string;
+}
+
+/**
+ * The one polite GET. Articles and sitemaps both go through here, so a
+ * sitemap walk spends from the same per-host budget as article fetches and
+ * cannot hammer a publisher just because XML is cheap to parse.
+ *
+ * Returns bytes, not text: `.xml.gz` sitemaps arrive as application/gzip
+ * with no Content-Encoding, so the caller has to see the raw body.
+ */
+export async function politeGet(
+  url: string,
+  opts: { accept?: string; timeoutMs?: number } = {},
+): Promise<RawFetchResult> {
   if (!(await isAllowed(url))) throw new RobotsDisallowed(url);
 
   const host = new URL(url).host;
@@ -119,17 +152,17 @@ export async function fetchArticle(url: string): Promise<FetchResult> {
         const res = await fetch(url, {
           headers: {
             'user-agent': USER_AGENT,
-            accept: 'text/html,application/xhtml+xml',
+            accept: opts.accept ?? 'text/html,application/xhtml+xml',
             'accept-language': 'ro,en;q=0.8',
           },
           redirect: 'follow',
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? TIMEOUT_MS),
         });
 
         if (res.status === 429 || res.status >= 500) {
           const retryAfter = Number(res.headers.get('retry-after'));
           const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
-            ? retryAfter * 1000
+            ? Math.min(retryAfter * 1000, 30_000)
             : 2 ** attempt * 500;
           if (attempt < MAX_ATTEMPTS) {
             await new Promise((r) => setTimeout(r, waitMs));
@@ -139,14 +172,26 @@ export async function fetchArticle(url: string): Promise<FetchResult> {
 
         if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
 
-        return { html: await res.text(), status: res.status, finalUrl: res.url || url };
+        return {
+          body: Buffer.from(await res.arrayBuffer()),
+          status: res.status,
+          finalUrl: res.url || url,
+        };
       } catch (error) {
         lastError = error;
+        // A 4xx will not get better on retry; only transient failures loop.
+        const message = error instanceof Error ? error.message : '';
+        if (/^HTTP 4\d\d/.test(message)) break;
         if (attempt < MAX_ATTEMPTS) {
           await new Promise((r) => setTimeout(r, 2 ** attempt * 500));
         }
       }
     }
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
-  }) as Promise<FetchResult>;
+  }) as Promise<RawFetchResult>;
+}
+
+export async function fetchArticle(url: string): Promise<FetchResult> {
+  const res = await politeGet(url);
+  return { html: res.body.toString('utf8'), status: res.status, finalUrl: res.finalUrl };
 }

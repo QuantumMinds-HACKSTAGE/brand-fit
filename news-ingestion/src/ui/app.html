@@ -82,6 +82,12 @@
   .ent .nm { font-weight: 600; font-size: 14px; }
   .ent .meta { font-family: var(--mono); font-size: 11px; color: var(--faint); display: flex; gap: 10px; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .ent .meta .s { color: var(--accent); }
+  .ent .nm { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+  .conf { font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; font-weight: 400; padding: 1px 5px; border: 1px solid currentColor; border-radius: 2px; }
+  .conf.derived { color: var(--faint); }
+  .conf.handle { color: var(--warn); }
+  .note { font-size: 12.5px; line-height: 1.5; color: var(--soft); background: var(--warn-bg); border-left: 2px solid var(--warn); padding: 9px 12px; margin: 0 0 14px; max-width: 70ch; }
+  .note.derived { background: var(--sunk); border-left-color: var(--rule); }
 
   /* ---------- add form ---------- */
   form { padding: 12px 16px 18px; display: flex; flex-direction: column; gap: 9px; }
@@ -240,7 +246,7 @@ async function loadOverview(keep) {
     `clusters <b>${s.clusters}</b>`,
     `sources <b>${d.sources.total}</b> <span>(t1 ${d.sources.byTier[1]} / t2 ${d.sources.byTier[2]} / t3 ${d.sources.byTier[3]})</span>`,
     `feeds <b>${d.sources.feeds}</b>`,
-    `searchable <b>${d.sources.searchable}</b>`,
+    `url index <b>${(d.sources.urlIndex?.urls ?? 0).toLocaleString('en')}</b> <span>(${d.sources.urlIndex?.sources ?? 0} sources)</span>`,
     `raw html <b>${s.rawFiles}</b>`,
     `quarantined <b>${s.quarantine}</b>`,
     `dead-letter <b>${s.dlq}</b>`,
@@ -248,7 +254,9 @@ async function loadOverview(keep) {
 
   $('ents').innerHTML = d.entities.map((e) => `
     <button class="ent" data-id="${esc(e.id)}" aria-current="${e.id === state.current}">
-      <div class="nm">${esc(e.display_name)}</div>
+      <div class="nm">${esc(e.display_name)}${
+        e.confidence === 'handle' ? '<span class="conf handle" title="Only a TikTok handle is known - no press name to search for">handle only</span>'
+        : e.confidence === 'derived' ? '<span class="conf derived" title="Name inferred from the handle, not verified">name inferred</span>' : ''}</div>
       <div class="meta">
         <span>${e.kind}</span>
         <span class="s">${e.subject_clusters} subject</span>
@@ -295,9 +303,15 @@ async function selectEntity(id) {
   const r = await fetch(`/api/clusters?entity=${encodeURIComponent(id)}&days=60`);
   const d = await r.json();
   if (d.error) { $('cards').innerHTML = `<p class="err">${esc(d.error)}</p>`; return; }
+  state.entity = d.entity;
   renderBar(d.entity, d.clusters);
   renderCards(d.clusters);
 }
+
+const CONF_NOTE = {
+  handle: (e) => `<p class="note"><b>Only the TikTok handle is known for this creator.</b> The press writes people's names, not “@${esc(e.handle || e.id)}”, so an empty result here is a missing input, not a finding. Put the name the press uses in <code>config/entities.yaml</code> (display_name + aliases, confidence: confirmed) and search again.</p>`,
+  derived: () => `<p class="note derived"><b>This name was inferred from the handle</b> and has not been verified. If the articles below are clearly about someone else, the name is wrong, not the pipeline.</p>`,
+};
 
 function renderBar(entity, clusters) {
   const subj = clusters.filter((c) => c.is_primary_subject).length;
@@ -317,16 +331,18 @@ function renderBar(entity, clusters) {
 
 function renderCards(clusters) {
   const shown = state.subjectOnly ? clusters.filter((c) => c.is_primary_subject) : clusters;
+  const note = state.entity && CONF_NOTE[state.entity.confidence]
+    ? CONF_NOTE[state.entity.confidence](state.entity) : '';
 
   if (!shown.length) {
-    $('cards').innerHTML = `<p class="empty">${clusters.length
+    $('cards').innerHTML = note + `<p class="empty">${clusters.length
       ? 'Nothing where this creator is the subject of the story. Untick <b>subject only</b> to see the '
         + clusters.length + ' article(s) that merely mention them.'
       : 'No coverage stored yet for the last 60 days. Press <b>Search last 60 days</b>.'}</p>`;
     return;
   }
 
-  $('cards').innerHTML = shown.map((c) => {
+  $('cards').innerHTML = note + shown.map((c) => {
     const a = c.canonical;
     const m = a.mentions[0];
     const flags = [

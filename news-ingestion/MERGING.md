@@ -53,27 +53,36 @@ Nu e cod, nu se stricăn imic.
 
 ## 2. Rețete pe fișier
 
-### `config/entities.yaml` — **nu-l edita de mână, regenerează-l**
+### `config/entities.yaml` — **nu împleti de mână, regenerează-l**
 
-Fișierul ăsta e **generat** din `tools/download/accounts.txt` — aceleași 48 de
-conturi pe care le descarcă echipa de date. Dacă cele două liste se despart,
-modulul de știri și cel de video construiesc dosare despre oameni diferiți.
+Fișierul ăsta e **generat** de `npm run roster` din
+`tools/download/accounts.txt` — aceleași 48 de conturi pe care le descarcă
+echipa de date. Dacă cele două liste se despart, modulul de știri și cel de
+video construiesc dosare despre oameni diferiți.
 
-La conflict: ia `accounts.txt` de pe `main` (păstrând ambele seturi de conturi
-dacă și acolo e conflict — vezi mai jos) și **regenerează**. Nu împleti manual
-intrările, pentru că vei pierde eticheta de încredere.
+La conflict:
 
-Singurul lucru care se editează de mână aici e `display_name` la o intrare
-`derived` sau `handle`, când cineva din echipă știe numele real sub care scrie
-presa. Asta e o îmbunătățire, nu un conflict: păstreaz-o.
+1. rezolvă întâi `accounts.txt` (păstrând ambele seturi de conturi — vezi mai jos);
+2. la `entities.yaml` ia versiunea care are mai multe nume corectate de mână
+   (`confidence: confirmed`), nu împleti intrările linie cu linie;
+3. `npm run roster` — adaugă conturile noi, păstrează ce era corectat;
+4. `npm run roster -- --check` trebuie să spună `in sync`.
 
-Etichetele, ca să știi ce vezi:
+Ce se editează de mână și **supraviețuiește** regenerării: `display_name`,
+`aliases`, `query_terms`, `requires_context`, `confidence`. Dacă cineva știe
+numele sub care scrie presa despre o intrare `handle`, îl pune acolo și trece
+`confidence` pe `confirmed`. Asta e o îmbunătățire, nu un conflict: păstreaz-o.
 
-| etichetă | ce înseamnă |
+`confidence` e câmp real (nu comentariu, cum era la început):
+
+| `confidence` | ce înseamnă |
 | --- | --- |
 | `confirmed` | numele e stabilit independent |
 | `derived` | handle-ul e vizibil un nume complet, despărțit mecanic — **o deducție** |
 | `handle` | poreclă; nu se poate deduce un nume de presă, deci nu va găsi nimic |
+
+`requires_context` e completat **doar** la `handle`. Nu-l „uniformiza" pe toate
+intrările: aplicat la nume reale a aruncat în tăcere articole corecte despre Selly.
 
 ### `tools/download/accounts.txt` și `config/sources.yaml` — **păstrează ambele**
 
@@ -154,6 +163,13 @@ Cod obișnuit. Rezolvă ca orice conflict de cod. Două lucruri de știut:
   și `LEDE_HORIZON` în `match.ts`). Dacă rezolvarea cere să alegi între două
   valori, citește tabelul: e acolo tocmai ca să nu fie nevoie să ghicești.
 
+- **Backfill-ul merge pe sitemap-uri, fără cheie de API** (`adapters/sitemap.ts`).
+  Dacă un conflict readuce `NEWS_API_KEY` ca cerință, e versiunea veche — calea
+  cu API a rămas doar opțională.
+- **`atomic()` din `store.ts` serializează scrierile pe același fișier** și
+  reîncearcă la `EPERM`/`EBUSY`. Pare cod în plus; pe Windows, fără el, două
+  surse care termină deodată își strică reciproc checkpoint-ul. Nu-l simplifica.
+
 ### `package.json` (al modulului) — păstrează ambele
 
 Conflict pe `scripts` sau `dependencies` → ține ambele intrări, apoi
@@ -170,7 +186,9 @@ pe Windows; dacă apare `better-sqlite3` în conflict, **scoate-l** — folosim
 | `data/` apare modificat | e în `.gitignore`; sunt articole descărcate local | nimic, nu se comite |
 | `data/index/seen.sqlite` diferă | **cache, se poate șterge** | `npm run reindex` îl reconstruiește din `articles/` |
 | alt coleg n-are articolele tale | normal, `data/` e local pe fiecare mașină | `npm run backfill -- --days 60` |
-| `.env` lipsește | e în `.gitignore`, pe bună dreptate | copiază `.env.example` în `.env` |
+| `.env` lipsește | e în `.gitignore`, pe bună dreptate | copiază `.env.example` în `.env` (nu mai e necesar pentru backfill) |
+| `data/index/urls/*.jsonl` lipsesc sau sunt vechi | indexul de URL-uri din sitemap-uri, cache local | se reface singur la `npm run backfill`; `--refresh` îl forțează |
+| UI-ul arată lista veche de creatori | serverul citește config-ul o singură dată, la pornire | oprește și repornește `npm run ui` |
 
 Regula care face toate astea inofensive: **fișierele din `articles/` sunt
 adevărul, SQLite e un cache pe care ai dreptul să-l ștergi.** Nu rezolva

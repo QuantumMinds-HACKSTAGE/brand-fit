@@ -104,6 +104,24 @@ export const Entity = z.object({
    */
   requires_context: z.array(z.string()).default([]),
   managed_by: z.string().optional(),
+  /**
+   * The platform handle this creator is tracked under by the video modules
+   * (the line in tools/download/accounts.txt). It is the join key between
+   * "what they say" and "what is written about them".
+   */
+  handle: z.string().optional(),
+  /**
+   * How much the PRESS NAME can be trusted - not the person, the name.
+   *
+   *   confirmed  established independently of the handle
+   *   derived    the handle is plainly a full name, split mechanically
+   *   handle     a nickname; no press name could be inferred, so coverage
+   *              is expected to be empty until someone supplies one
+   *
+   * Consumers should show this next to an empty result: "no coverage" for a
+   * `confirmed` name is a finding; for a `handle` name it is a missing input.
+   */
+  confidence: z.enum(['confirmed', 'derived', 'handle']).optional(),
   enabled: z.boolean().default(true),
 });
 export type Entity = z.infer<typeof Entity>;

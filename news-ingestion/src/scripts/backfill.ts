@@ -5,18 +5,29 @@
  * cell in flight, and a re-run spends requests just on cells that never
  * checkpointed.
  *
- * Flags:
- *   --days <n>      how far back to go (default 60)
- *   --entity <id>   one creator only
- *   --probe         verify every configured search feed actually FILTERS,
- *                   then exit. Run this before trusting a new search_feed.
- *   --reset         forget checkpoints and start the sweep over
- *   --skip-media    do not download images
- *   --dry-run       discover and report, ingest nothing
+ * Three discovery paths, in order of how much they find:
  *
- * The work matrix is entities x query_terms x 7-day windows. For 4 creators
- * with ~2 terms each over 60 days that is ~72 cells - enumerable, cheap to
- * checkpoint, and each one small enough to stay under every provider's cap.
+ *   1. SITEMAPS   every source's own dated article list. No key, no quota,
+ *                 no result cap - this is the primary path. Matched on URL
+ *                 slug and news title, so only articles that name a creator
+ *                 are ever fetched. See adapters/sitemap.ts.
+ *   2. SEARCH     the few outlets with a search feed that really filters.
+ *                 Full-text, so it also finds body-only mentions.
+ *   3. NEWS API   only when NEWS_API_KEY is set. Optional; nothing depends
+ *                 on it.
+ *
+ * Flags:
+ *   --days <n>       how far back to go (default 60)
+ *   --entity <id>    one creator only
+ *   --source <id>    one source only (sitemap path)
+ *   --refresh        re-walk sitemaps even if the cached URL index is fresh
+ *   --no-sitemaps    skip path 1
+ *   --no-search      skip path 2
+ *   --probe          report what each source exposes (sitemap roots, search
+ *                    feeds that actually filter), then exit
+ *   --reset          forget checkpoints and start the sweep over
+ *   --skip-media     do not download images
+ *   --dry-run        discover and report per creator, ingest nothing
  */
 import PQueue from 'p-queue';
 
@@ -33,6 +44,14 @@ import {
   windows,
   type Window,
 } from '../adapters/search.js';
+import {
+  CONVENTIONAL_PATHS,
+  discoverRoots,
+  matchEntry,
+  needleHash,
+  needlesFor,
+  urlIndexFor,
+} from '../adapters/sitemap.js';
 import type { RawItem } from '../adapters/types.js';
 
 const args = process.argv.slice(2);
@@ -46,8 +65,16 @@ const probeOnly = args.includes('--probe');
 const reset = args.includes('--reset');
 const skipMedia = args.includes('--skip-media');
 const dryRun = args.includes('--dry-run');
+const sourceFilter = flag('--source');
+const refresh = args.includes('--refresh');
+const noSitemaps = args.includes('--no-sitemaps');
+const noSearch = args.includes('--no-search');
 
-const CONCURRENCY = Number(process.env.INGEST_CONCURRENCY ?? 3);
+// Global ceiling across hosts. The per-host limit (2 at a time, 250ms apart)
+// lives in pipeline/fetch.ts and is what actually protects a publisher.
+const CONCURRENCY = Number(process.env.INGEST_CONCURRENCY ?? 6);
+/** Sources whose sitemaps are walked at the same time. Different hosts. */
+const SOURCE_CONCURRENCY = Number(process.env.SITEMAP_SOURCE_CONCURRENCY ?? 4);
 
 await initStore();
 const config = await loadConfig();
@@ -57,19 +84,37 @@ const config = await loadConfig();
  * ------------------------------------------------------------------ */
 
 if (probeOnly) {
-  const withSearch = config.sources.filter((s) => s.search_feed);
-  console.log(`\nprobing ${withSearch.length} configured search feed(s)\n`);
-  if (withSearch.length === 0) {
-    console.log('  none configured. The backfill will need NEWS_API_KEY.\n');
-    process.exit(0);
+  console.log(`\nsitemaps - what each of ${config.sources.length} source(s) declares\n`);
+  let withRoots = 0;
+  for (const source of config.sources) {
+    try {
+      const roots = await discoverRoots(source);
+      const paths = roots.map((r) => r.replace(/^https?:\/\/[^/]+/, ''));
+      // Nothing declared in robots.txt means these are only the usual
+      // guesses. Say so - a guess is not evidence the sitemap exists.
+      const guessed = paths.length > 0 && paths.every((p) => CONVENTIONAL_PATHS.includes(p));
+      if (roots.length > 0 && !guessed) withRoots++;
+      console.log(
+        `  ${guessed ? '??  ' : roots.length > 0 ? 'OK  ' : '--  '} ${source.id.padEnd(16)} ` +
+        (guessed
+          ? 'declares none; will try the conventional paths'
+          : `${roots.length} declared: ${paths.join('  ').slice(0, 88)}`),
+      );
+    } catch (error) {
+      console.log(`  FAIL ${source.id.padEnd(16)} ${error instanceof Error ? error.message.slice(0, 70) : String(error)}`);
+    }
   }
+  console.log(`\n${withRoots} of ${config.sources.length} declare sitemaps in robots.txt`);
+
+  const withSearch = config.sources.filter((s) => s.search_feed);
+  console.log(`\nsearch feeds - ${withSearch.length} configured\n`);
   let usable = 0;
   for (const source of withSearch) {
     const r = await probeSearchFeed(source);
     if (r.ok) usable++;
     console.log(`  ${r.ok ? 'OK  ' : 'FAIL'} ${source.id.padEnd(16)} ${r.detail}`);
   }
-  console.log(`\n${usable} of ${withSearch.length} usable for historical discovery\n`);
+  console.log(`\n${usable} of ${withSearch.length} search feed(s) actually filter\n`);
   process.exit(0);
 }
 
@@ -104,29 +149,36 @@ const tally = {
   stored: 0, duplicate: 0, noMatch: 0, quarantined: 0, failed: 0,
 };
 
-console.log(`\n${runId}`);
-console.log(`${entities.length} creator(s) x ${days} days in ${win.length} windows of 7 days`);
-console.log(
-  apiKey
-    ? `discovery: ${provider.id} API (key present) + ${searchSources.length} site search feed(s)`
-    : `discovery: ${searchSources.length} site search feed(s) only - NEWS_API_KEY is not set`,
-);
-if (!apiKey) {
-  console.log(
-    '\n  NOTE: without an API key, historical reach is limited to the one outlet\n' +
-    '  that exposes a working search feed. Set NEWS_API_KEY in .env for real\n' +
-    '  60-day coverage across every trusted source. See README.\n',
-  );
+const sitemapSources = (sourceFilter
+  ? config.sources.filter((s) => s.id === sourceFilter)
+  : config.sources);
+if (sourceFilter && sitemapSources.length === 0) {
+  console.error(`no source "${sourceFilter}"`);
+  process.exit(2);
 }
+
+console.log(`\n${runId}`);
+console.log(`${entities.length} creator(s) x ${days} days`);
+console.log(
+  'discovery: ' +
+  [
+    noSitemaps ? null : `sitemaps of ${sitemapSources.length} source(s)`,
+    noSearch ? null : `${searchSources.length} search feed(s)`,
+    apiKey ? `${provider.id} API` : null,
+  ].filter(Boolean).join(' + '),
+);
 if (dryRun) console.log('DRY RUN - nothing will be ingested');
 console.log();
 
 const ts = () => new Date().toISOString().slice(11, 19);
 
-function enqueue(items: RawItem[]): void {
-  if (dryRun) return;
-  for (const item of items) {
-    void queue.add(async () => {
+/** Per-creator tally of slug/title candidates, for the closing table. */
+const candidatesByEntity = new Map<string, number>();
+
+function enqueue(items: RawItem[]): Promise<void>[] {
+  if (dryRun) return [];
+  return items.map((item) =>
+    queue.add(async () => {
       const onStage = (_s: Stage, _d: string) => undefined;
       const outcome = await ingestOne(item.url, {
         runId, config, index, skipMedia, onStage,
@@ -150,21 +202,90 @@ function enqueue(items: RawItem[]): void {
           console.log(`${ts()}   x ${outcome.stage}: ${outcome.error.slice(0, 80)}`);
           break;
       }
-    });
-  }
+    }) as Promise<void>,
+  );
 }
 
 /* ------------------------------------------------------------------ *
- * sweep
+ * path 1 - sitemaps
  * ------------------------------------------------------------------ */
 
+if (!noSitemaps) {
+  const needles = needlesFor(entities);
+  // The checkpoint key carries the roster fingerprint: add a creator or fix
+  // a name and every source is matched again, without re-walking anything.
+  const roster = needleHash(needles);
+  const sourceQueue = new PQueue({ concurrency: SOURCE_CONCURRENCY });
+
+  console.log(`── sitemaps: ${needles.length} name form(s) for ${entities.length} creator(s)\n`);
+
+  for (const source of sitemapSources) {
+    void sourceQueue.add(async () => {
+      const key = `sitemap|${source.id}|${days}|${roster}`;
+      if (checkpoints[key]) { tally.skipped++; return; }
+      tally.cells++;
+
+      try {
+        const { entries, report, fromCache } = await urlIndexFor(source, days, { refresh });
+
+        const items: RawItem[] = [];
+        for (const entry of entries) {
+          const hits = matchEntry(entry, needles);
+          if (hits.length === 0) continue;
+          for (const id of hits) candidatesByEntity.set(id, (candidatesByEntity.get(id) ?? 0) + 1);
+          items.push({
+            url: entry.url,
+            title: entry.title,
+            published_at_hint: entry.date,
+            entity_id: hits[0] ?? null,
+            source_id: source.id,
+            adapter: 'sitemap',
+          });
+        }
+        tally.discovered += items.length;
+
+        const notes = [
+          fromCache ? 'cached' : `${report.sitemaps_fetched} sitemap(s) fetched`,
+          report.children_skipped_old ? `${report.children_skipped_old} old skipped` : null,
+          report.hit_cap ? 'HIT CAP' : null,
+          report.errors.length ? `${report.errors.length} error(s)` : null,
+        ].filter(Boolean).join(', ');
+        console.log(
+          `${ts()} ${source.id.padEnd(14)} ${String(entries.length).padStart(6)} url(s) in window ` +
+          `-> ${String(items.length).padStart(3)} name a creator   (${notes})`,
+        );
+        if (entries.length === 0 && report.errors[0]) {
+          console.log(`${ts()}   ${source.id}: ${report.errors[0]}`);
+        }
+
+        // Wait for this source's own articles before checkpointing, so a
+        // crash mid-ingest re-runs the cell instead of silently skipping it.
+        await Promise.all(enqueue(items));
+        checkpoints[key] = { done: true, found: items.length, at: new Date().toISOString() };
+        if (!dryRun) await writeState(stateFile.backfill, checkpoints);
+      } catch (error) {
+        tally.cellErrors++;
+        console.log(
+          `${ts()} ${source.id.padEnd(14)} SITEMAP ERROR ` +
+          `${error instanceof Error ? error.message.slice(0, 70) : String(error)}`,
+        );
+      }
+    });
+  }
+  await sourceQueue.onIdle();
+}
+
+/* ------------------------------------------------------------------ *
+ * paths 2 and 3 - search feeds and the optional news API
+ * ------------------------------------------------------------------ */
+
+if (!noSearch || apiKey) console.log('\n── search feeds');
 for (const entity of entities) {
-  console.log(`\n── ${entity.display_name} (${entity.id})`);
 
   for (const term of entity.query_terms) {
     // Site search feeds are not date-filterable, so one request per term
     // covers the whole span and the window filter is applied client-side.
-    for (const source of searchSources) {
+    for (const source of noSearch ? [] : searchSources) {
       const key = `site|${source.id}|${entity.id}|${term}|${days}`;
       if (checkpoints[key]) { tally.skipped++; continue; }
       tally.cells++;
@@ -175,10 +296,13 @@ for (const entity of entities) {
       try {
         const items = await siteSearch(source, entity, term, span);
         tally.discovered += items.length;
-        console.log(
-          `${ts()} ${source.id.padEnd(14)} "${term}" -> ${items.length} in window`,
-        );
-        enqueue(items);
+        // 48 creators x 2 terms of "-> 0" is noise; only report hits.
+        if (items.length > 0) {
+          console.log(
+            `${ts()} ${source.id.padEnd(14)} ${entity.id}: ${term} -> ${items.length} in window`,
+          );
+        }
+        void Promise.all(enqueue(items));
         checkpoints[key] = { done: true, found: items.length, at: new Date().toISOString() };
       } catch (error) {
         tally.cellErrors++;
@@ -211,7 +335,7 @@ for (const entity of entities) {
             `-> ${items.length}`,
           );
         }
-        enqueue(items);
+        void Promise.all(enqueue(items));
         checkpoints[key] = { done: true, found: items.length, at: new Date().toISOString() };
       } catch (error) {
         tally.cellErrors++;
@@ -228,7 +352,16 @@ for (const entity of entities) {
 }
 
 await queue.onIdle();
-await writeState(stateFile.backfill, checkpoints);
+if (!dryRun) await writeState(stateFile.backfill, checkpoints);
+
+if (candidatesByEntity.size > 0) {
+  console.log('\n── sitemap candidates by creator (slug or title names them)');
+  const rows = [...candidatesByEntity.entries()].sort((a, b) => b[1] - a[1]);
+  for (const [id, n] of rows) {
+    console.log(`   ${String(n).padStart(4)}  ${config.entityById.get(id)?.display_name ?? id}`);
+  }
+  console.log(`   ${entities.length - rows.length} creator(s) named in no slug or title`);
+}
 
 const stats = index.stats();
 index.close();

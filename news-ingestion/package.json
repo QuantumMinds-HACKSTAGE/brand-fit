@@ -10,13 +10,16 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "validate": "tsx src/scripts/validate-fixtures.ts",
+    "test": "tsx src/scripts/selftest.ts",
     "layout": "tsx src/scripts/init-store.ts",
     "ingest": "tsx src/scripts/ingest-one.ts",
     "backfill": "tsx src/scripts/backfill.ts",
     "live": "tsx src/scripts/live.ts",
     "reindex": "tsx src/scripts/reindex.ts",
     "query": "tsx src/scripts/query.ts",
-    "ui": "tsx src/scripts/ui.ts"
+    "ui": "tsx src/scripts/ui.ts",
+    "start": "tsx src/scripts/backfill.ts --days 60 && tsx src/scripts/live.ts",
+    "roster": "tsx src/scripts/roster.ts"
   },
   "dependencies": {
     "p-queue": "^8.0.1",

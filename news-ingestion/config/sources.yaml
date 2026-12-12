@@ -234,3 +234,25 @@ sources:
     country: GB
     rss: [https://www.musicbusinessworldwide.com/feed/]
     enabled: true
+
+  # --- added 2026-12-12 with the sitemap backfill ------------------------
+  # Both feeds answered 200 with 10 items when added. NME's sitemap index is
+  # Yoast-style (post-sitemapN.xml + lastmod) and walks cleanly.
+  - id: nme
+    name: NME
+    domains: [nme.com]
+    tier: 2
+    lang: en
+    country: GB
+    rss: [https://www.nme.com/feed]
+
+  # InfoMusic declares 27 sitemaps in robots.txt but answers 403 to them
+  # for a non-browser client; the RSS feed is served. So: live coverage yes,
+  # historical walk no. Tier 3 - a music-news site, entertainment register.
+  - id: infomusic
+    name: InfoMusic
+    domains: [infomusic.ro]
+    tier: 3
+    lang: ro
+    country: RO
+    rss: [https://www.infomusic.ro/feed/]

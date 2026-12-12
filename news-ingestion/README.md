@@ -169,19 +169,43 @@ the store, the schema and both consumer modules are untouched.
 | 08 | `media` | Download lead + inline images, cap dims with `sharp`, hash bytes, write once. Skips SVG and anything under ~10KB (tracking pixels). |
 | 09 | `persist` | zod-validate → append to month partition → update index → append `FeedEvent`. |
 
-### Historical backfill (60 days, run once)
+### Historical backfill (60 days, run first)
 
 ```bash
 npm run backfill -- --days 60
 ```
 
-- Work matrix is `entities × query_terms × 7-day windows` — for 40 creators with 3
-  aliases over 60 days, ~1,080 enumerable, checkpointable cells.
-- **7-day windows, never one 60-day query.** Every news API caps results per query
-  (often 100). A single 60-day request for a busy artist silently truncates and you
-  never learn what you lost. A window returning *at* the cap is the signal to split it.
-- Checkpoints to `state/backfill.json` after each window → crash-resumable, and
-  re-running costs API calls only for windows that never checkpointed.
+No API key. The primary path is **each publisher's own sitemap** — its complete,
+dated list of everything it published — walked in two steps:
+
+1. **Walk.** List every article URL in the window. Only sitemap XML is fetched, and
+   the period a child sitemap covers is read from its *name*, so an archive is cheap:
+   HotNews exposes 8,324 daily sitemaps and exactly 63 are requested. The result is
+   cached on disk as the **URL index** (`data/index/urls/<source>.jsonl`).
+2. **Match.** Keep the URLs whose slug or news title names a tracked creator, as whole
+   tokens (`selly` matches `/selly-a-anuntat-…`, never `/miselly-…`). Only those go to
+   the pipeline.
+
+Measured on the first full run: **141,285 article URLs** from 19 sources indexed in
+about a minute, of which **19** named a creator. Fetching all 141,285 to find those 19
+would have taken hours and hammered every outlet on the list.
+
+Step 2 is a deliberate trade: a creator named only deep in a body is not found this
+way. That is the "passing mention" the relevance gate would label as not-their-story
+anyway, so the cheap filter and the expensive gate agree on what matters. Two
+complements cover full text: the search feed of any outlet that has a real one
+(`--probe` tells you which), and a news API if `NEWS_API_KEY` is ever set. Nothing
+depends on either.
+
+- **Walk once, match many.** A creator added tomorrow, or a corrected name, is another
+  filter over the cached index — seconds, not a re-crawl. The UI's search uses it too.
+- **Resumable.** Each source is a checkpointed cell in `state/backfill.json`, written
+  only after that source's own articles are stored. The key carries a fingerprint of
+  the roster, so changing a name re-runs the match without re-walking anything.
+- **Sitemap shapes handled** (all seen on the configured sources): month-named,
+  day-in-query-string, quarter-named, numbered with `<lastmod>`, Google News sitemaps,
+  gzip. Undated indexes with thousands of children (Adevărul has 7,121) are not crawled
+  blind; their news sitemap is used instead.
 
 ### Live feed (runs forever)
 
@@ -195,7 +219,8 @@ npm run live
   means an unchanged feed costs a `304` and almost no bandwidth. That is what makes
   2-minute polling of 50 sources reasonable rather than abusive.
 - RSS carries only ~20–50 recent items — *days* of history, not months. That is
-  precisely why backfill is a separate API-driven job. Don't make one mechanism do both.
+  precisely why backfill is a separate sitemap-driven job. Don't make one mechanism do both.
+- `npm start` runs the 60-day backfill and then stays up as this watcher.
 - **Appending to `index/feed.jsonl` is the notification.** The UI tails that one file.
   No websocket, no API, no access to our internals.
 
@@ -267,36 +292,51 @@ Then read `article_path` for the full record when a card is opened.
 
 ## Commands
 
+First run, in this order:
+
 ```bash
-npm install          # no native build needed (uses node:sqlite)
-
-npm run validate     # Phase 1 acceptance: config + fixtures + trust gate
-npm run typecheck    # tsc --noEmit
-npm run layout       # create the data/ skeleton (idempotent)
-
-npm run ingest -- <url>              # one URL through all nine stages
-npm run ingest -- <url> --html <f>   # replay from saved HTML, no network
-npm run ingest -- <url> --skip-media # skip image downloads
-
-npm run live                         # the poller, until Ctrl+C
-npm run live -- --once               # one sweep of every feed, then exit
-npm run live -- --once --dry-run     # feed health check: which feeds respond
-npm run live -- --source digi24      # restrict to one source
-
-# --- Phase 4+ : scripts declared, implementations not written yet ---
-npm run backfill -- --days 60  # historical sweep, resumable
-npm run backfill -- --probe    # which search feeds actually filter?
-npm run backfill -- --reset    # drop checkpoints and sweep again
-npm run ui                     # the local inspector on :4321
-npm run live                   # the poller
-npm run reindex                # rebuild index/ from articles/ — proves rule 1
-npm run query -- --entity <id> --since 2026-10-01
+cd news-ingestion
+npm install                     # no native build needed (uses node:sqlite)
+npm run validate                # config + trust gate + fixtures
+npm run backfill -- --days 60   # 1. history: populates data/ for the team
+npm run live                    # 2. then stay up and append what is published
+# or both in sequence:
+npm start
 ```
 
-The three commands under the Phase 4+ marker are **declared in `package.json` but
-not yet implemented** — they are there so the CLI surface is agreed before anyone
-writes it, and they will fail with a missing-file error until their phase lands.
-`validate`, `typecheck`, `layout`, `ingest` and `live` all run today.
+Everything else:
+
+```bash
+npm test             # offline checks: sitemap dates, name matching, relevance gate
+npm run typecheck    # tsc --noEmit
+npm run roster       # regenerate config/entities.yaml from tools/download/accounts.txt
+npm run roster -- --check        # exit 1 if the two lists disagree (use after a merge)
+
+npm run backfill -- --probe      # what each source exposes: sitemaps, search feeds
+npm run backfill -- --dry-run    # walk + match, report per creator, ingest nothing
+npm run backfill -- --refresh    # re-walk sitemaps even if the URL index is fresh
+npm run backfill -- --entity selly --source cancan
+npm run backfill -- --reset      # forget checkpoints and sweep again
+
+npm run live -- --once           # one sweep of every feed, then exit
+npm run live -- --once --dry-run # feed health check: which feeds respond
+npm run live -- --source digi24
+
+npm run query                             # every creator, with counts
+npm run query -- --entity selly           # one creator's stories (subject only)
+npm run query -- --entity selly --all --json   # everything, as JSON Lines
+
+npm run ingest -- <url>              # one URL through all nine stages, verbosely
+npm run ingest -- <url> --html <f>   # replay from saved HTML, no network
+npm run ui                           # the local inspector on :4321
+npm run reindex                      # rebuild index/ from articles/ — proves rule 1
+```
+
+Every script declared in `package.json` exists and runs. (For a while `reindex` and
+`query` were declared and referenced in these docs without having been written; both
+are real now.)
+
+---
 
 ### Feed health, measured
 
@@ -364,66 +404,67 @@ Phase 1 contract holds. Data Processing can code against these files.
 | 1. Freeze the contract | **done** | `schema.ts`, both configs, layout, 4 validating fixtures |
 | 2. Pipeline, one URL | **done** | stages 01–09 behind `npm run ingest -- <url>`, verified live and offline |
 | 3. RSS live loop | **done** | `npm run live`, ETag/304 conditional polling, per-tier intervals, verified on 10 live feeds |
-| 4. Historical backfill | **done** | `npm run backfill`, 7-day window matrix, per-cell checkpoints, search-feed probing |
+| 4. Historical backfill | **done** | `npm run backfill`: sitemap walk + URL index + slug/title match, checkpointed per source; search feeds and an optional news API as complements |
 | 5. Relevance gate | **done** | schema v2: `prominence`, `is_primary`, article-level `relevance` |
 | 6. Local inspector | **done** | `npm run ui` — browse the store, add a creator, watch a live search |
-| 7. Read surface for the team | | `reindex`, `query`, read-only Fastify once the UI is remote |
+| 7. Read surface for the team | **done** | `npm run query` (table or JSON Lines), `npm run reindex`, `npm run roster` |
+| 8. Remote read API | | read-only Fastify, only if the UI stops reading local files |
 
 Phase 1 landing first is deliberate: **the schema is the integration**, so Data
 Processing gets real files to code against on hour one instead of day two.
 
 ---
 
-## What still limits historical reach
+## What limits coverage now
 
-1. **Only one source has a working search feed.** Probing all 22 (`npm run backfill
-   -- --probe`) found exactly one — Mediafax — that actually filters by query rather
-   than ignoring the parameter and returning its front page. That is why
-   `probeSearchFeed()` compares a real query against a nonsense one and refuses to
-   trust a feed that returns the same count for both: a feed that silently ignores
-   `?s=` would otherwise flood the store with unrelated articles that all pass the
-   trust gate.
+History is no longer the constraint. The sitemap walk reaches the full 60 days on 19
+of 24 sources with no key and no quota. What is left:
 
-2. **Google News RSS is not a usable backfill path.** Its windowed search works
-   (`q=<name> after:… before:…` returns real results), but `<link>` is a
-   `news.google.com/rss/articles/CBMi…` wrapper whose base64 payload is an opaque
-   token, not the article URL. Recovering real URLs means fighting a redirect
-   service. Rejected on purpose. Its `<source url>` elements were still useful —
-   they revealed which outlets actually cover these creators, and that list is where
-   nine of the current sources came from.
+1. **Names, not reach.** Across 141,285 article URLs in 60 days, the slug or title
+   named **5 of the 48** tracked creators. The other 43 are either genuinely not
+   written about by these outlets, or tracked under a TikTok handle the press never
+   uses. The second group is fixable in minutes by anyone who knows the names — see
+   the next section.
 
-3. **A news API key is the real fix, and the code is ready for it.** Set
-   `NEWS_API_KEY` and `NEWS_API_PROVIDER` in `.env` and `newsApiSearch()` takes over
-   historical discovery for every source. Note that free GNews / NewsAPI tiers
-   commonly cap at **30 days, not 60** — test a day-59 query before trusting the
-   window.
+2. **Five sources cannot be walked.** Reuters disallows its sitemaps in robots.txt
+   (respected); InfoMusic and Știrile Pro TV answer 403 / 429 to a non-browser client;
+   Agerpres redirects its sitemap and feed through a third-party proxy; Radio Impuls
+   declares RSS files as sitemaps. All five stay on the allowlist — an article that
+   arrives by another path is still trusted — and three of them still work live.
 
-4. **Tier 3 covers the creators the wires ignore.** `gami` returns zero results from
-   Mediafax, because a business wire does not write about gaming creators. His
-   coverage lives in tier-3 entertainment outlets, which have feeds but no search —
-   so he accumulates coverage going forward via `npm run live`, not retroactively.
-   That asymmetry is worth stating to the team rather than hiding: **backfill depth
-   varies by creator**, and the UI shows the real count rather than implying
-   completeness.
+3. **Body-only mentions need full-text search.** The slug/title match does not see a
+   creator named in paragraph 14. One outlet (Mediafax) has a search feed that really
+   filters; `npm run backfill -- --probe` re-tests that claim rather than trusting it,
+   by comparing a real query against a nonsense one. A news API key would widen this,
+   and is optional.
+
+4. **Google News RSS is not a usable path.** Its windowed search works, but `<link>` is
+   a `news.google.com/rss/articles/CBMi…` wrapper whose payload is an opaque token, not
+   the article URL. Rejected on purpose.
 
 ---
 
 ## The roster, and why most of it finds nothing
 
-`config/entities.yaml` is **generated from `tools/download/accounts.txt`** — the
-same 48 TikTok accounts the data team downloads and transcribes. Keeping one
-list matters: if the two drift, the news module and the video module are
-building dossiers on different people.
+`config/entities.yaml` is **generated from `tools/download/accounts.txt`** by
+`npm run roster` — the same 48 TikTok accounts the data team downloads and
+transcribes. Keeping one list matters: if the two drift, the news module and the
+video module are building dossiers on different people. `npm run roster -- --check`
+exits non-zero when they disagree.
 
 The catch is that the source file holds **only TikTok handles**, and the press
 does not write `@scsiulia` — it writes the person's name. So every entry
 carries a confidence label:
 
-| label | count | meaning |
-|---|---|---|
-| `confirmed` | 2 | name established independently |
-| `derived` | 20 | the handle is plainly a full name, split mechanically |
-| `handle` | 26 | a nickname or mononym — no press name can be inferred |
+| `confidence` | count | meaning | coverage found |
+|---|---|---|---|
+| `confirmed` | 2 | name established independently | 2 of 2 (Selly, Mircea Bravo) |
+| `derived` | 20 | the handle is plainly a full name, split mechanically | 2 of 20 (Iustin Chiroiu, Melek Minca) |
+| `handle` | 26 | a nickname or mononym — no press name can be inferred | 0 of 26 |
+
+`confidence` is a real field on each entry (and a badge in the UI), not a comment,
+so a consumer can tell "no coverage" for a confirmed name — a finding — from "no
+coverage" for a handle — a missing input.
 
 **`derived` entries are an inference, not a fact.** They are included because a
 first-plus-last name is specific enough that the risk of catching a different
@@ -441,7 +482,14 @@ Two things keep a wrong guess from becoming a wrong accusation: the trust gate
 (only allowlisted outlets are ever fetched) and the relevance gate below (a
 chance match is labelled `passing`, never `subject`).
 
-> Regenerate after `accounts.txt` changes. Do not hand-edit one and not the other.
+Nicknames carry a `requires_context` list and names do not, and both halves were
+learned from the data: `azteca` matched a report on the Mexico earthquake, so a
+nickname only counts next to creator vocabulary; but the same list applied to Selly
+silently dropped two genuine "iubita lui Selly" articles that used none of those
+words, so confirmed and derived names are matched without it.
+
+> Regenerate with `npm run roster` after `accounts.txt` changes. Hand-edited names,
+> aliases and confidence are preserved; the list of people is not edited here.
 
 ---
 

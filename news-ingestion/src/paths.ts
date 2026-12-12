@@ -93,11 +93,22 @@ export const indexFile = {
   feed: 'index/feed.jsonl',
 };
 
+/**
+ * CACHE ONLY. Every article URL a publisher's sitemaps list for the backfill
+ * window, one JSONL line each. Walking sitemaps costs minutes; matching a
+ * creator's name against this file costs milliseconds - so the walk happens
+ * once and every later search (a new creator added in the UI, a re-run with
+ * a corrected name) reuses it. Deletable; the next backfill rebuilds it.
+ */
+export const urlIndexPath = (sourceId: string): string => `index/urls/${sourceId}.jsonl`;
+
 export const stateFile = {
   /** Per-source ETag / Last-Modified / last_seen for the live poller. */
   cursors: 'state/cursors.json',
   /** Per (entity x window) checkpoints that make the backfill resumable. */
   backfill: 'state/backfill.json',
+  /** When each source's sitemaps were last walked, and what the walk found. */
+  sitemaps: 'state/sitemaps.json',
 };
 
 export const runManifest = (runId: string): string => `state/runs/${runId}.json`;

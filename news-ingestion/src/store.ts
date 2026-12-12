@@ -53,18 +53,55 @@ async function append(relative: string, line: string): Promise<void> {
   await appendFile(target, line.endsWith('\n') ? line : `${line}\n`, 'utf8');
 }
 
+let atomicSeq = 0;
+/** One write at a time per target file, within this process. */
+const writeTurns = new Map<string, Promise<void>>();
+
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Replace a file in one step: write a temp file, fsync, rename over the
+ * target. A reader sees the old contents or the new, never a torn mix.
+ *
+ * Two things were learned the hard way once the sitemap walk started
+ * checkpointing several sources concurrently:
+ *
+ *   - the temp name must be unique per CALL. Sharing `<target>.<pid>.tmp`
+ *     meant the first rename moved the file away and the second got ENOENT.
+ *   - on Windows, two renames onto the same target collide with EPERM even
+ *     with distinct temp files. So writes to one target take turns, and a
+ *     transient EPERM/EBUSY (antivirus and indexers hold files briefly) is
+ *     retried rather than surfaced.
+ */
 async function atomic(relative: string, contents: string | Buffer): Promise<void> {
   const target = abs(relative);
-  await mkdir(dirname(target), { recursive: true });
-  const tmp = `${target}.${process.pid}.tmp`;
-  const handle = await open(tmp, 'w');
-  try {
-    await handle.writeFile(contents);
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-  await rename(tmp, target);
+
+  const write = async (): Promise<void> => {
+    await mkdir(dirname(target), { recursive: true });
+    const tmp = `${target}.${process.pid}.${atomicSeq++}.tmp`;
+    const handle = await open(tmp, 'w');
+    try {
+      await handle.writeFile(contents);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await rename(tmp, target);
+        return;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if ((code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') || attempt >= 5) throw error;
+        await sleep(40 * attempt);
+      }
+    }
+  };
+
+  const turn = (writeTurns.get(target) ?? Promise.resolve()).then(write);
+  // The chain must survive a failed write, or one error blocks the file forever.
+  writeTurns.set(target, turn.catch(() => undefined));
+  return turn;
 }
 
 /** Create the directory skeleton. Idempotent. */
@@ -187,4 +224,24 @@ export async function readState<T>(relative: string, fallback: T): Promise<T> {
 
 export async function writeState(relative: string, value: unknown): Promise<void> {
   await atomic(relative, JSON.stringify(value, null, 2));
+}
+
+/* ------------------------------------------------------------------ *
+ * Caches
+ * ------------------------------------------------------------------ */
+
+/**
+ * Replace a derived, deletable file in one atomic step. For caches such as
+ * the sitemap URL index - never for articles, which are append-only.
+ */
+export async function writeCache(relative: string, contents: string): Promise<void> {
+  await atomic(relative, contents);
+}
+
+export async function readCache(relative: string): Promise<string | null> {
+  try {
+    return await readFile(abs(relative), 'utf8');
+  } catch {
+    return null;
+  }
 }

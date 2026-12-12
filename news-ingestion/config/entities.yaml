@@ -1,410 +1,455 @@
-# Creatorii urmăriți. Lista vine din `tools/download/accounts.txt` (48 conturi
-# TikTok), ca să fie exact aceeași listă pe care o descarcă și o transcrie
-# echipa de date. Nu o edita pe aceasta separat: dacă se schimbă acolo,
-# regenerează aici, altfel cele două module vorbesc despre oameni diferiți.
+# Creatorii urmăriți. GENERAT de `npm run roster` din
+# tools/download/accounts.txt - aceeași listă pe care o descarcă și o
+# transcrie echipa de date, ca știrile și clipurile să fie despre aceiași
+# oameni.
 #
-# PROBLEMA, scrisă explicit pentru cine se uită la rezultate:
-# fișierul sursă conține DOAR handle-uri TikTok. Presa nu scrie "@scsiulia",
-# scrie numele omului. Deci fiecare intrare are o etichetă de încredere:
+# Ce ai voie să editezi de mână (și se păstrează la regenerare):
+#   display_name, aliases, query_terms, requires_context, confidence
+# Ce NU editezi aici: lista în sine. Un cont nou se adaugă în accounts.txt.
 #
-#   confirmed - numele e stabilit independent (figură publică / verificat)
-#   derived   - handle-ul e vizibil un nume complet, despărțit mecanic
-#   handle    - poreclă sau mononim; NU se poate deduce un nume de presă
+# `confidence` spune cât de sigur e NUMELE DE PRESĂ, nu omul:
+#   confirmed - stabilit independent de handle
+#   derived   - handle-ul e vizibil un nume complet; e o DEDUCȚIE
+#   handle    - poreclă; nu se poate deduce un nume de presă, deci lipsa
+#               știrilor e o informație lipsă, nu un rezultat
 #
-# Intrările `derived` sunt o DEDUCȚIE, nu un fapt. Sunt puse pentru că un nume
-# complet (prenume + nume) e specific și riscul de a prinde altă persoană e
-# mic - dar dacă vedeți articole care nu se potrivesc, numele e de vină, nu
-# pipeline-ul. Corectați `display_name` și regenerați.
+# Dacă știi numele sub care scrie presa despre cineva marcat `handle`,
+# pune-l la display_name + aliases și schimbă confidence în `confirmed`.
+# E cea mai valoroasă contribuție pe care o poate primi modulul ăsta.
 #
-# Intrările `handle` nu vor găsi aproape nimic în presă. Asta e corect și
-# onest: ca să le căutăm trebuie ca cineva din echipă să scrie numele real.
-# Vezi coloana goală din UI ca pe o cerere de informație, nu ca pe un bug.
-#
-# Regula care ne apără: poarta de relevanță (`is_primary`) face ca o potrivire
-# întâmplătoare să fie etichetată `passing`, nu `subject`. Vezi MERGING.md.
+# `requires_context` e completat doar la porecle: "azteca" e și cuvânt
+# obișnuit, deci contează doar lângă vocabular de creator.
 
 entities:
 
-  # confirmed
   - id: selly
     display_name: 'Selly'
     kind: influencer
+    handle: 'selly'
+    confidence: confirmed
     aliases: ['Selly', 'Andrei Șelaru', 'Andrei Selaru', 'Șelaru', 'selly', '@selly']
     query_terms: ['"Selly"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: iunixx
     display_name: 'iunixx'
     kind: influencer
+    handle: 'iunixx'
+    confidence: handle
     aliases: ['iunixx', '@iunixx']
     query_terms: ['"iunixx"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: scsiulia
     display_name: 'scsiulia'
     kind: influencer
+    handle: 'scsiulia'
+    confidence: handle
     aliases: ['scsiulia', '@scsiulia']
     query_terms: ['"scsiulia"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: coloab
     display_name: 'coloab'
     kind: influencer
+    handle: 'coloab'
+    confidence: handle
     aliases: ['coloab', '@coloab']
     query_terms: ['"coloab"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: radunittu
     display_name: 'Radu Nittu'
     kind: influencer
+    handle: 'radunittu'
+    confidence: derived
     aliases: ['Radu Nittu', 'radunittu', '@radunittu']
     query_terms: ['"Radu Nittu"', '"radunittu"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: iorgaxk
     display_name: 'iorgaxk'
     kind: influencer
+    handle: 'iorgaxk'
+    confidence: handle
     aliases: ['iorgaxk', '@iorgaxk']
     query_terms: ['"iorgaxk"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: adrianelicopterdelupta
     display_name: 'adrianelicopterdelupta'
     kind: influencer
+    handle: 'adrianelicopterdelupta'
+    confidence: handle
     aliases: ['adrianelicopterdelupta', '@adrianelicopterdelupta']
     query_terms: ['"adrianelicopterdelupta"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: melekminca
     display_name: 'Melek Minca'
     kind: influencer
+    handle: 'melekminca'
+    confidence: derived
     aliases: ['Melek Minca', 'melekminca', '@melekminca']
     query_terms: ['"Melek Minca"', '"melekminca"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: costimax23
     display_name: 'costimax23'
     kind: influencer
+    handle: 'costimax23'
+    confidence: handle
     aliases: ['costimax23', '@costimax23']
     query_terms: ['"costimax23"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: edivasile
     display_name: 'Edi Vasile'
     kind: influencer
+    handle: 'edivasile_'
+    confidence: derived
     aliases: ['Edi Vasile', 'edivasile_', '@edivasile_']
     query_terms: ['"Edi Vasile"', '"edivasile_"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: zb1r
     display_name: 'zb1r'
     kind: influencer
+    handle: 'zb1r'
+    confidence: handle
     aliases: ['zb1r', '@zb1r']
     query_terms: ['"zb1r"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: vroomvroomvlog
     display_name: 'vroomvroomvlog'
     kind: influencer
+    handle: 'vroomvroomvlog'
+    confidence: handle
     aliases: ['vroomvroomvlog', '@vroomvroomvlog']
     query_terms: ['"vroomvroomvlog"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: cezaracristescu
     display_name: 'Cezara Cristescu'
     kind: influencer
+    handle: 'cezaracristescu'
+    confidence: derived
     aliases: ['Cezara Cristescu', 'cezaracristescu', '@cezaracristescu']
     query_terms: ['"Cezara Cristescu"', '"cezaracristescu"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: mmary555
     display_name: 'mmary555'
     kind: influencer
+    handle: 'mmary555'
+    confidence: handle
     aliases: ['mmary555', '@mmary555']
     query_terms: ['"mmary555"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: fabiansoare
     display_name: 'Fabian Soare'
     kind: influencer
+    handle: 'fabiansoare'
+    confidence: derived
     aliases: ['Fabian Soare', 'fabiansoare', '@fabiansoare']
     query_terms: ['"Fabian Soare"', '"fabiansoare"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # derived
   - id: rares-lica
     display_name: 'Rareș Lică'
     kind: influencer
+    handle: 'rares.lica'
+    confidence: derived
     aliases: ['Rareș Lică', 'Rares Lica', 'rares.lica', '@rares.lica']
     query_terms: ['"Rareș Lică"', '"rares.lica"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # derived
   - id: costeajean92
     display_name: 'Jean Costea'
     kind: influencer
+    handle: 'costeajean92'
+    confidence: derived
     aliases: ['Jean Costea', 'Costea Jean', 'costeajean92', '@costeajean92']
     query_terms: ['"Jean Costea"', '"costeajean92"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # derived
   - id: giocondaferentari
     display_name: 'Gioconda Ferentari'
     kind: influencer
+    handle: 'giocondaferentari'
+    confidence: derived
     aliases: ['Gioconda Ferentari', 'giocondaferentari', '@giocondaferentari']
     query_terms: ['"Gioconda Ferentari"', '"giocondaferentari"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # derived
   - id: iustinchiroiu
     display_name: 'Iustin Chiroiu'
     kind: influencer
+    handle: 'iustinchiroiu'
+    confidence: derived
     aliases: ['Iustin Chiroiu', 'iustinchiroiu', '@iustinchiroiu']
     query_terms: ['"Iustin Chiroiu"', '"iustinchiroiu"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: marius-mlly
     display_name: 'marius.mlly'
     kind: influencer
+    handle: 'marius.mlly'
+    confidence: handle
     aliases: ['marius.mlly', '@marius.mlly']
     query_terms: ['"marius.mlly"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: irinadeaco
     display_name: 'Irina Deaco'
     kind: influencer
+    handle: 'irinadeaco'
+    confidence: derived
     aliases: ['Irina Deaco', 'irinadeaco', '@irinadeaco']
     query_terms: ['"Irina Deaco"', '"irinadeaco"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: deni-elenaa
     display_name: 'deni.elenaa'
     kind: influencer
+    handle: 'deni.elenaa'
+    confidence: handle
     aliases: ['deni.elenaa', '@deni.elenaa']
     query_terms: ['"deni.elenaa"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: lindz-rya
     display_name: 'lindz.rya'
     kind: influencer
+    handle: 'lindz.rya'
+    confidence: handle
     aliases: ['lindz.rya', '@lindz.rya']
     query_terms: ['"lindz.rya"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: azaleea-necula
     display_name: 'Azaleea Necula'
     kind: influencer
+    handle: 'azaleea.necula'
+    confidence: derived
     aliases: ['Azaleea Necula', 'azaleea.necula', '@azaleea.necula']
     query_terms: ['"Azaleea Necula"', '"azaleea.necula"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: codrinelulz
     display_name: 'codrinelulz'
     kind: influencer
+    handle: 'codrinelulz'
+    confidence: handle
     aliases: ['codrinelulz', '@codrinelulz']
     query_terms: ['"codrinelulz"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: evani-baby
     display_name: 'evani.baby'
     kind: influencer
+    handle: 'evani.baby'
+    confidence: handle
     aliases: ['evani.baby', '@evani.baby']
     query_terms: ['"evani.baby"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: dizoandrei
     display_name: 'Andrei Dizo'
     kind: influencer
+    handle: 'dizoandrei'
+    confidence: derived
     aliases: ['Andrei Dizo', 'Dizo Andrei', 'dizoandrei', '@dizoandrei']
     query_terms: ['"Andrei Dizo"', '"dizoandrei"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: creativemonkeyz
     display_name: 'creativemonkeyz'
     kind: influencer
+    handle: 'creativemonkeyz'
+    confidence: handle
     aliases: ['creativemonkeyz', '@creativemonkeyz']
     query_terms: ['"creativemonkeyz"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: antonia-nuckle
     display_name: 'Antonia Nuckle'
     kind: influencer
+    handle: 'antonia.nuckle'
+    confidence: derived
     aliases: ['Antonia Nuckle', 'antonia.nuckle', '@antonia.nuckle']
     query_terms: ['"Antonia Nuckle"', '"antonia.nuckle"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: s1ke
     display_name: 's1ke'
     kind: influencer
+    handle: 's1ke'
+    confidence: handle
     aliases: ['s1ke', '@s1ke']
     query_terms: ['"s1ke"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: kariiinul
     display_name: 'kariiinul'
     kind: influencer
+    handle: 'kariiinul'
+    confidence: handle
     aliases: ['kariiinul', '@kariiinul']
     query_terms: ['"kariiinul"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: patriciahonciu
     display_name: 'Patricia Honciu'
     kind: influencer
+    handle: 'patriciahonciu'
+    confidence: derived
     aliases: ['Patricia Honciu', 'patriciahonciu', '@patriciahonciu']
     query_terms: ['"Patricia Honciu"', '"patriciahonciu"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: stephdclxvi1
     display_name: 'stephdclxvi1'
     kind: influencer
+    handle: 'stephdclxvi1'
+    confidence: handle
     aliases: ['stephdclxvi1', '@stephdclxvi1']
     query_terms: ['"stephdclxvi1"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: seminedut
     display_name: 'seminedut'
     kind: influencer
+    handle: 'seminedut'
+    confidence: handle
     aliases: ['seminedut', '@seminedut']
     query_terms: ['"seminedut"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: shondy
     display_name: 'shondy'
     kind: influencer
+    handle: 'shondy'
+    confidence: handle
     aliases: ['shondy', '@shondy']
     query_terms: ['"shondy"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: granded91
     display_name: 'granded91'
     kind: influencer
+    handle: 'granded91'
+    confidence: handle
     aliases: ['granded91', '@granded91']
     query_terms: ['"granded91"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: 1bisouuuh
     display_name: '1bisouuuh'
     kind: influencer
+    handle: '1bisouuuh'
+    confidence: handle
     aliases: ['1bisouuuh', '@1bisouuuh']
     query_terms: ['"1bisouuuh"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: tonysaik
     display_name: 'Tony Saik'
     kind: influencer
+    handle: 'tonysaik'
+    confidence: derived
     aliases: ['Tony Saik', 'tonysaik', '@tonysaik']
     query_terms: ['"Tony Saik"', '"tonysaik"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: azteca
     display_name: 'azteca'
     kind: influencer
+    handle: 'azteca'
+    confidence: handle
     aliases: ['azteca', '@azteca']
     query_terms: ['"azteca"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: itsbetobih444
     display_name: 'itsbetobih444'
     kind: influencer
+    handle: 'itsbetobih444'
+    confidence: handle
     aliases: ['itsbetobih444', '@itsbetobih444']
     query_terms: ['"itsbetobih444"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # handle
   - id: nebunulajokuri77777
     display_name: 'nebunulajokuri77777'
     kind: influencer
+    handle: 'nebunulajokuri77777'
+    confidence: handle
     aliases: ['nebunulajokuri77777', '@nebunulajokuri77777']
     query_terms: ['"nebunulajokuri77777"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # confirmed
   - id: mirceabravo
     display_name: 'Mircea Bravo'
     kind: influencer
+    handle: 'mirceabravo'
+    confidence: confirmed
     aliases: ['Mircea Bravo', 'mirceabravo', '@mirceabravo']
     query_terms: ['"Mircea Bravo"', '"mirceabravo"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # derived
   - id: faiarsilviu
     display_name: 'Silviu Faiăr'
     kind: influencer
+    handle: 'faiarsilviu'
+    confidence: derived
     aliases: ['Silviu Faiăr', 'Silviu Faiar', 'Faiar Silviu', 'faiarsilviu', '@faiarsilviu']
     query_terms: ['"Silviu Faiăr"', '"faiarsilviu"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # derived
   - id: cristianchifoi
     display_name: 'Cristian Chifoi'
     kind: influencer
+    handle: 'cristianchifoi'
+    confidence: derived
     aliases: ['Cristian Chifoi', 'cristianchifoi', '@cristianchifoi']
     query_terms: ['"Cristian Chifoi"', '"cristianchifoi"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # derived
   - id: radutibulca
     display_name: 'Radu Tibulcă'
     kind: influencer
+    handle: 'radutibulca'
+    confidence: derived
     aliases: ['Radu Tibulcă', 'Radu Tibulca', 'radutibulca', '@radutibulca']
     query_terms: ['"Radu Tibulcă"', '"radutibulca"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # handle
   - id: l9uiza
     display_name: 'l9uiza'
     kind: influencer
+    handle: 'l9uiza'
+    confidence: handle
     aliases: ['l9uiza', '@l9uiza']
     query_terms: ['"l9uiza"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'manele', 'muzica', 'muzică', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'retele sociale', 'rețele sociale']
 
-  # derived
   - id: dianacondurache
     display_name: 'Diana Condurache'
     kind: influencer
+    handle: 'dianacondurache'
+    confidence: derived
     aliases: ['Diana Condurache', 'dianacondurache', '@dianacondurache']
     query_terms: ['"Diana Condurache"', '"dianacondurache"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []
 
-  # derived
   - id: dragosneacsa7
     display_name: 'Dragoș Neacșa'
     kind: influencer
+    handle: 'dragosneacsa7'
+    confidence: derived
     aliases: ['Dragoș Neacșa', 'Dragos Neacsa', 'dragosneacsa7', '@dragosneacsa7']
     query_terms: ['"Dragoș Neacșa"', '"dragosneacsa7"']
-    requires_context: ['tiktok', 'influencer', 'creator', 'vlog', 'youtube', 'social media', 'urmaritori', 'videoclip', 'manele', 'muzica', 'muzică', 'artist', 'cantaret', 'cântăreț', 'rapper', 'trapper', 'podcast', 'content', 'retele sociale', 'rețele sociale', 'clip']
+    requires_context: []

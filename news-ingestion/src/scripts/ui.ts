@@ -33,6 +33,7 @@ import {
 } from '../read.js';
 import { siteSearch } from '../adapters/search.js';
 import { pollFeed, emptyCursor } from '../adapters/rss.js';
+import { matchEntry, needlesFor, urlIndexFor, urlIndexSummary } from '../adapters/sitemap.js';
 
 const args = process.argv.slice(2);
 const port = Number(args[args.indexOf('--port') + 1] ?? process.env.UI_PORT ?? 4321);
@@ -101,6 +102,7 @@ async function appendEntity(entity: EntityT): Promise<void> {
     `  - id: ${entity.id}`,
     `    display_name: ${q(entity.display_name)}`,
     `    kind: ${entity.kind}`,
+    ...(entity.confidence ? [`    confidence: ${entity.confidence}`] : []),
     `    aliases: ${list(entity.aliases)}`,
     `    query_terms: ${list(entity.query_terms)}`,
     `    requires_context: ${list(entity.requires_context)}`,
@@ -125,6 +127,8 @@ async function overview(): Promise<unknown> {
       id: entity.id,
       display_name: entity.display_name,
       kind: entity.kind,
+      handle: entity.handle ?? null,
+      confidence: entity.confidence ?? null,
       aliases: entity.aliases,
       articles: articles.length,
       clusters: clusters.length,
@@ -143,7 +147,9 @@ async function overview(): Promise<unknown> {
     a.display_name.localeCompare(b.display_name, 'ro'),
   );
 
-  const [side, size] = await Promise.all([sideChannelCounts(), storeSize()]);
+  const [side, size, urlIndex] = await Promise.all([
+    sideChannelCounts(), storeSize(), urlIndexSummary(),
+  ]);
   const stats = index.stats();
 
   return {
@@ -158,6 +164,7 @@ async function overview(): Promise<unknown> {
       },
       feeds: config.sources.reduce((n, s) => n + s.rss.length, 0),
       searchable: config.sources.filter((s) => s.search_feed).length,
+      urlIndex,
       list: config.sources.map((s) => ({
         id: s.id, name: s.name, tier: s.tier, lang: s.lang,
         feeds: s.rss.length, searchable: Boolean(s.search_feed),
@@ -170,9 +177,14 @@ async function overview(): Promise<unknown> {
 /**
  * Live search for one creator, streamed as Server-Sent Events.
  *
- * Two discovery passes, both through the same pipeline:
- *   1. every source with a working search feed (historical reach)
- *   2. every RSS feed (catches today's items the search feed may lag)
+ * Three discovery passes, all through the same pipeline:
+ *   1. the sitemap URL index - 60 days of every source's article URLs,
+ *      matched on slug and title. Cached by the backfill, so for a creator
+ *      added a moment ago this answers in seconds; a source with no fresh
+ *      cache is walked on the spot, which takes longer and says so.
+ *   2. every source with a working search feed (full-text, finds mentions
+ *      the slug does not show)
+ *   3. every RSS feed, for what was published in the last few hours
  */
 async function liveSearch(
   res: ServerResponse,
@@ -233,8 +245,40 @@ async function liveSearch(
     send('tally', tally);
   };
 
+  const needles = needlesFor([entity]);
+
   try {
-    // --- pass 1: search feeds -------------------------------------------
+    // --- pass 1: the sitemap url index ----------------------------------
+    send('phase', {
+      name: 'archive',
+      detail: `${config.sources.length} source(s), last ${opts.days} days, ` +
+        `matching ${needles.map((n) => n.needle).join(', ')}`,
+    });
+    for (const source of config.sources) {
+      try {
+        const { entries, fromCache } = await urlIndexFor(source, opts.days, {
+          maxAgeMs: 24 * 60 * 60 * 1000,
+          onProgress: (line) => send('log', { text: `  walking ${line}` }),
+        });
+        const hits = entries.filter((entry) => matchEntry(entry, needles).length > 0);
+        tally.discovered += hits.length;
+        if (hits.length > 0 || !fromCache) {
+          send('log', {
+            text: `${source.name}: ${hits.length} of ${entries.length} url(s) name them` +
+              (fromCache ? '' : ' (walked now)'),
+          });
+        }
+        for (const hit of hits) await ingest(hit.url, source.name);
+      } catch (error) {
+        send('error', {
+          stage: 'discover',
+          message: error instanceof Error ? error.message : String(error),
+          url: source.name,
+        });
+      }
+    }
+
+    // --- pass 2: search feeds -------------------------------------------
     const searchable = config.sources.filter((s) => s.search_feed);
     send('phase', {
       name: 'search',
@@ -259,7 +303,7 @@ async function liveSearch(
       }
     }
 
-    // --- pass 2: live feeds ---------------------------------------------
+    // --- pass 3: live feeds ---------------------------------------------
     if (opts.rss) {
       const jobs = config.sources.flatMap((s) => s.rss.map((url) => ({ source: s, url })));
       send('phase', { name: 'feeds', detail: `${jobs.length} live feed(s)` });
@@ -274,9 +318,17 @@ async function liveSearch(
             send('error', { stage: 'discover', message: result.error, url: job.source.name });
             continue;
           }
-          tally.discovered += result.items.length;
-          send('log', { text: `  ${result.items.length} item(s) in feed` });
-          for (const item of result.items) await ingest(item.url, job.source.name);
+          // This search is for ONE creator, so only items whose title or
+          // slug names them are worth a fetch. (The always-on `npm run live`
+          // loop still fetches everything; it has every creator to check.)
+          const named = result.items.filter(
+            (item) => matchEntry({ url: item.url, date: null, title: item.title }, needles).length > 0,
+          );
+          tally.discovered += named.length;
+          if (named.length > 0) {
+            send('log', { text: `  ${named.length} of ${result.items.length} item(s) name them` });
+          }
+          for (const item of named) await ingest(item.url, job.source.name);
         } catch (error) {
           send('error', {
             stage: 'discover',
@@ -398,6 +450,8 @@ const server = createServer((req, res) => {
           aliases: [...new Set([displayName, ...extraAliases])],
           query_terms: [`"${displayName}"`],
           requires_context: context,
+          // Typed by a person who knows how the press writes the name.
+          confidence: 'confirmed',
           enabled: true,
         };
 
