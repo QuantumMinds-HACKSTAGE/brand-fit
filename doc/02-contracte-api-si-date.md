@@ -139,6 +139,28 @@ CREATE TABLE alerts (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   read_at       TIMESTAMPTZ
 );
+
+-- Căutare în clipuri și criterii custom per influencer (14-cautare-clipuri.md)
+
+CREATE TABLE custom_criteria (
+  id            SERIAL PRIMARY KEY,
+  influencer_id INT REFERENCES influencers(id),
+  question      TEXT NOT NULL,                 -- întrebarea omului, în limbaj natural
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE clip_searches (
+  id                  SERIAL PRIMARY KEY,
+  influencer_id       INT REFERENCES influencers(id),
+  custom_criterion_id INT REFERENCES custom_criteria(id),  -- null pentru o căutare ad-hoc
+  question            TEXT NOT NULL,
+  status              TEXT NOT NULL,          -- found | not_found | reframed | declined
+  searched_as         TEXT NOT NULL,          -- ce s-a căutat efectiv; diferă de question doar la reframed
+  answer              TEXT NOT NULL,          -- textul afișat, inclusiv „Nu sunt informații despre …”
+  clips_searched      INT NOT NULL,
+  matches             JSONB NOT NULL DEFAULT '[]',  -- [{video_id, quote}]
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ```
 
 ## JSON-urile dintre componente
@@ -245,6 +267,32 @@ Graful acceptă un candidat doar dacă `name_or_handle` se potrivește cu `handl
 
 Toate cifrele sunt calculate în cod. Doar `text` e scris de LLM, din restul obiectului.
 
+### ClipQueryPlan (LLM → căutare)
+
+Primul pas al unei căutări în clipuri: întrebarea omului devine o întrebare despre conținut. Vezi `prompts/cautare-clipuri.md`.
+
+```json
+{
+  "status": "reframed",
+  "searched_as": "Ce subiecte politice apar în clipuri și ce spune creatorul despre ele?",
+  "reason": "Întrebarea cerea o deducție despre convingerile politice ale persoanei."
+}
+```
+
+`status` este `ok` (se caută întrebarea așa cum e), `reframed` (se caută varianta despre conținut din `searched_as`) sau `declined` (nu se caută; `reason` se afișează omului).
+
+### ClipMatches (LLM → căutare, pe loturi de clipuri)
+
+```json
+{
+  "matches": [
+    {"video_id": "7301234567890", "quote": "„vorbim azi despre alegeri și despre ce au promis partidele” (sec. 12)"}
+  ]
+}
+```
+
+Un clip intră în rezultat doar dacă are `quote`, iar `video_id` trebuie să fie unul dintre clipurile trimise. Numărul de clipuri găsite și de clipuri căutate vine din cod.
+
 ## API GraphQL
 
 Un singur endpoint, `/graphql`, servit de Mercurius peste Fastify. Query-urile și mutațiile merg prin HTTP, subscriptions prin WebSocket pe aceeași cale. În afară de GraphQL, API-ul mai are doar `GET /health`, pentru verificarea serverului.
@@ -295,6 +343,7 @@ type Influencer {
   videos(limit: Int = 30): [Video!]!
   alerts(unread: Boolean): [Alert!]!
   score(campaignId: ID!): ScoreResult
+  customCriteria: [CustomCriterion!]!   # criteriile urmărite pentru acest influencer (14)
 }
 
 type InfluencerMetrics {
@@ -391,6 +440,31 @@ type Team {
   objective: Float!
 }
 
+enum ClipSearchStatus { FOUND NOT_FOUND REFRAMED DECLINED }
+
+type ClipMatch {
+  video: Video!
+  quote: String!
+}
+
+type ClipSearch {
+  id: ID!
+  question: String!
+  status: ClipSearchStatus!
+  searchedAs: String!           # ce s-a căutat efectiv; diferă de question doar la REFRAMED
+  answer: String!
+  clipsSearched: Int!
+  matches: [ClipMatch!]!        # cel mai recent clip primul
+  createdAt: DateTime!
+}
+
+type CustomCriterion {
+  id: ID!
+  question: String!
+  createdAt: DateTime!
+  lastSearch: ClipSearch        # reîmprospătat de monitorizare la fiecare clip nou
+}
+
 type Campaign {
   id: ID!
   name: String!
@@ -483,6 +557,9 @@ type Mutation {
   refreshInfluencer(id: ID!): MonitoringRun!                    # rulează în fundal, progresul vine pe subscription
   runMonitoring: MonitoringRun!                                 # toate conturile, în fundal
   markAlertRead(id: ID!): Alert!
+  searchClips(influencerId: ID!, question: String!): ClipSearch!                # căutare ad-hoc în clipurile unui influencer
+  addCustomCriterion(influencerId: ID!, question: String!): CustomCriterion!   # salvează întrebarea și rulează prima căutare
+  removeCustomCriterion(id: ID!): Boolean!
 }
 
 type Subscription {

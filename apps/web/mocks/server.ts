@@ -3,6 +3,7 @@
 
 import { LAMBDA_BY_SENSITIVITY, ParsedBrief, type Sensitivity } from "@brand-fit/shared";
 import { RESERVED, type AlertRow, type CampaignRow, type CriterionRow, type DossierRow, type EdgeRow, type InfluencerRow, type InteractionRow, type RunRow, type ScoreRow, type VideoRow } from "./data";
+import { addCustomCriterion, checkNewClip, customCriteriaOf, removeCustomCriterion, runSearch, searchById, type ClipSearchRow, type CustomCriterionRow } from "./clipSearch";
 import { isPenalizing, scoreCampaign, scoreOf, scoresOf, teamOf } from "./scoring";
 import {
   DAY,
@@ -109,8 +110,33 @@ function influencer(i: InfluencerRow): Record<string, unknown> {
       const s = scoreOf(Number(campaignId), i.id);
       return s ? scoreResult(s) : null;
     },
+    customCriteria: () => customCriteriaOf(i.id).map(customCriterion),
   };
 }
+
+const clipSearch = (s: ClipSearchRow) => ({
+  id: String(s.id),
+  question: s.question,
+  status: up(s.status),
+  searchedAs: s.searched_as,
+  answer: s.answer,
+  clipsSearched: s.clips_searched,
+  matches: s.matches.flatMap((m) => {
+    const v = videoById(m.video_id);
+    return v ? [{ quote: m.quote, video: video(v) }] : [];
+  }),
+  createdAt: s.created_at,
+});
+
+const customCriterion = (c: CustomCriterionRow) => ({
+  id: String(c.id),
+  question: c.question,
+  createdAt: c.created_at,
+  lastSearch: () => {
+    const s = searchById(c.last_search_id);
+    return s ? clipSearch(s) : null;
+  },
+});
 
 const interaction = (x: InteractionRow) => ({
   type: up(x.type),
@@ -208,6 +234,7 @@ interface Processed {
   newInteractions: InteractionRow[];
   edgeChanges: { source: number; target: number; before: number; after: number }[];
   newFlags: string[];
+  customHits: { criterionId: number; question: string; quote: string }[];
 }
 
 function processOne(videoId: string): Processed {
@@ -220,7 +247,7 @@ function processOne(videoId: string): Processed {
     interactions: [],
   };
   v.processed_at = nowIso();
-  const out: Processed = { influencerId: infId, videoId, dossierChanges: [], newInteractions: [], edgeChanges: [], newFlags: [] };
+  const out: Processed = { influencerId: infId, videoId, dossierChanges: [], newInteractions: [], edgeChanges: [], newFlags: [], customHits: [] };
 
   for (const d of script.dossier) {
     const prior = entryOf(infId, d.criterion_id)?.evidence.filter((e) => e.item === d.item) ?? [];
@@ -244,6 +271,7 @@ function processOne(videoId: string): Processed {
     out.edgeChanges.push(recomputeEdge(infId, x.dst_id));
   }
   setComputed(infId);
+  out.customHits = checkNewClip(infId, v.id).map((h) => ({ criterionId: h.criterion.id, question: h.criterion.question, quote: h.quote }));
   if (out.newFlags.length) {
     const labels = out.newFlags.map((f) => FLAG_LABELS[f] ?? f).join(", ");
     db.summaries.set(infId, `${db.summaries.get(infId) ?? ""} Cel mai recent clip conține un semnal nou de brand safety: ${labels}.`.trim());
@@ -297,6 +325,20 @@ function alertsFor(r: RunRow, processed: Processed[], changes: ScoreChange[]) {
           severity: "mare",
           title: `Semnal nou de brand safety la ${handle(p.influencerId)}: ${FLAG_LABELS[f] ?? f}`,
           details: { flag: f, criterion_ids: ["brand_safety"] },
+          video_ids: [p.videoId],
+        }),
+      );
+    }
+    for (const h of p.customHits) {
+      out.push(
+        makeAlert({
+          run_id: r.id,
+          influencer_id: p.influencerId,
+          campaign_id: null,
+          type: "criteriu_custom",
+          severity: "medie",
+          title: `Criteriu urmărit găsit la ${handle(p.influencerId)}: „${h.question}”`,
+          details: { custom_criterion_id: h.criterionId, question: h.question, quote: h.quote, criterion_ids: [] },
           video_ids: [p.videoId],
         }),
       );
@@ -571,6 +613,15 @@ export const rootValue = {
     a.read_at ??= nowIso();
     return alert(a);
   },
+  searchClips: async ({ influencerId, question }: { influencerId: string; question: string }) => {
+    await sleep(900);
+    return clipSearch(runSearch(Number(influencerId), question));
+  },
+  addCustomCriterion: async ({ influencerId, question }: { influencerId: string; question: string }) => {
+    await sleep(900);
+    return customCriterion(addCustomCriterion(Number(influencerId), question));
+  },
+  removeCustomCriterion: ({ id }: { id: string }) => removeCustomCriterion(Number(id)),
 };
 
 // ---------------------------------------------------------------------------

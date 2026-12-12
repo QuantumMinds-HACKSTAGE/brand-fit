@@ -35,3 +35,30 @@ mutation ProcessVideo($id: ID!) {
     scoreChanges { campaignId influencerId before after }
   }
 }
+
+# Căutarea în clipuri și criteriile custom (14-cautare-clipuri.md)
+fragment ClipSearchFields on ClipSearch {
+  id question status searchedAs answer clipsSearched createdAt
+  matches { quote video { id url postedAt caption } }
+}
+
+query CustomCriteria($id: ID!) {
+  influencer(id: $id) {
+    id
+    customCriteria { id question createdAt lastSearch { ...ClipSearchFields } }
+  }
+}
+
+mutation SearchClips($influencerId: ID!, $question: String!) {
+  searchClips(influencerId: $influencerId, question: $question) { ...ClipSearchFields }
+}
+
+mutation AddCustomCriterion($influencerId: ID!, $question: String!) {
+  addCustomCriterion(influencerId: $influencerId, question: $question) {
+    id question createdAt lastSearch { ...ClipSearchFields }
+  }
+}
+
+mutation RemoveCustomCriterion($id: ID!) {
+  removeCustomCriterion(id: $id)
+}

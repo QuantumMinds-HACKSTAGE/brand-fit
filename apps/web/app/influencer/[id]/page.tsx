@@ -13,6 +13,7 @@ import {
 } from "@/gql/graphql";
 import { useActivity, useRefetchOnActivity } from "@/components/activity/ActivityContext";
 import { ScoreExplanation } from "@/components/campaigns/ScoreExplanation";
+import { ClipSearch } from "@/components/dossier/ClipSearch";
 import { DossierView } from "@/components/dossier/DossierView";
 import { Button, Card, ErrorBox, Loading, Pill, ScoreBar, SeverityBadge, LiveScore, useCriteriaNames } from "@/components/ui";
 import { ALERT_TYPE_LABEL, INTERACTION_LABEL, PLATFORM_LABEL, fmtAgo, fmtCount, fmtDate, fmtPct, fmtScore } from "@/lib/format";
@@ -66,6 +67,7 @@ function InfluencerPage() {
     const ids = (alert?.details as { criterion_ids?: string[] } | undefined)?.criterion_ids;
     return new Set(ids ?? []);
   }, [alert]);
+  const customId = (alert?.details as { custom_criterion_id?: number | string } | undefined)?.custom_criterion_id;
   const videoUrls = useMemo(() => new Map((inf?.videos ?? []).map((v) => [v.id, v.url])), [inf]);
   const handles = useMemo(() => handlesOf(inf), [inf]);
 
@@ -102,7 +104,10 @@ function InfluencerPage() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <DossierView summary={inf.dossierSummary} entries={inf.dossier} highlight={highlight} />
+          <div className="min-w-0 space-y-5">
+            <ClipSearch influencerId={inf.id} handle={inf.handle} highlightCriterionId={customId != null ? String(customId) : null} />
+            <DossierView summary={inf.dossierSummary} entries={inf.dossier} highlight={highlight} />
+          </div>
           <div className="space-y-5">
             {campaignId && inf.score && (
               <Card title="Scor pentru campanie" actions={<span className="text-2xl font-semibold"><LiveScore campaignId={campaignId} influencerId={inf.id} score={inf.score.score} /></span>}>

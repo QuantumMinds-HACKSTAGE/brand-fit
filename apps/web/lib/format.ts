@@ -51,6 +51,7 @@ export const ALERT_TYPE_LABEL: Record<string, string> = {
   anomalie_engagement: "Anomalie de engagement",
   crestere_rapida: "Creștere rapidă",
   inactivitate: "Inactivitate",
+  criteriu_custom: "Criteriu urmărit",
 };
 
 export const INTERACTION_LABEL: Record<string, string> = {

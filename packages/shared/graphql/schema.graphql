@@ -36,6 +36,7 @@ type Influencer {
   videos(limit: Int = 30): [Video!]!
   alerts(unread: Boolean): [Alert!]!
   score(campaignId: ID!): ScoreResult
+  customCriteria: [CustomCriterion!]!   # criteriile urmărite pentru acest influencer (14)
 }
 
 type InfluencerMetrics {
@@ -55,6 +56,31 @@ type Video {
   metrics: JSON!
   processed: Boolean!
   influencer: Influencer!
+}
+
+enum ClipSearchStatus { FOUND NOT_FOUND REFRAMED DECLINED }
+
+type ClipMatch {
+  video: Video!
+  quote: String!
+}
+
+type ClipSearch {
+  id: ID!
+  question: String!
+  status: ClipSearchStatus!
+  searchedAs: String!           # ce s-a căutat efectiv; diferă de question doar la REFRAMED
+  answer: String!
+  clipsSearched: Int!
+  matches: [ClipMatch!]!        # cel mai recent clip primul
+  createdAt: DateTime!
+}
+
+type CustomCriterion {
+  id: ID!
+  question: String!
+  createdAt: DateTime!
+  lastSearch: ClipSearch        # reîmprospătat de monitorizare la fiecare clip nou
 }
 
 type Evidence {
@@ -224,6 +250,9 @@ type Mutation {
   refreshInfluencer(id: ID!): MonitoringRun!                    # rulează în fundal, progresul vine pe subscription
   runMonitoring: MonitoringRun!                                 # toate conturile, în fundal
   markAlertRead(id: ID!): Alert!
+  searchClips(influencerId: ID!, question: String!): ClipSearch!                # căutare ad-hoc în clipurile unui influencer
+  addCustomCriterion(influencerId: ID!, question: String!): CustomCriterion!   # salvează întrebarea și rulează prima căutare
+  removeCustomCriterion(id: ID!): Boolean!
 }
 
 type Subscription {

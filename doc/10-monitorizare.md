@@ -33,6 +33,7 @@ Toate trei folosesc aceeași funcție, `run(accounts, trigger)` din `apps/api/sr
 | anomalie_engagement | `autenticitate` crește cu cel puțin 0.2 față de rularea anterioară | medie |
 | crestere_rapida | Views mediane sau followeri cresc cu peste 30% față de săptămâna anterioară | informativ |
 | inactivitate | Niciun clip nou în ultimele 14 zile | informativ |
+| criteriu_custom | Un clip nou se potrivește cu un criteriu custom urmărit pentru influencer (`14-cautare-clipuri.md`) | medie |
 
 Fiecare alertă are clipurile care au declanșat-o. O alertă fără dovadă nu se creează, cu excepția `inactivitate` și `crestere_rapida`, care se bazează pe snapshot-uri.
 
