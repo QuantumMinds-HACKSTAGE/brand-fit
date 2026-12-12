@@ -327,7 +327,7 @@ export function clipMatchesCondition(videoId: string, condition: string) {
 }
 
 /** Verifică o condiție dintr-un brief la toți influencerii analizați (înainte de scorare). */
-export async function verifyCondition(condition: string, perInfluencer = 25) {
+export async function verifyCondition(condition: string, perInfluencer = 12) {
   const plan = planOf(condition);
   if (plan.status === "declined") return;
   await Promise.all(
