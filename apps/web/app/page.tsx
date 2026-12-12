@@ -1,33 +1,67 @@
 "use client";
 
+// Pagina principală: influencerii urmăriți, cu starea analizei, metricile și alertele, plus „Adaugă influencer”.
+
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
-import { CampaignPanelDocument, CampaignTeamDocument, GraphPageDocument, ScoreCampaignDocument, type GraphPageQuery } from "@/gql/graphql";
+import { Suspense, useMemo } from "react";
+import { useQuery } from "urql";
+import { InfluencersPageDocument, type InfluencersPageQuery } from "@/gql/graphql";
 import { useRefetchOnActivity } from "@/components/activity/ActivityContext";
-import { Ranking } from "@/components/campaigns/Ranking";
-import { EdgePanel } from "@/components/graph/EdgePanel";
-import { GraphView, edgeKey } from "@/components/graph/GraphView";
-import { NodePanel } from "@/components/graph/NodePanel";
-import { Button, ErrorBox, Loading } from "@/components/ui";
-import { fmtScore } from "@/lib/format";
+import { AddInfluencerForm } from "@/components/influencers/AddInfluencerForm";
+import { Card, ErrorBox, Hint, Loading, Pill } from "@/components/ui";
+import { PLATFORM_LABEL, accountStatus, fmtAgo, fmtCount, fmtPct, fmtScore } from "@/lib/format";
 
-type Selection = { kind: "node"; id: string } | { kind: "edge"; source: string; target: string } | null;
+type Row = InfluencersPageQuery["influencers"][number];
+
+const STATUS_FILTERS = [
+  { key: "tracked", label: "Urmăriți" },
+  { key: "analyzed", label: "Analizați" },
+  { key: "pending", label: "În coadă / procesare" },
+  { key: "external", label: "Externi" },
+  { key: "all", label: "Toți" },
+] as const;
+
+type SortKey = "handle" | "followers" | "clips" | "views" | "er" | "anomaly" | "dossier" | "alerts" | "updated";
 
 export default function Page() {
   return (
     <Suspense fallback={<Loading />}>
-      <GraphPage />
+      <InfluencersPage />
     </Suspense>
   );
 }
 
-function GraphPage() {
+function lastUpdate(r: Row) {
+  return r.dossier.reduce((m, d) => (d.updatedAt > m ? d.updatedAt : m), r.addedAt);
+}
+
+function dossierCoverage(r: Row) {
+  const llm = r.dossier.filter((d) => d.criterion.source === "LLM");
+  return { withInfo: llm.filter((d) => d.status === "ARE_INFORMATII").length, total: llm.length };
+}
+
+const SORT_VALUE: Record<SortKey, (r: Row) => number | string> = {
+  handle: (r) => r.handle,
+  followers: (r) => r.followers ?? -1,
+  clips: (r) => r.processedCount,
+  views: (r) => r.metrics?.medianViews ?? -1,
+  er: (r) => r.metrics?.engagementRate ?? -1,
+  anomaly: (r) => r.metrics?.anomalyScore ?? -1,
+  dossier: (r) => dossierCoverage(r).withInfo,
+  alerts: (r) => r.alerts.length,
+  updated: (r) => lastUpdate(r),
+};
+
+function InfluencersPage() {
   const sp = useSearchParams();
   const router = useRouter();
-  const campaignId = sp.get("campaign");
-  const showTeam = sp.get("team") === "1";
+  const q = sp.get("q") ?? "";
+  const status = (sp.get("stare") ?? "tracked") as (typeof STATUS_FILTERS)[number]["key"];
+  const roster = sp.get("roster") ?? "";
+  const platform = sp.get("platforma") ?? "";
+  const sort = (sp.get("sort") ?? "alerts") as SortKey;
+  const dir = sp.get("dir") === "asc" ? 1 : -1;
 
   const setParams = (patch: Record<string, string | null>) => {
     const p = new URLSearchParams(sp.toString());
@@ -35,191 +69,208 @@ function GraphPage() {
     router.replace(p.size ? `/?${p}` : "/");
   };
 
-  const [{ data, error }, refetchGraph] = useQuery({ query: GraphPageDocument, variables: { campaignId } });
-  useRefetchOnActivity(refetchGraph);
-  const last = useRef<GraphPageQuery | undefined>(undefined);
-  if (data) last.current = data;
-  const graphData = data ?? last.current;
+  const [{ data, fetching, error }, refetch] = useQuery({ query: InfluencersPageDocument });
+  useRefetchOnActivity(refetch);
+  const all = useMemo(() => data?.influencers ?? [], [data]);
 
-  const [{ data: panel, fetching: panelLoading }, refetchPanel] = useQuery({
-    query: CampaignPanelDocument,
-    variables: { id: campaignId ?? "" },
-    pause: !campaignId,
-  });
-  useRefetchOnActivity((o) => campaignId && refetchPanel(o));
-  const [{ data: team }] = useQuery({ query: CampaignTeamDocument, variables: { id: campaignId ?? "", k: 4 }, pause: !campaignId || !showTeam });
-  const [scoring, scoreCampaign] = useMutation(ScoreCampaignDocument);
+  const counts = useMemo(() => {
+    const st = all.map((r) => accountStatus(r).key);
+    return {
+      tracked: all.filter((r) => r.tracked).length,
+      analyzed: st.filter((s) => s === "analyzed").length,
+      pending: st.filter((s) => s === "queued" || s === "processing").length,
+      external: st.filter((s) => s === "external").length,
+      alerts: all.reduce((n, r) => n + r.alerts.length, 0),
+      roster: all.filter((r) => r.inRoster).length,
+    };
+  }, [all]);
 
-  const [selection, setSelection] = useState<Selection>(null);
-  const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
-  const [layoutNonce, setLayoutNonce] = useState(0);
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase().replace(/^@/, "");
+    const filtered = all.filter((r) => {
+      const s = accountStatus(r).key;
+      if (status === "tracked" && !r.tracked) return false;
+      if (status === "analyzed" && s !== "analyzed") return false;
+      if (status === "pending" && s !== "queued" && s !== "processing") return false;
+      if (status === "external" && s !== "external") return false;
+      if (roster === "da" && !r.inRoster) return false;
+      if (roster === "nu" && r.inRoster) return false;
+      if (platform && r.platform !== platform) return false;
+      if (needle && !r.handle.toLowerCase().includes(needle) && !(r.displayName ?? "").toLowerCase().includes(needle)) return false;
+      return true;
+    });
+    const val = SORT_VALUE[sort] ?? SORT_VALUE.alerts;
+    return filtered.sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      const c = typeof x === "string" ? x.localeCompare(y as string) : x - (y as number);
+      return c !== 0 ? c * dir : (b.followers ?? 0) - (a.followers ?? 0) || a.handle.localeCompare(b.handle);
+    });
+  }, [all, q, status, roster, platform, sort, dir]);
 
-  const nodes = useMemo(() => graphData?.graph.nodes ?? [], [graphData]);
-  const edges = useMemo(() => graphData?.graph.edges ?? [], [graphData]);
-  const handles = useMemo(() => new Map(nodes.map((n) => [n.id, n.handle])), [nodes]);
-  const teamIds = useMemo(
-    () => (showTeam && team?.campaign?.team ? new Set(team.campaign.team.members.map((m) => m.influencer.id)) : null),
-    [showTeam, team],
+  const th = (key: SortKey, labelText: string, hint?: string, align: "left" | "right" = "right") => (
+    <th className={`px-3 py-2 font-medium ${align === "right" ? "text-right" : "text-left"}`}>
+      <button
+        type="button"
+        onClick={() => setParams({ sort: key, dir: sort === key && dir === -1 ? "asc" : null })}
+        className={`inline-flex items-center gap-1 hover:text-slate-900 ${sort === key ? "text-slate-900" : ""}`}
+        title={hint}
+      >
+        {labelText}
+        {sort === key && <span aria-hidden>{dir === -1 ? "↓" : "↑"}</span>}
+      </button>
+    </th>
   );
-  const campaign = panel?.campaign;
-
-  const rescore = async () => {
-    if (!campaignId) return;
-    await scoreCampaign({ id: campaignId });
-    refetchGraph({ requestPolicy: "network-only" });
-    refetchPanel({ requestPolicy: "network-only" });
-  };
-
-  const selectNode = (id: string) => {
-    setSelection({ kind: "node", id });
-    setFocus({ id, n: Date.now() });
-  };
 
   return (
-    <div className="absolute inset-0 flex">
-      {/* Graful */}
-      <div className="relative min-w-0 flex-1 bg-[radial-gradient(circle_at_1px_1px,#e2e8f0_1px,transparent_0)] [background-size:22px_22px]">
-        <GraphView
-          nodes={nodes}
-          edges={edges}
-          hasCampaign={!!campaignId}
-          selectedNodeId={selection?.kind === "node" ? selection.id : null}
-          selectedEdgeKey={selection?.kind === "edge" ? edgeKey(selection.source, selection.target) : null}
-          focus={focus}
-          highlightIds={teamIds}
-          layoutNonce={layoutNonce}
-          onNodeClick={(id) => setSelection({ kind: "node", id })}
-          onEdgeClick={(source, target) => setSelection({ kind: "edge", source, target })}
-          onBackgroundClick={() => setSelection(null)}
-        />
-
-        <div className="pointer-events-none absolute inset-0 flex flex-col gap-3 p-4">
-          <div className="pointer-events-auto flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-sm backdrop-blur">
-            <span className="text-sm text-slate-500">{nodes.length} influenceri · {edges.length} relații</span>
-            <Button variant="ghost" onClick={() => setLayoutNonce((n) => n + 1)} title="Recalculează pozițiile nodurilor">
-              Rearanjează
-            </Button>
-          </div>
-          <ErrorBox error={error} />
-          <div className="min-h-0 flex-1">
-            {selection?.kind === "node" && (
-              <NodePanel id={selection.id} campaignId={campaignId} lambda={campaign?.lambda} handles={handles} onClose={() => setSelection(null)} />
-            )}
-            {selection?.kind === "edge" && (
-              <EdgePanel source={selection.source} target={selection.target} campaignId={campaignId} onClose={() => setSelection(null)} />
-            )}
-          </div>
-          <Legend hasCampaign={!!campaignId} />
+    <div className="mx-auto grid max-w-[1500px] gap-6 p-6 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="min-w-0 space-y-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Influenceri</h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {counts.tracked} urmăriți · {counts.analyzed} analizați · {counts.pending} în coadă sau procesare · {counts.roster} în roster · {counts.external} externi
+            (apar doar în relațiile altora) · {counts.alerts} alerte necitite
+          </p>
         </div>
-      </div>
 
-      {/* Panoul de campanie */}
-      <aside className="flex w-[360px] shrink-0 flex-col border-l border-slate-200 bg-white">
-        <div className="space-y-3 border-b border-slate-100 p-4">
-          <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500" htmlFor="campaign-select">
-            Campanie
-          </label>
-          <select
-            id="campaign-select"
-            value={campaignId ?? ""}
-            onChange={(e) => {
-              setSelection(null);
-              setParams({ campaign: e.target.value || null, team: null });
-            }}
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
-          >
-            <option value="">Fără campanie (doar graful)</option>
-            {graphData?.campaigns.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={q}
+            onChange={(e) => setParams({ q: e.target.value || null })}
+            placeholder="Caută după handle sau nume"
+            className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+          />
+          <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">
+            {STATUS_FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setParams({ stare: f.key === "tracked" ? null : f.key })}
+                className={`rounded-md px-2.5 py-1 text-sm ${status === f.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <select value={roster} onChange={(e) => setParams({ roster: e.target.value || null })} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="Roster">
+            <option value="">Roster: toți</option>
+            <option value="da">Doar roster</option>
+            <option value="nu">În afara rosterului</option>
+          </select>
+          <select value={platform} onChange={(e) => setParams({ platforma: e.target.value || null })} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" aria-label="Platformă">
+            <option value="">Toate platformele</option>
+            {Object.entries(PLATFORM_LABEL).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
               </option>
             ))}
           </select>
-          {campaignId && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={rescore} loading={scoring.fetching}>
-                Scorează
-              </Button>
-              <Button variant={showTeam ? "primary" : "secondary"} onClick={() => setParams({ team: showTeam ? null : "1" })}>
-                {showTeam ? "Ascunde echipa" : "Echipa propusă"}
-              </Button>
-              <Link href={`/campaigns/${campaignId}`} className="ml-auto text-sm text-sky-700 hover:underline">
-                Detalii →
-              </Link>
-            </div>
-          )}
-          {campaign && (
-            <p className="text-xs text-slate-500">
-              λ = {campaign.lambda.toFixed(1)} · scor = fit × (1 − risc) × (1 − λ × penalizare)
-              {showTeam && team?.campaign?.team && <> · obiectiv echipă {fmtScore(team.campaign.team.objective)}</>}
-            </p>
-          )}
-          <ErrorBox error={scoring.error} />
+          <span className="ml-auto text-xs text-slate-500">{rows.length} rânduri</span>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {!campaignId && (
-            <p className="p-4 text-sm leading-relaxed text-slate-500">
-              Alege o campanie ca să colorezi nodurile după scor, să vezi clasamentul și muchiile care penalizează. Sau{" "}
-              <Link href="/campaigns" className="text-sky-700 hover:underline">
-                creează un brief nou
-              </Link>
-              .
-            </p>
-          )}
-          {campaignId && panelLoading && !campaign && <Loading />}
-          {campaign && (
-            <Ranking
-              compact
-              rows={campaign.scores}
-              campaignId={campaign.id}
-              selectedId={selection?.kind === "node" ? selection.id : null}
-              onSelect={selectNode}
-              teamIds={teamIds ?? undefined}
-            />
-          )}
-        </div>
-      </aside>
-    </div>
-  );
-}
 
-function Legend({ hasCampaign }: { hasCampaign: boolean }) {
-  return (
-    <div className="pointer-events-auto self-start rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-xs text-slate-600 shadow-sm backdrop-blur">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        {hasCampaign ? (
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-16 rounded-full bg-gradient-to-r from-slate-300 to-green-600" /> scor 0 → 1
-          </span>
-        ) : (
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full bg-slate-500" /> analizat
-          </span>
+        <ErrorBox error={error} />
+        {fetching && !data && <Loading />}
+
+        {data && (
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs text-slate-500">
+                <tr>
+                  {th("handle", "Influencer", undefined, "left")}
+                  <th className="px-3 py-2 text-left font-medium">Stare</th>
+                  {th("followers", "Followeri")}
+                  {th("clips", "Clipuri", "Clipuri procesate din totalul descărcat")}
+                  {th("views", "Views med.", "Mediana views pe ultimele 20 de clipuri")}
+                  {th("er", "ER", "Engagement rate = (likes + comentarii + share-uri) / views")}
+                  {th("anomaly", "Anomalii", "Anomalii de engagement, scor 0–1. Un semnal de verificat, nu o acuzație.")}
+                  {th("dossier", "Dosar", "Criterii din clipuri care au cel puțin o dovadă")}
+                  <th className="px-3 py-2 text-right font-medium" title="Criterii urmărite pentru acest cont">
+                    Urmărite
+                  </th>
+                  {th("alerts", "Alerte", "Alerte necitite")}
+                  {th("updated", "Actualizat")}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((r) => {
+                  const st = accountStatus(r);
+                  const cov = dossierCoverage(r);
+                  const severe = r.alerts.some((a) => a.severity === "MARE");
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-50">
+                      <td className="px-3 py-2">
+                        <Link href={`/influencer/${r.id}`} className="font-medium text-slate-900 hover:underline">
+                          @{r.handle}
+                        </Link>
+                        <div className="text-xs text-slate-500">
+                          {r.displayName ? `${r.displayName} · ` : ""}
+                          {PLATFORM_LABEL[r.platform]}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <span className="flex flex-wrap gap-1">
+                          <Pill tone={st.tone}>{st.label}</Pill>
+                          {r.inRoster && <Pill tone="sky">roster</Pill>}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtCount(r.followers)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {r.tracked ? (
+                          <>
+                            {r.processedCount}
+                            <span className="text-slate-400">/{r.videoCount}</span>
+                          </>
+                        ) : (
+                          <span className="text-slate-300">–</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtCount(r.metrics?.medianViews)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{fmtPct(r.metrics?.engagementRate)}</td>
+                      <td className={`px-3 py-2 text-right tabular-nums ${(r.metrics?.anomalyScore ?? 0) >= 0.4 ? "font-semibold text-amber-700" : ""}`}>
+                        {fmtScore(r.metrics?.anomalyScore)}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {cov.total ? (
+                          <span title={`${cov.withInfo} din ${cov.total} criterii din clipuri au dovezi`}>
+                            {cov.withInfo}
+                            <span className="text-slate-400">/{cov.total}</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-300">–</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{r.customCriteria.length || <span className="text-slate-300">0</span>}</td>
+                      <td className="px-3 py-2 text-right">
+                        {r.alerts.length > 0 ? (
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${severe ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}`}>{r.alerts.length}</span>
+                        ) : (
+                          <span className="text-slate-300">0</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right text-xs text-slate-500">{fmtAgo(lastUpdate(r))}</td>
+                    </tr>
+                  );
+                })}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={11} className="px-3 py-8 text-center text-sm text-slate-500">
+                      Niciun influencer pentru filtrele alese.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
-        <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full border border-dashed border-slate-400 bg-slate-200" /> extern, neanalizat
-        </span>
-        {hasCampaign && (
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full border-[3px] border-rose-600 bg-white" /> risc ≥ 0.3
-          </span>
-        )}
-        <span className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full bg-amber-300" /> alerte necitite
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-1 w-6 rounded bg-slate-400" /> apropiere (grosime = w)
-        </span>
-        {hasCampaign && (
-          <span className="flex items-center gap-1.5">
-            <span className="h-1 w-6 rounded bg-rose-600" /> penalizează
-          </span>
-        )}
-        <span className="flex items-center gap-1.5">
-          <span className="w-6 border-t-2 border-dashed border-slate-300" /> doar afinitate
-        </span>
-        <span>mărime = followeri</span>
       </div>
+
+      <Card
+        title="Adaugă influencer"
+        actions={<Hint text="Contul intră în lista conturilor urmărite: clipurile se descarcă, se transcriu și se procesează, apoi apare dosarul." />}
+        className="self-start xl:sticky xl:top-6"
+      >
+        <AddInfluencerForm onAdded={() => refetch({ requestPolicy: "network-only" })} />
+      </Card>
     </div>
   );
 }

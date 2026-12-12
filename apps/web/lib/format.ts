@@ -44,8 +44,7 @@ export const PLATFORM_LABEL: Record<string, string> = { TIKTOK: "TikTok", INSTAG
 export const SEVERITY_LABEL: Record<string, string> = { MARE: "mare", MEDIE: "medie", INFORMATIV: "informativ" };
 
 export const ALERT_TYPE_LABEL: Record<string, string> = {
-  brand_safety_nou: "Brand safety nou",
-  concurent_promovat: "Concurent promovat",
+  conditie_exclusa: "Condiție exclusă găsită",
   asociere_riscanta: "Asociere riscantă",
   scadere_scor: "Scădere de scor",
   anomalie_engagement: "Anomalie de engagement",
@@ -69,3 +68,51 @@ export const TRIGGER_LABEL: Record<string, string> = {
 };
 
 export const STATUS_LABEL: Record<string, string> = { RUNNING: "în curs", DONE: "terminată", FAILED: "eșuată" };
+
+/** Tipul dovezii și certitudinea lui (02, DossierDiff). Sub 0.8, dovada se arată „de verificat” (05). */
+export const EVIDENCE_TYPE: Record<string, { label: string; certainty: number; hint: string }> = {
+  RECLAMA_MARCATA: { label: "reclamă marcată", certainty: 1, hint: "#ad, #reclamă, parteneriat plătit sau cod promoțional" },
+  MENTIUNE_EXPLICITA: { label: "mențiune explicită", certainty: 0.8, hint: "Spus sau scris explicit în transcript sau descriere" },
+  FRAME: { label: "doar în cadru", certainty: 0.6, hint: "Vizibil doar în imagine (inclusiv o detecție vizuală confirmată)" },
+  AMBIGUU: { label: "ambiguu", certainty: 0.3, hint: "Poate fi interpretat și altfel" },
+};
+
+export const PROFILE_THEME_LABEL: Record<string, string> = {
+  vorbire: "Cum vorbește",
+  teme: "Teme",
+  formate: "Formate",
+  campanii: "Campanii",
+  audienta: "Audiența",
+  muzica_limba: "Muzică și limbă",
+};
+
+/** Starea unui cont: analizat, în coadă (adăugat, încă neprocesat) sau extern (apare doar în graf). */
+export function accountStatus(i: { isAnalyzed: boolean; tracked: boolean; videoCount: number; processedCount: number }) {
+  if (i.isAnalyzed) return { key: "analyzed", label: "analizat", tone: "emerald" } as const;
+  if (!i.tracked) return { key: "external", label: "extern", tone: "slate" } as const;
+  if (i.videoCount > 0) return { key: "processing", label: "în procesare", tone: "sky" } as const;
+  return { key: "queued", label: "în coadă", tone: "amber" } as const;
+}
+
+/**
+ * Acceptă un handle („@nume”, „nume”) sau link-ul profilului și întoarce platforma și handle-ul.
+ * Platforma din link are prioritate față de cea aleasă în formular.
+ */
+export function parseAccount(raw: string): { handle: string; platform: "TIKTOK" | "INSTAGRAM" | "YOUTUBE" | null } {
+  const t = raw.trim();
+  const url = /^(?:https?:\/\/)?(?:www\.|m\.)?(tiktok|instagram|youtube)\.com\/@?([^/?#\s]+)/i.exec(t);
+  if (url) return { platform: url[1].toUpperCase() as "TIKTOK" | "INSTAGRAM" | "YOUTUBE", handle: url[2].toLowerCase() };
+  return { platform: null, handle: t.replace(/^@/, "").toLowerCase() };
+}
+
+/**
+ * Împarte brief-ul de urmărire în întrebări: câte una pe rând, sau propozițiile separate prin „?”, „;” sau „.”.
+ * Fiecare întrebare devine un criteriu urmărit (14); omul le vede și le poate scoate înainte de trimitere.
+ */
+export function splitBrief(brief: string): string[] {
+  const parts = brief
+    .split(/\n+|;|(?<=[?.!])\s+/)
+    .map((x) => x.replace(/^\s*(?:[-•*]|\d+[.)])\s*/, "").trim())
+    .filter((x) => x.length >= 4);
+  return [...new Set(parts)].slice(0, 12);
+}

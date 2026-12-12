@@ -10,6 +10,7 @@ enum InteractionType { CO_APPEARANCE DUET_STITCH MENTION SHARED_SOUND SHARED_BRA
 enum Severity { MARE MEDIE INFORMATIV }
 enum RunTrigger { SCHEDULE MANUAL_ALL MANUAL_ONE }
 enum RunStatus { RUNNING DONE FAILED }
+enum EvidenceType { RECLAMA_MARCATA MENTIUNE_EXPLICITA FRAME AMBIGUU }
 
 type Criterion {
   id: ID!
@@ -28,10 +29,16 @@ type Influencer {
   displayName: String
   inRoster: Boolean!
   isAnalyzed: Boolean!
+  tracked: Boolean!             # în lista conturilor descărcate și analizate; false = nod extern
+  watchBrief: String            # ce urmărește echipa la acest influencer, scris la adăugare
+  addedAt: DateTime!
+  videoCount: Int!
+  processedCount: Int!
   followers: Float
   metrics: InfluencerMetrics
   dossier: [DossierEntry!]!
-  dossierSummary: String        # paragraful de sinteză din 05
+  profile: [ProfileSentence!]!  # ProfileDescription din 05, propoziție cu propoziție
+  dossierSummary: String        # propozițiile din profile, una după alta
   neighbors(minWeight: Float = 0.1): [Edge!]!
   videos(limit: Int = 30): [Video!]!
   alerts(unread: Boolean): [Alert!]!
@@ -63,6 +70,7 @@ enum ClipSearchStatus { FOUND NOT_FOUND REFRAMED DECLINED }
 type ClipMatch {
   video: Video!
   quote: String!
+  evidenceType: EvidenceType!
 }
 
 type ClipSearch {
@@ -86,6 +94,14 @@ type CustomCriterion {
 type Evidence {
   video: Video!
   quote: String!
+  item: String                  # elementul din listă (criteriile list); null la criteriile text
+  evidenceType: EvidenceType    # null la criteriile calculate
+}
+
+type ProfileSentence {
+  theme: String!                # vorbire | teme | formate | campanii | audienta | muzica_limba
+  text: String!
+  videos: [Video!]!
 }
 
 type DossierEntry {
@@ -218,6 +234,27 @@ type RunFinished { run: MonitoringRun! }
 
 union MonitoringEvent = RunStarted | RunProgress | AlertCreated | ScoreChange | RunFinished
 
+input AddInfluencerInput {
+  platform: Platform!
+  handle: String!               # fără @
+  displayName: String
+  inRoster: Boolean! = false
+  watchBrief: String            # textul liber: ce să urmărim la acest influencer
+  questions: [String!]! = []    # întrebările din brief; fiecare devine un criteriu urmărit (14)
+}
+
+type DeclinedQuestion {
+  question: String!
+  reason: String!
+}
+
+type AddInfluencerResult {
+  influencer: Influencer!
+  created: Boolean!             # false dacă exista deja, de exemplu ca nod extern
+  trackedCriteria: [CustomCriterion!]!
+  declined: [DeclinedQuestion!]!   # întrebările refuzate de plan (14), nesalvate
+}
+
 input CriterionInput {
   name: String!
   question: String!
@@ -241,6 +278,7 @@ type Query {
 }
 
 type Mutation {
+  addInfluencer(input: AddInfluencerInput!): AddInfluencerResult!   # pune contul în coadă pentru descărcare și analiză
   updateCriterion(id: ID!, input: CriterionInput!): Criterion!
   createCampaign(name: String!, brief: String!): Campaign!      # parsează brief-ul cu LLM
   updateCampaignParsed(id: ID!, parsed: JSON!): Campaign!       # corectura omului, validată cu zod

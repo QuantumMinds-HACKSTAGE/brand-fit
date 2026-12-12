@@ -64,7 +64,7 @@ Aceeași formulă se aplică potrivirilor găsite pentru o condiție exclusă di
 Pagina dosarului are două părți:
 
 1. Descrierea profilului, propoziție cu propoziție, cu link-uri spre clipurile-sursă.
-2. Câte o secțiune per criteriu: `summary`, apoi numărul de clipuri-dovadă cu link-uri. Pentru intrările fără dovezi, textul fix din `04-criterii.md`. Dovezile cu certitudine sub 0.8 apar marcate „de verificat”, nu ca afirmație (problems.md, 22).
+2. Câte o secțiune per criteriu: `summary`, apoi numărul de clipuri-dovadă cu link-uri. Pentru intrările fără dovezi, textul fix din `04-criterii.md`. Dovezile cu certitudine sub 0.8 apar marcate „de verificat”, nu ca afirmație (problems.md, 22). Fiecare dovadă își arată tipul (`Evidence.evidenceType` în `02`).
 
 Exemplu de secțiune:
 

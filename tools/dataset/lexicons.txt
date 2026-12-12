@@ -1,0 +1,338 @@
+# Keyword lists for tools/dataset/build.py (analysis layer, "lexicon" step).
+#
+# These are KEYWORD HITS, not judgments. A hit means the word (or a word that
+# Whisper heard as that word) appears in the transcript or in the caption. It
+# says nothing about context, intent or the person. Use it to pick clips for a
+# later review, never as a verdict.
+#
+# Format:
+#   [category]      starts a list
+#   term            matches the whole word (or the whole phrase, for several words)
+#   term*           matches any word that starts with "term"
+#   # ...           comment
+#
+# Matching ignores case and diacritics ("țigară" is written "tigara" here).
+# Ambiguous everyday words are left out on purpose: "vin" (wine / I come),
+# "bar", "shot", "beat", "aur" (gold / a party), "partide", "stake", and common
+# surnames of politicians.
+
+[profanity]
+# Romanian
+pula
+pulii
+pule
+pulă
+pizda
+pizdii
+pizde
+pizdă
+pizdos*
+muie
+muist*
+fut
+fute
+futu
+fut-o
+futut*
+futai*
+fuck*
+coaie
+coaiele
+cacat*
+căcat*
+kkt
+cur
+curu
+curul
+curva
+curve
+curvă
+curvelor
+tarfa
+tarfe
+târfă
+târfe
+bulangiu
+bulangii
+poponar*
+labagiu
+labagii
+jeg
+jegos*
+nenorocit*
+dracu
+dracului
+dracii
+naiba
+dobitoc*
+cretin*
+idiot*
+tampit*
+tâmpit*
+prost
+proasta
+proastă
+prosti
+proști
+proaste
+handicapat*
+bou
+boule
+boilor
+mortii
+morții
+mă-ta
+ma-ta
+sugi
+suge-o
+# English
+shit*
+bitch*
+asshole*
+bastard*
+motherfuck*
+dick
+dickhead*
+pussy
+cunt*
+whore*
+slut*
+damn
+wtf
+bullshit
+
+[alcohol]
+alcool*
+alcohol*
+bere
+berea
+beri
+berii
+beer*
+vinul
+vinului
+vinuri
+wine
+sampanie
+șampanie
+champagne
+prosecco
+vodca
+vodka
+votca
+whisky
+whiskey
+tuica
+țuică
+palinca
+pălincă
+rachiu
+gin tonic
+tequila
+rom cola
+cocktail*
+cocteil*
+coctail*
+bautura*
+băutură*
+bauturi
+băuturi
+beata
+beată
+beti
+beți
+imbatat*
+îmbătat*
+m-am imbatat
+drunk*
+mahmur*
+hangover
+betie
+beție
+betiv*
+bețiv*
+aperol
+jagermeister
+jager
+heineken
+ursus
+timisoreana
+tuborg
+carlsberg
+staropramen
+jack daniels
+hennessy
+
+[gambling]
+pariu
+pariul
+pariuri
+pariurile
+pariez
+pariem
+pariat
+pariati
+pariați
+bilet la pariuri
+cote la pariuri
+betting
+bet365
+betano
+superbet
+casa pariurilor
+unibet
+mozzart
+winbet
+netbet
+maxbet
+stake.com
+cazino*
+casino*
+pacanele
+păcănele
+pacanea
+păcănea
+slot
+sloturi
+slots
+ruleta
+ruletă
+roulette
+blackjack
+poker
+jackpot
+rotiri gratuite
+free spins
+gambling
+gamble*
+loto
+loterie
+lottery
+jocuri de noroc
+
+[tobacco_vape]
+tigara
+țigară
+tigari
+țigări
+tigarile
+țigările
+tigareta*
+țigaretă*
+cigarette*
+fumez
+fumezi
+fumeaza
+fumează
+fumat
+fumatul
+fumam
+fumăm
+fumator*
+fumător*
+smoking
+smoke
+smoker*
+tutun*
+tobacco
+trabuc*
+cigar
+cigars
+vape*
+vaping
+puff bar
+elfbar
+elf bar
+iqos
+heets
+nicotina*
+nicotină*
+nicotine
+narghilea
+narghilele
+shisha
+hookah
+snus
+
+[politics]
+politic
+politica
+politică
+politice
+politici
+politicii
+politician*
+politics
+political
+alegeri
+alegerile
+alegerilor
+election*
+vot
+votul
+votez
+votezi
+votati
+votați
+votat
+voteaza
+votează
+votam
+votăm
+referendum*
+parlament*
+parliament
+guvern
+guvernul
+guvernului
+guvernare
+government
+ministru
+ministrul
+ministri
+miniștri
+premier
+premierul
+prim-ministru
+presedintele romaniei
+președintele româniei
+presedintele tarii
+președintele țării
+presedintie
+președinție
+prezidential*
+prezidențial*
+senator*
+deputat*
+primarul
+primarie
+primărie
+partid
+partidul
+partidului
+psd
+pnl
+usr
+udmr
+campanie electorala
+campanie electorală
+candidat
+candidatul
+candidati
+candidați
+iohannis
+ciolacu
+lasconi
+nicusor dan
+nicușor dan
+bolojan
+coruptie
+corupție
+protest
+proteste
+protestul
+propaganda
+propagandă
+uniunea europeana
+uniunea europeană
+nato

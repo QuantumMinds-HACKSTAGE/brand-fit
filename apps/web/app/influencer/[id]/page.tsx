@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo } from "react";
 import { useMutation, useQuery } from "urql";
 import {
+  AddInfluencerDocument,
   InfluencerPageDocument,
   ProcessVideoDocument,
   RefreshInfluencerDocument,
@@ -15,8 +16,9 @@ import { useActivity, useRefetchOnActivity } from "@/components/activity/Activit
 import { ScoreExplanation } from "@/components/campaigns/ScoreExplanation";
 import { ClipSearch } from "@/components/dossier/ClipSearch";
 import { DossierView } from "@/components/dossier/DossierView";
-import { Button, Card, ErrorBox, Loading, Pill, ScoreBar, SeverityBadge, LiveScore, useCriteriaNames } from "@/components/ui";
-import { ALERT_TYPE_LABEL, INTERACTION_LABEL, PLATFORM_LABEL, fmtAgo, fmtCount, fmtDate, fmtPct, fmtScore } from "@/lib/format";
+import { Button, Card, ErrorBox, EvidenceBadge, Hint, Loading, Pill, ScoreBar, SeverityBadge, LiveScore, useCriteriaNames } from "@/components/ui";
+import { DATA_MODE } from "@/lib/urql";
+import { ALERT_TYPE_LABEL, INTERACTION_LABEL, PLATFORM_LABEL, accountStatus, fmtAgo, fmtCount, fmtDate, fmtPct, fmtScore } from "@/lib/format";
 
 export default function Page() {
   return (
@@ -97,21 +99,40 @@ function InfluencerPage() {
       )}
 
       {!inf.isAnalyzed ? (
-        <Card>
-          <p className="text-sm text-slate-600">
-            Cont extern, neanalizat: apare doar în mențiunile sau colaborările altor influenceri. Nu are dosar, iar riscul lui este necunoscut, nu zero.
-          </p>
-        </Card>
+        inf.tracked ? (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+            <div className="min-w-0 space-y-5">
+              <Pipeline inf={inf} />
+              <ClipSearch influencerId={inf.id} handle={inf.handle} highlightCriterionId={customId != null ? String(customId) : null} />
+            </div>
+            <div className="space-y-5">
+              <Neighbors inf={inf} />
+            </div>
+          </div>
+        ) : (
+          <ExternalAccount inf={inf} onTracked={() => refetch({ requestPolicy: "network-only" })} />
+        )
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="min-w-0 space-y-5">
             <ClipSearch influencerId={inf.id} handle={inf.handle} highlightCriterionId={customId != null ? String(customId) : null} />
-            <DossierView summary={inf.dossierSummary} entries={inf.dossier} highlight={highlight} />
+            <DossierView profile={inf.profile} entries={inf.dossier} highlight={highlight} />
           </div>
           <div className="space-y-5">
             {campaignId && inf.score && (
-              <Card title="Scor pentru campanie" actions={<span className="text-2xl font-semibold"><LiveScore campaignId={campaignId} influencerId={inf.id} score={inf.score.score} /></span>}>
+              <Card
+                title={
+                  <span className="flex items-center gap-1.5">
+                    Scor pentru campanie
+                    <Hint text="Riscul vine doar din condițiile excluse în brief-ul campaniei, căutate în clipuri. Dosarul nu conține risc." />
+                  </span>
+                }
+                actions={<span className="text-2xl font-semibold"><LiveScore campaignId={campaignId} influencerId={inf.id} score={inf.score.score} /></span>}
+              >
                 <ScoreExplanation result={inf.score} handles={handles} videoUrls={videoUrls} />
+                <Link href={`/campaigns/${campaignId}/graf`} className="mt-3 inline-block text-sm text-sky-700 hover:underline">
+                  Vezi în graful campaniei →
+                </Link>
               </Card>
             )}
             <Metrics inf={inf} />
@@ -136,18 +157,33 @@ function Header({ inf, campaignId, campaigns, onCampaign }: { inf: Inf; campaign
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Link href="/" className="text-xs text-slate-500 hover:text-slate-900">← Graf</Link>
+          <Link href="/" className="text-xs text-slate-500 hover:text-slate-900">← Influenceri</Link>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900">@{inf.handle}</h1>
-          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
             {inf.displayName && <span>{inf.displayName}</span>}
             <span>{PLATFORM_LABEL[inf.platform]}</span>
             <span>{fmtCount(inf.followers)} followeri</span>
-            <Pill tone={inf.inRoster ? "emerald" : "slate"}>{inf.inRoster ? "roster" : "extern"}</Pill>
+            {inf.tracked && (
+              <span>
+                {inf.processedCount} din {inf.videoCount} clipuri procesate
+              </span>
+            )}
+            {inf.tracked && <span>urmărit din {fmtDate(inf.addedAt)}</span>}
+            <span className="flex gap-1">
+              <Pill tone={accountStatus(inf).tone}>{accountStatus(inf).label}</Pill>
+              {inf.inRoster && <Pill tone="sky">roster</Pill>}
+            </span>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {campaigns.length > 0 && (
-            <select value={campaignId ?? ""} onChange={(e) => onCampaign(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
+          {campaigns.length > 0 && inf.isAnalyzed && (
+            <select
+              aria-label="Campania pentru scor"
+              title="Campania pentru care se afișează scorul"
+              value={campaignId ?? ""}
+              onChange={(e) => onCampaign(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+            >
               {campaigns.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -188,7 +224,7 @@ function ProcessDiff({
   const name = useCriteriaNames();
   const h = (id: string | number) => `@${handles.get(String(id)) ?? id}`;
   const camp = (id: string) => campaigns.find((c) => c.id === id)?.name ?? `campania ${id}`;
-  const dossier = result.dossierChanges as { criterion_id: string; action: string; item: string; quote: string }[];
+  const dossier = result.dossierChanges as { criterion_id: string; action: string; item: string; quote: string; evidence_type?: string }[];
   const edges = result.edgeChanges as { source: number; target: number; before: number; after: number }[];
   return (
     <Card title="Clip procesat: ce s-a schimbat" className="border-amber-200">
@@ -199,7 +235,7 @@ function ProcessDiff({
             {dossier.map((d, i) => (
               <li key={i}>
                 <Pill tone={d.action === "add" ? "emerald" : "sky"}>{d.action === "add" ? "nou" : "confirmat"}</Pill>{" "}
-                <span className="font-medium">{name(d.criterion_id)}</span>: {d.item}
+                <span className="font-medium">{name(d.criterion_id)}</span>: {d.item} <EvidenceBadge type={d.evidence_type?.toUpperCase()} />
                 <p className="text-xs text-slate-500">{d.quote}</p>
               </li>
             ))}
@@ -333,5 +369,71 @@ function Videos({ inf }: { inf: Inf }) {
         ))}
       </ul>
     </Card>
+  );
+}
+
+const STEPS = [
+  { key: "added", label: "Adăugat", hint: "Contul e în lista conturilor urmărite." },
+  { key: "download", label: "Descărcare", hint: "Clipurile și metadatele se descarcă (tools/download)." },
+  { key: "transcribe", label: "Transcriere și cadre", hint: "Transcrierea audio și detecțiile vizuale (tools/transcribe, tools/detect)." },
+  { key: "dossier", label: "Dosar și graf", hint: "Fiecare clip actualizează dosarul, relațiile și criteriile urmărite." },
+];
+
+/** Starea unui cont adăugat și încă neanalizat (02, „Adăugarea unui influencer”). */
+function Pipeline({ inf }: { inf: Inf }) {
+  const current = inf.videoCount === 0 ? 1 : inf.processedCount === 0 ? 2 : 3;
+  return (
+    <Card title="Analiza contului">
+      <ol className="grid grid-cols-4 gap-2">
+        {STEPS.map((s, i) => {
+          const done = i < current;
+          const now = i === current;
+          return (
+            <li key={s.key} title={s.hint} className={`rounded-lg border px-3 py-2 text-sm ${done ? "border-emerald-200 bg-emerald-50" : now ? "border-amber-300 bg-amber-50" : "border-slate-200 text-slate-400"}`}>
+              <span className="block text-[11px] font-semibold uppercase tracking-wide">{done ? "gata" : now ? "în curs" : "urmează"}</span>
+              <span className={done || now ? "text-slate-900" : ""}>{s.label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-3 text-sm text-slate-600">
+        {inf.videoCount === 0
+          ? `Adăugat ${fmtAgo(inf.addedAt)}. Clipurile nu au fost descărcate încă.`
+          : `${inf.videoCount} clipuri descărcate, ${inf.processedCount} procesate.`}{" "}
+        Dosarul, profilul și scorurile pentru campanii apar după procesare. Criteriile urmărite de mai jos rulează automat pe clipurile procesate.
+      </p>
+      {DATA_MODE === "mocks" && (
+        <p className="mt-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+          În modul mock nu se descarcă nimic: contul rămâne în coadă, iar site-ul nu inventează conținut pentru un cont real.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/** Nod extern: apare doar în relațiile altora. Poate fi trecut în lista conturilor urmărite. */
+function ExternalAccount({ inf, onTracked }: { inf: Inf; onTracked: () => void }) {
+  const [state, add] = useMutation(AddInfluencerDocument);
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <Card title="Cont extern, neanalizat">
+        <p className="text-sm text-slate-600">
+          Apare doar în mențiunile sau colaborările altor influenceri. Nu are dosar, iar riscul lui este necunoscut, nu zero, așa că nu penalizează pe nimeni în graf.
+        </p>
+        <div className="mt-3 flex items-center gap-2">
+          <Button
+            loading={state.fetching}
+            onClick={() => add({ input: { platform: inf.platform, handle: inf.handle, inRoster: false, questions: [] } }).then((r) => r.data && onTracked())}
+          >
+            Urmărește și analizează contul
+          </Button>
+          <span className="text-xs text-slate-500">Brief-ul de urmărire se poate adăuga după, din pagina contului.</span>
+        </div>
+        <div className="mt-2">
+          <ErrorBox error={state.error} />
+        </div>
+      </Card>
+      <Neighbors inf={inf} />
+    </div>
   );
 }

@@ -12,7 +12,8 @@ export const FitBreakdownItem = z.object({
 });
 
 export const OwnRisk = z.object({
-  criterion_id: z.string(),
+  criterion_id: z.string().nullable(), // null = condiție căutată în clipuri
+  condition: z.string().default(""),
   severity: z.number(),
   confidence: z.number(),
   video_ids: z.array(z.string()).default([]),

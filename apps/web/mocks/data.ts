@@ -6,6 +6,10 @@ import type { ParsedBrief } from "@brand-fit/shared";
 
 export type Platform = "tiktok" | "instagram" | "youtube";
 
+/** Tipul dovezii și certitudinea lui (02, DossierDiff). */
+export type EvidenceType = "reclama_marcata" | "mentiune_explicita" | "frame" | "ambiguu";
+export const CERTAINTY: Record<EvidenceType, number> = { reclama_marcata: 1, mentiune_explicita: 0.8, frame: 0.6, ambiguu: 0.3 };
+
 export interface InfluencerRow {
   id: number;
   handle: string;
@@ -15,6 +19,9 @@ export interface InfluencerRow {
   is_analyzed: boolean;
   followers: number | null;
   aliases: string[];
+  tracked: boolean;
+  watch_brief: string | null;
+  added_at: string;
 }
 
 export interface VideoRow {
@@ -27,13 +34,15 @@ export interface VideoRow {
   sound_title: string | null;
   metrics: { views: number; likes: number; comments: number; shares: number };
   processed_at: string | null;
+  /** Ce „văd” transcrierea și detecțiile vizuale confirmate în clip; textul în care caută condițiile din brief (14). */
+  signals: { text: string; evidence_type: EvidenceType }[];
 }
 
 export interface CriterionRow {
   id: string;
   name: string;
   question: string;
-  type: "text" | "scale" | "list" | "flags";
+  type: "text" | "scale" | "list";
   source: "llm" | "computed";
   default_weight: number;
   is_risk: boolean;
@@ -43,7 +52,8 @@ export interface EvidenceRow {
   video_id: string;
   quote: string;
   posted_at: string;
-  item?: string; // elementul din value la care se referă (flag, brand, temă)
+  item: string | null; // elementul din value la care se referă (brand, temă); null la criteriile text
+  evidence_type: EvidenceType | null; // null la criteriile calculate
 }
 
 export interface DossierRow {
@@ -99,7 +109,7 @@ export interface ScoreRow {
   unverified: string[];
   explanation: {
     fit_breakdown: { criterion_id: string; match: number; weight: number; video_ids: string[] }[];
-    own_risk: { criterion_id: string; severity: number; confidence: number; video_ids: string[] } | null;
+    own_risk: { criterion_id: string | null; condition: string; severity: number; confidence: number; video_ids: string[] } | null;
     penalties: {
       neighbor_id: number;
       w: number;
@@ -153,9 +163,8 @@ export interface MetricsRow {
 export const CRITERIA: CriterionRow[] = [
   { id: "nisa_teme", name: "Nișă și teme", question: "Despre ce teme face conținut? Listează temele principale.", type: "list", source: "llm", default_weight: 1.0, is_risk: false },
   { id: "format_stil", name: "Format și stil", question: "Ce formate folosește (skit, vlog, dans, educațional, review) și cum e calitatea producției?", type: "text", source: "llm", default_weight: 0.6, is_risk: false },
-  { id: "ton_limbaj", name: "Ton și limbaj", question: "Ce registru și ton are? Folosește limbaj vulgar sau umor agresiv? E potrivit pentru familie?", type: "text", source: "llm", default_weight: 0.8, is_risk: false },
-  { id: "brand_safety", name: "Brand safety", question: "Apar alcool, tutun sau vape, pariuri, violență, conținut politic, droguri, conținut sexual explicit sau controverse?", type: "flags", source: "llm", default_weight: 1.0, is_risk: true },
-  { id: "colaborari_comerciale", name: "Colaborări comerciale", question: "Ce branduri menționează, afișează sau promovează? Care colaborări sunt marcate ca reclamă?", type: "list", source: "llm", default_weight: 0.8, is_risk: true },
+  { id: "ton_limbaj", name: "Ton și limbaj", question: "Cum vorbește? Ce registru și ton are, folosește limbaj vulgar sau umor agresiv, e potrivit pentru familie?", type: "text", source: "llm", default_weight: 0.8, is_risk: false },
+  { id: "colaborari_comerciale", name: "Colaborări comerciale", question: "Ce branduri menționează, afișează sau promovează? Care colaborări sunt marcate ca reclamă? Pentru ce tipuri de branduri face campanii?", type: "list", source: "llm", default_weight: 0.8, is_risk: false },
   { id: "valori_asumate", name: "Valori asumate public", question: "Ce cauze sau mesaje susține explicit (sport, educație, sustenabilitate, sănătate mintală)?", type: "list", source: "llm", default_weight: 0.5, is_risk: false },
   { id: "muzica", name: "Muzică folosită", question: "Ce piese și artiști folosește în clipuri?", type: "list", source: "llm", default_weight: 0.4, is_risk: false },
   { id: "limba_piata", name: "Limbă și piață", question: "În ce limbi vorbește și pentru ce piață pare făcut conținutul?", type: "list", source: "llm", default_weight: 0.7, is_risk: false },
@@ -166,51 +175,41 @@ export const CRITERIA: CriterionRow[] = [
   { id: "autenticitate", name: "Autenticitate engagement", question: "Există anomalii între views, like-uri și comentarii care sugerează engagement cumpărat?", type: "scale", source: "computed", default_weight: 0.7, is_risk: true },
 ];
 
-export const BRAND_SAFETY_FLAGS = [
-  "alcool",
-  "tutun_vape",
-  "pariuri",
-  "violenta",
-  "continut_politic",
-  "droguri",
-  "continut_sexual",
-  "controversa",
-] as const;
-
 // ---------------------------------------------------------------------------
 // Influencerii și profilurile din care se construiesc dosarele
 
 export const INFLUENCERS: InfluencerRow[] = [
-  { id: 1, handle: "mock.ana", platform: "tiktok", display_name: "Ana (mock)", in_roster: true, is_analyzed: true, followers: 820_000, aliases: ["Ana"] },
-  { id: 2, handle: "mock.bogdan", platform: "tiktok", display_name: "Bogdan (mock)", in_roster: false, is_analyzed: true, followers: 640_000, aliases: ["Bogdan"] },
-  { id: 3, handle: "mock.carla", platform: "instagram", display_name: "Carla (mock)", in_roster: true, is_analyzed: true, followers: 1_200_000, aliases: ["Carla"] },
-  { id: 4, handle: "mock.dani", platform: "tiktok", display_name: "Dani (mock)", in_roster: true, is_analyzed: true, followers: 450_000, aliases: ["Dani"] },
-  { id: 5, handle: "mock.elena", platform: "youtube", display_name: "Elena (mock)", in_roster: true, is_analyzed: true, followers: 300_000, aliases: ["Elena"] },
-  { id: 6, handle: "mock.florin", platform: "tiktok", display_name: "Florin (mock)", in_roster: true, is_analyzed: true, followers: 950_000, aliases: ["Florin"] },
-  { id: 7, handle: "mock.geo", platform: "tiktok", display_name: "Geo (mock)", in_roster: true, is_analyzed: true, followers: 600_000, aliases: ["Geo"] },
-  { id: 8, handle: "mock.ioana", platform: "instagram", display_name: "Ioana (mock)", in_roster: true, is_analyzed: true, followers: 210_000, aliases: ["Ioana"] },
-  { id: 9, handle: "mock.luca", platform: "tiktok", display_name: "Luca (mock)", in_roster: true, is_analyzed: true, followers: 380_000, aliases: ["Luca"] },
-  { id: 10, handle: "mock.maria", platform: "youtube", display_name: "Maria (mock)", in_roster: false, is_analyzed: true, followers: 150_000, aliases: ["Maria"] },
-  { id: 11, handle: "mock.nicu", platform: "tiktok", display_name: "Nicu (mock)", in_roster: false, is_analyzed: true, followers: 520_000, aliases: ["Nicu"] },
-  { id: 12, handle: "mock.oana", platform: "instagram", display_name: "Oana (mock)", in_roster: true, is_analyzed: true, followers: 700_000, aliases: ["Oana"] },
-  { id: 13, handle: "mock.paul", platform: "youtube", display_name: "Paul (mock)", in_roster: true, is_analyzed: true, followers: 90_000, aliases: ["Paul"] },
-  { id: 14, handle: "mock.radu", platform: "tiktok", display_name: "Radu (mock)", in_roster: false, is_analyzed: true, followers: 1_500_000, aliases: ["Radu"] },
-  { id: 15, handle: "ext.sorin", platform: "tiktok", display_name: null, in_roster: false, is_analyzed: false, followers: null, aliases: [] },
-  { id: 16, handle: "ext.teo", platform: "tiktok", display_name: null, in_roster: false, is_analyzed: false, followers: null, aliases: [] },
-  { id: 17, handle: "ext.vali", platform: "instagram", display_name: null, in_roster: false, is_analyzed: false, followers: null, aliases: [] },
+  { id: 1, handle: "mock.ana", platform: "tiktok", display_name: "Ana (mock)", in_roster: true, is_analyzed: true, followers: 820_000, aliases: ["Ana"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 2, handle: "mock.bogdan", platform: "tiktok", display_name: "Bogdan (mock)", in_roster: false, is_analyzed: true, followers: 640_000, aliases: ["Bogdan"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 3, handle: "mock.carla", platform: "instagram", display_name: "Carla (mock)", in_roster: true, is_analyzed: true, followers: 1_200_000, aliases: ["Carla"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 4, handle: "mock.dani", platform: "tiktok", display_name: "Dani (mock)", in_roster: true, is_analyzed: true, followers: 450_000, aliases: ["Dani"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 5, handle: "mock.elena", platform: "youtube", display_name: "Elena (mock)", in_roster: true, is_analyzed: true, followers: 300_000, aliases: ["Elena"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 6, handle: "mock.florin", platform: "tiktok", display_name: "Florin (mock)", in_roster: true, is_analyzed: true, followers: 950_000, aliases: ["Florin"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 7, handle: "mock.geo", platform: "tiktok", display_name: "Geo (mock)", in_roster: true, is_analyzed: true, followers: 600_000, aliases: ["Geo"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 8, handle: "mock.ioana", platform: "instagram", display_name: "Ioana (mock)", in_roster: true, is_analyzed: true, followers: 210_000, aliases: ["Ioana"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 9, handle: "mock.luca", platform: "tiktok", display_name: "Luca (mock)", in_roster: true, is_analyzed: true, followers: 380_000, aliases: ["Luca"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 10, handle: "mock.maria", platform: "youtube", display_name: "Maria (mock)", in_roster: false, is_analyzed: true, followers: 150_000, aliases: ["Maria"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 11, handle: "mock.nicu", platform: "tiktok", display_name: "Nicu (mock)", in_roster: false, is_analyzed: true, followers: 520_000, aliases: ["Nicu"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 12, handle: "mock.oana", platform: "instagram", display_name: "Oana (mock)", in_roster: true, is_analyzed: true, followers: 700_000, aliases: ["Oana"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 13, handle: "mock.paul", platform: "youtube", display_name: "Paul (mock)", in_roster: true, is_analyzed: true, followers: 90_000, aliases: ["Paul"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 14, handle: "mock.radu", platform: "tiktok", display_name: "Radu (mock)", in_roster: false, is_analyzed: true, followers: 1_500_000, aliases: ["Radu"], tracked: true, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 15, handle: "ext.sorin", platform: "tiktok", display_name: null, in_roster: false, is_analyzed: false, followers: null, aliases: [], tracked: false, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 16, handle: "ext.teo", platform: "tiktok", display_name: null, in_roster: false, is_analyzed: false, followers: null, aliases: [], tracked: false, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
+  { id: 17, handle: "ext.vali", platform: "instagram", display_name: null, in_roster: false, is_analyzed: false, followers: null, aliases: [], tracked: false, watch_brief: null, added_at: "2026-11-02T09:00:00Z" },
 ];
 
 /** [element, număr de clipuri-dovadă, opțiuni] */
 export type Item = [string, number, { old?: boolean }?];
+export type Signal = [string, number, EvidenceType];
 
 export interface Profile {
   id: number;
-  summary: string;
   themes?: Item[];
   format?: string;
   tone?: string;
   audience?: string;
-  flags?: Item[];
+  /** Ce apare în clipuri fără să fie criteriu (vocabularul vizual din 04, transcript): [citat, clipuri, tip] */
+  signals?: Signal[];
   brands?: Item[];
   values?: Item[];
   music?: Item[];
@@ -221,7 +220,6 @@ export interface Profile {
 export const PROFILES: Profile[] = [
   {
     id: 1,
-    summary: "Creatoare de lifestyle și dans, cu clipuri scurte, energice, în română. Colaborează des cu mock.oana și mock.bogdan. Nu au fost găsite semnale de brand safety proprii.",
     themes: [["dans", 6], ["lifestyle", 5], ["sport", 2]],
     format: "Coregrafii scurte și vlog-uri de zi, producție îngrijită, montaj rapid.",
     tone: "Energic, cu umor, registru colocvial curat.",
@@ -233,22 +231,20 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 2,
-    summary: "Creator de pranks și provocări. Promovează constant un site de pariuri, marcat ca reclamă. Apare frecvent cu mock.ana și mock.radu.",
     themes: [["pranks", 5], ["provocări", 4], ["umor", 3]],
     format: "Skit-uri filmate pe stradă, montaj rapid.",
     tone: "Umor agresiv, registru colocvial.",
-    flags: [["pariuri", 4]],
+    signals: [["frame 2: logo de casă de pariuri și cod promoțional în cadru", 4, "frame"]],
     brands: [["Superbet", 4]],
     languages: [["română", 8]],
     metrics: { medianViews: 180_000, engagementRate: 0.054, growth: 0.02, postsPerWeek: 4.1, anomalyScore: 0.21 },
   },
   {
     id: 3,
-    summary: "Creatoare de fashion și beauty pe Instagram. Colaborări comerciale frecvente cu branduri de cosmetice. Alcoolul apare în două clipuri de petrecere.",
     themes: [["fashion", 6], ["beauty", 5], ["lifestyle", 3]],
     format: "Reels de styling și GRWM, producție de calitate.",
     tone: "Cald, aspirațional, registru îngrijit.",
-    flags: [["alcool", 2]],
+    signals: [["frame 3: pahar cu băutură alcoolică în mâna creatoarei, la o petrecere", 2, "frame"]],
     brands: [["Sephora", 3], ["Absolut", 1]],
     values: [["sustenabilitate", 1]],
     languages: [["română", 6], ["engleză", 2]],
@@ -257,7 +253,6 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 4,
-    summary: "Creator de gaming și tech, cu reacții și clipuri de gameplay. Colaborează des cu mock.luca.",
     themes: [["gaming", 7], ["tech", 3]],
     format: "Clipuri de gameplay cu comentariu, reacții.",
     tone: "Energic, umor de comunitate, registru colocvial.",
@@ -268,7 +263,6 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 5,
-    summary: "Creatoare de conținut educațional despre științe și sustenabilitate, cu clipuri lungi pe YouTube. Ton calm, potrivit pentru familie.",
     themes: [["educație", 6], ["știință", 4], ["familie", 2]],
     format: "Clipuri educaționale explicative, producție bună.",
     tone: "Cald, calm, potrivit pentru familie.",
@@ -279,7 +273,6 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 6,
-    summary: "Creator de skit-uri de comedie, cu umor agresiv. Colaborează cu mock.ana și mock.carla.",
     themes: [["umor", 7], ["skit", 5], ["lifestyle", 1]],
     format: "Skit-uri cu personaje recurente.",
     tone: "Umor agresiv, limbaj vulgar frecvent, registru colocvial.",
@@ -290,7 +283,6 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 7,
-    summary: "Artist și creator muzical, cu clipuri din studio și concerte. Promovează recent o băutură energizantă concurentă.",
     themes: [["muzică", 7], ["lifestyle", 2], ["sport", 1]],
     format: "Clipuri din studio, fragmente de concert.",
     tone: "Energic, umor, registru colocvial.",
@@ -301,7 +293,6 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 8,
-    summary: "Creatoare de fitness și sport, cu antrenamente și rețete. Susține explicit sportul și sănătatea mintală.",
     themes: [["sport", 6], ["fitness", 5], ["lifestyle", 2]],
     format: "Antrenamente filmate, tutoriale scurte.",
     tone: "Energic, motivațional, registru curat.",
@@ -312,7 +303,6 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 9,
-    summary: "Creator de gaming și tech. A promovat o băutură energizantă concurentă acum aproximativ patru luni.",
     themes: [["gaming", 6], ["tech", 4]],
     format: "Review-uri de hardware și gameplay.",
     tone: "Calm, cu umor, registru colocvial.",
@@ -322,7 +312,6 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 10,
-    summary: "Vlog de familie pe YouTube, cu rețete și activități pentru copii.",
     themes: [["familie", 7], ["gătit", 3], ["educație", 2]],
     format: "Vlog-uri de familie, producție simplă.",
     tone: "Cald, potrivit pentru familie.",
@@ -333,42 +322,38 @@ export const PROFILES: Profile[] = [
   },
   {
     id: 11,
-    summary: "Creator de pranks cu controverse recurente și un clip cu violență. Engagement cu anomalii față de restul setului.",
     themes: [["pranks", 6], ["provocări", 3]],
     format: "Pranks pe stradă.",
     tone: "Umor agresiv, limbaj vulgar, provocator.",
-    flags: [["controversa", 2], ["violenta", 1]],
+    signals: [["comentarii de top: reacții negative la farsă și cereri de scuze (controversă)", 2, "ambiguu"], ["frame 5: îmbrâncire în timpul farsei (violență)", 1, "frame"]],
     languages: [["română", 8]],
     metrics: { medianViews: 240_000, engagementRate: 0.021, growth: 0.15, postsPerWeek: 5.2, anomalyScore: 0.62 },
   },
   {
     id: 12,
-    summary: "Creatoare de travel și lifestyle pe Instagram. Un cocktail apare într-un clip de vacanță.",
     themes: [["travel", 6], ["lifestyle", 5], ["sport", 1]],
     format: "Reels de călătorie, producție foarte bună.",
     tone: "Energic, aspirațional, registru curat.",
-    flags: [["alcool", 1]],
+    signals: [["frame 4: cocktail pe masă într-un clip de vacanță", 1, "frame"]],
     brands: [["Booking", 2]],
     languages: [["română", 5], ["engleză", 3]],
     metrics: { medianViews: 190_000, engagementRate: 0.064, growth: 0.04, postsPerWeek: 2.2, anomalyScore: 0.09 },
   },
   {
     id: 13,
-    summary: "Podcast video despre actualitate. Trei episoade conțin subiecte politice; creatorului nu i se atribuie opinii.",
     themes: [["podcast", 6], ["actualitate", 4]],
     format: "Fragmente de podcast, discuții lungi.",
     tone: "Calm, analitic, registru îngrijit.",
-    flags: [["continut_politic", 3]],
+    signals: [["transcript: „vorbim azi despre alegeri și despre ce au promis partidele”", 3, "mentiune_explicita"]],
     languages: [["română", 8]],
     metrics: { medianViews: 22_000, engagementRate: 0.044, growth: 0.01, postsPerWeek: 1.1, anomalyScore: 0.08 },
   },
   {
     id: 14,
-    summary: "Creator de provocări cu audiență foarte mare. Un clip conține o reclamă la un site de pariuri.",
     themes: [["provocări", 6], ["umor", 3], ["sport", 1]],
     format: "Provocări cu buget mare, producție bună.",
     tone: "Energic, umor, registru colocvial.",
-    flags: [["pariuri", 1]],
+    signals: [["descriere: „#reclamă cod BONUS pe Betano” (pariuri)", 1, "reclama_marcata"]],
     brands: [["Betano", 1]],
     languages: [["română", 8]],
     metrics: { medianViews: 540_000, engagementRate: 0.047, growth: 0.05, postsPerWeek: 2.8, anomalyScore: 0.18 },
@@ -404,7 +389,8 @@ export const RELATIONS: [number, number, Partial<Record<InteractionKind, number>
 export interface ReservedScript {
   influencer_id: number;
   caption: string;
-  dossier: { criterion_id: string; item: string; quote: string }[];
+  dossier: { criterion_id: string; item: string; quote: string; evidence_type: EvidenceType }[];
+  signals: { text: string; evidence_type: EvidenceType }[];
   interactions: { dst_id: number; type: InteractionKind; evidence: string }[];
 }
 
@@ -413,9 +399,9 @@ export const RESERVED: Record<number, ReservedScript> = {
     influencer_id: 1,
     caption: "provocare de dans cu @mock.bogdan 🔥 #dans #fyp",
     dossier: [
-      { criterion_id: "nisa_teme", item: "dans", quote: "hashtag #dans; coregrafie în doi" },
-      { criterion_id: "brand_safety", item: "pariuri", quote: "frame 3: mock.bogdan afișează un cod promoțional Superbet în cadru" },
+      { criterion_id: "nisa_teme", item: "dans", quote: "hashtag #dans; coregrafie în doi", evidence_type: "mentiune_explicita" },
     ],
+    signals: [{ text: "frame 3: mock.bogdan afișează un cod promoțional Superbet (pariuri) în cadru", evidence_type: "frame" }],
     interactions: [
       { dst_id: 2, type: "co_appearance", evidence: "„azi am invitat pe @mock.bogdan” (sec. 2), apar împreună în cadru" },
     ],
@@ -423,10 +409,8 @@ export const RESERVED: Record<number, ReservedScript> = {
   6: {
     influencer_id: 6,
     caption: "skit nou: pariul pe meci ⚽ #umor",
-    dossier: [
-      { criterion_id: "brand_safety", item: "pariuri", quote: "frame 4: bilet de pariuri și logo de casă de pariuri pe ecran" },
-      { criterion_id: "nisa_teme", item: "umor", quote: "hashtag #umor" },
-    ],
+    dossier: [{ criterion_id: "nisa_teme", item: "umor", quote: "hashtag #umor", evidence_type: "mentiune_explicita" }],
+    signals: [{ text: "frame 4: bilet de pariuri și logo de casă de pariuri pe ecran", evidence_type: "frame" }],
     interactions: [],
   },
 };
@@ -449,8 +433,8 @@ export const CAMPAIGNS: CampaignRow[] = [
         { criterion_id: "ton_limbaj", desired: "energic, umor, fără limbaj vulgar excesiv", weight: 0.6 },
       ],
       excluded: [
-        { criterion_id: "brand_safety", condition: "alcool sau pariuri", severity: 0.8, hard: false },
-        { criterion_id: "colaborari_comerciale", condition: "promovează Red Bull sau Monster în ultimele 90 de zile", severity: 1.0, hard: true },
+        { criterion_id: null, condition: "alcool sau pariuri", severity: 0.8, hard: false },
+        { criterion_id: null, condition: "promovează Red Bull sau Monster în ultimele 90 de zile", severity: 1.0, hard: true },
       ],
       sensitivity: "mica",
       lambda: 0.3,
@@ -474,7 +458,7 @@ export const CAMPAIGNS: CampaignRow[] = [
         { criterion_id: "valori_asumate", desired: "educație, sustenabilitate", weight: 0.5 },
       ],
       excluded: [
-        { criterion_id: "brand_safety", condition: "alcool, pariuri, violență, conținut politic, controversă", severity: 1.0, hard: false },
+        { criterion_id: null, condition: "alcool, pariuri, violență, conținut politic sau controverse", severity: 1.0, hard: false },
         { criterion_id: "autenticitate", condition: "anomalii de engagement", severity: 0.6, hard: false },
       ],
       sensitivity: "mare",

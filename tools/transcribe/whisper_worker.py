@@ -26,11 +26,13 @@ import io
 import json
 import os
 import platform
+import queue
 import shutil
 import site
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 import wave
 from pathlib import Path
@@ -127,50 +129,69 @@ def transcribe(engine, vid: str, wav: Path, worker: str) -> dict:
 
 
 def main() -> None:
+    global KEY
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--worker", required=True, help="your name, shown in status")
     ap.add_argument("--batch", type=int, default=20, help="clips taken from the queue at a time")
     ap.add_argument("--limit", type=int, default=0, help="stop after N clips (testing)")
+    ap.add_argument("--key", default=str(KEY), help="ssh private key for the compute box")
+    ap.add_argument("--workdir", default=str(Path.home() / "brandfit-stt"),
+                    help="local temporary folder")
     a = ap.parse_args()
+    KEY = Path(a.key).expanduser()
 
     engine = MlxWhisper() if platform.system() == "Darwin" else FasterWhisper()
     log(f"worker={a.worker} engine={engine.name} model={MODEL_NAME}")
-    work = Path.home() / "brandfit-stt" / a.worker
-    done = idle = 0
+    work = Path(a.workdir).expanduser() / a.worker
+    shutil.rmtree(work, ignore_errors=True)
+    done = 0
     t0, audio_s = time.time(), 0.0
 
-    while not a.limit or done < a.limit:
-        n = min(a.batch, a.limit - done) if a.limit else a.batch
-        r = ssh(f"{QUEUE} claim {a.worker} {n}")
-        clips = [json.loads(ln) for ln in r.stdout.decode().splitlines() if ln.startswith("{")]
-        if not clips:
+    # Batches are claimed and downloaded in a background thread, so the GPU never
+    # waits for the network. At most two batches are held ahead.
+    ready: queue.Queue = queue.Queue(maxsize=2)
+
+    def fetcher() -> None:
+        idle = fetched = seq = 0
+        while not a.limit or fetched < a.limit:
+            n = min(a.batch, a.limit - fetched) if a.limit else a.batch
+            r = ssh(f"{QUEUE} claim {a.worker} {n}")
+            clips = [json.loads(ln) for ln in r.stdout.decode().splitlines() if ln.startswith("{")]
+            if not clips:
+                if r.returncode != 0:
+                    log(f"queue error: {r.stderr.decode()[-200:]}")
+                idle += 1
+                if a.limit or idle > 30:   # half an hour with nothing new: finished
+                    break
+                time.sleep(60)
+                continue
+            idle = 0
+            seq += 1
+            folder = work / f"batch{seq}"
+            folder.mkdir(parents=True)
+            names = " ".join(f"{c['video_id']}.wav" for c in clips)
+            r = ssh(f"tar cf - -C /srv/brandfit/tmp/stt/{a.worker} {names}")
             if r.returncode != 0:
-                log(f"queue error: {r.stderr.decode()[-200:]}")
-            idle += 1
-            if a.limit or idle > 30:   # half an hour with nothing new: finished
-                break
-            time.sleep(60)
-            continue
-        idle = 0
+                log(f"download failed: {r.stderr.decode()[-200:]}")
+                time.sleep(30)
+                continue
+            with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
+                tar.extractall(folder)
+            fetched += len(clips)
+            ready.put((folder, clips))
+        ready.put(None)
 
-        shutil.rmtree(work, ignore_errors=True)
-        work.mkdir(parents=True)
-        names = " ".join(f"{c['video_id']}.wav" for c in clips)
-        r = ssh(f"tar cf - -C /srv/brandfit/tmp/stt/{a.worker} {names}")
-        if r.returncode != 0:
-            log(f"download failed: {r.stderr.decode()[-200:]}")
-            time.sleep(30)
-            continue
-        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
-            tar.extractall(work)
+    threading.Thread(target=fetcher, daemon=True).start()
 
+    while (item := ready.get()) is not None:
+        folder, clips = item
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w") as tar:
             for c in clips:
                 vid = c["video_id"]
                 try:
-                    doc = transcribe(engine, vid, work / f"{vid}.wav", a.worker)
+                    doc = transcribe(engine, vid, folder / f"{vid}.wav", a.worker)
                 except Exception as e:  # noqa: BLE001  one bad clip must not stop the run
                     log(f"[{c['handle']}] {vid} FAILED {type(e).__name__}: {e}")
                     continue
@@ -182,6 +203,7 @@ def main() -> None:
                 audio_s += doc["duration"]
                 log(f"[{c['handle']}] {vid} {doc['language'] or 'no speech'} "
                     f"{len(doc['text'])} chars")
+        shutil.rmtree(folder, ignore_errors=True)
         r = ssh(f"{QUEUE} submit {a.worker}", stdin=buf.getvalue())
         speed = audio_s / max(time.time() - t0, 1)
         log(f"batch uploaded: {r.stdout.decode().strip() or r.stderr.decode()[-200:]} "

@@ -1,0 +1,19 @@
+# Lista influencerilor (pagina principală) și adăugarea unui cont nou
+query InfluencersPage {
+  influencers {
+    id handle displayName platform followers inRoster isAnalyzed tracked addedAt videoCount processedCount
+    metrics { medianViews engagementRate postsPerWeek anomalyScore }
+    dossier { status updatedAt criterion { id source } }
+    customCriteria { id }
+    alerts(unread: true) { id severity }
+  }
+}
+
+mutation AddInfluencer($input: AddInfluencerInput!) {
+  addInfluencer(input: $input) {
+    created
+    influencer { id handle }
+    trackedCriteria { id question }
+    declined { question reason }
+  }
+}

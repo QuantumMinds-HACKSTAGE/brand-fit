@@ -6,28 +6,38 @@ Până când backend-ul e gata, frontend-ul lucrează pe fișiere mock în `apps
 
 ## Ecrane
 
+Utilizatorii sunt profesioniști (brand partnerships), deci ecranele arată toate cifrele și dovezile, nu doar un rezumat. Termenii tehnici (λ, încredere, penalizare) au o explicație la hover, iar fiecare afirmație duce la clipul din care vine.
+
 | Ecran | Rută | Operații GraphQL | Ce arată |
 | --- | --- | --- | --- |
-| Graf + campanie | `/` | `GraphPage`, `scoreCampaign` | Graful pe tot ecranul, panoul de campanie în dreapta cu clasamentul |
-| Dosar influencer | `/influencer/[id]` | `InfluencerPage`, `refreshInfluencer` | Sinteza, secțiunile pe criterii cu dovezi, metricile, vecinii |
+| Influenceri | `/` | `influencers`, `addInfluencer` | Tabelul conturilor (stare, followeri, clipuri procesate, views, ER, anomalii, acoperirea dosarului, criterii urmărite, alerte), cu filtre și sortare; secțiunea „Adaugă influencer” |
+| Dosar influencer | `/influencer/[id]` | `InfluencerPage`, `refreshInfluencer`, `searchClips`, `addCustomCriterion` | Brief-ul de urmărire și criteriile urmărite, profilul pe propoziții, secțiunile pe criterii cu dovezi, scorul pentru o campanie, metricile, vecinii. Pentru un cont în coadă: etapele analizei |
 | Campanii | `/campaigns` | `campaigns`, `createCampaign` | Lista și formularul de brief nou |
-| Detaliu campanie | `/campaigns/[id]` | `campaign { scores team }`, `updateCampaignParsed`, `scoreCampaign`, `setCampaignActive` | Brief-ul parsat editabil, clasamentul, echipa propusă |
-
+| Brief și clasament | `/campaigns/[id]` | `campaign { scores team }`, `updateCampaignParsed`, `scoreCampaign`, `setCampaignActive` | Brief-ul parsat editabil, condițiile excluse și la cine au fost găsite, echipa propusă, clasamentul cu fit, risc, penalizare și scor |
+| Graful campaniei | `/campaigns/[id]/graf` | `GraphPage`, `CampaignPanel`, `scoreCampaign` | Graful colorat după scorul campaniei, clasamentul alături, filtrul „doar candidații și vecinii lor” |
 | Monitorizare | `/monitoring` | `monitoringRuns`, `monitoringRun { reportMd }`, `runMonitoring` | Istoricul rulărilor, raportul săptămânal, butonul „Rulează monitorizarea acum” |
+
+Graful nu are pagină proprie: se deschide doar dintr-o campanie, pentru că fără scor și fără condiții excluse nu are ce arăta (culoarea, conturul roșu și muchiile care penalizează țin toate de campanie).
+
+## Adaugă influencer
+
+Formularul de pe `/` cere platforma, handle-ul sau link-ul profilului (din link se recunoaște și platforma), numele afișat opțional, „în roster” și brief-ul de urmărire: ce vrea echipa să afle despre cont. Site-ul împarte brief-ul în întrebări, câte una pe rând, și le arată înainte de trimitere; omul poate scoate oricare. Fiecare întrebare păstrată devine un criteriu urmărit (`14`). Întrebările refuzate de plan se afișează cu motivul. Detaliile mutației sunt în `02`, „Adăugarea unui influencer”.
+
+Un cont adăugat are starea „în coadă” până la descărcare, apoi „în procesare”, apoi „analizat”. Pagina lui arată etapele și criteriile urmărite „în așteptare”; dosarul și scorurile apar după procesare. Un nod extern din graf poate fi trecut în lista conturilor urmărite din pagina lui.
 
 Panoul „Activitate” stă permanent în bara laterală, pe toate paginile. Se abonează la subscription-ul `Activity` (vezi 02) și afișează alertele live, cu severitatea, influencerul și link spre clip. Nodurile cu alerte necitite au un badge în graf. În timpul unei rulări, panoul arată progresul (conturi verificate, clipuri noi). Dosarul are un buton „Actualizează” care apelează mutația `refreshInfluencer`.
 
 Panouri care se deschid peste graf, fără schimbarea paginii:
 
-1. Click pe nod: rezumatul dosarului, scorul pentru campania activă și explicația, cu link spre dosarul complet.
+1. Click pe nod: profilul pe scurt, cu clipurile-sursă, scorul pentru campanie și explicația, cu link spre dosarul complet.
 2. Click pe muchie: query-ul `edge(source, target) { interactions { ... } }`, lista de interacțiuni cu tipul, data și link-ul clipului.
 
 ## Codificarea vizuală a grafului
 
 | Element | Codificare |
 | --- | --- |
-| Culoarea nodului | Scorul pentru campania selectată, de la gri (0) la verde (1); fără campanie, o singură culoare neutră |
-| Conturul nodului | Roșu dacă `risk ≥ 0.3` |
+| Culoarea nodului | Scorul pentru campanie, de la gri (0) la verde (1) |
+| Conturul nodului | Roșu dacă `risk ≥ 0.3`, adică o condiție exclusă din brief a fost găsită în clipuri |
 | Mărimea nodului | Logaritmul numărului de followeri |
 | Nod extern | Gri deschis, fără scor, etichetă „neanalizat” |
 | Grosimea muchiei | `weight` |

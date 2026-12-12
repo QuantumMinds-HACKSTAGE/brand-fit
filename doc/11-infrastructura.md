@@ -48,6 +48,7 @@ O cheie per persoană. Cheia privată nu se trimite nimănui și nu intră în g
 | Vlad | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMEQCLCczn5s1fRt6kTF/dyLR+uR/Qeoi1d4N+ueGL/K BrandFit` | da | da |
 | Costi | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMELBxVieWNDL9hrf6MXkrj4yHDMb8UcCWJI4y9CUe6i costi@DESKTOP-N18RQJG` | da | da |
 | David, a treia mașină | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAZGzADvs23w7+tQd8ApgESfMLFB5BUzfaVmiMe2yF4A brandfit-david-mac` | da | da |
+| David, a patra mașină | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMYm75CzWUFeAyCk71ZNCIDIXUjRlRG4PsJEpZJo0Udv brandfit-david-pc2` | da | da |
 
 Pe computebox, cheile stau în `/root/.ssh/authorized_keys`; pe Storage Box, în `.ssh/authorized_keys`. Copii de siguranță dinaintea modificărilor: `authorized_keys.bak_1212` și `authorized_keys.bak_1212_brandfit` pe computebox, `authorized_keys.bak_1212_brandfit` pe Storage Box.
 

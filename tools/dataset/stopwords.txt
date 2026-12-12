@@ -1,0 +1,48 @@
+# Stop words removed before TF-IDF (topic labels and account terms) in build.py.
+# English comes from scikit-learn. Words here may be written with diacritics;
+# the form without diacritics is added automatically. Whitespace separated.
+
+# Romanian: function words
+și sau dar iar ori deci însă căci fiindcă deoarece dacă deși că să ca de la în din pe cu pentru prin spre către
+până după peste sub lângă între printre fără despre contra asupra dintre dintr într printr într-un într-o dintr-un dintr-o
+un una unu unei unui unor niște o al ai ale a lui ei lor cel cea cei cele celui celei celor
+eu tu el ea noi voi ei ele mine tine sine mie ție lui nouă vouă lor îmi îți își ne vă le mă te se mi ți și-a
+meu mea mei mele tău ta tăi tale său sa săi sale nostru noastră noștri noastre vostru voastră voștri voastre
+acest această acești aceste acesta aceasta aceștia acestea acel acea acei acele acela aceea aceia acelea
+ăsta asta ăștia astea ăla aia ăia alea ăstuia ăsteia ălora ăstora
+care cine ce cum când unde cât câtă câți câte cărui cărei căror oricare orice oricine oricum oricând oriunde
+este e sunt ești suntem sunteți era erau eram erai fi fie fost fiind fii
+am ai are avem aveți au avea aveam aveai aveau avut aibă având
+voi vei va vom veți vor aș ar ați oi o să
+pot poți poate putem puteți puteam putea putut
+vreau vrei vrea vrem vreți vor voiam voia vrut
+trebuie trebuia trebui face fac faci facem faceți făcut făcea zic zici zice zicem ziceți zis zicea spun spui spune spus
+știu știi știe știm știți vezi văd vede vedem vedeți văzut uite uită hai haide haideți ia dă dai dau dat
+merg mergi merge mergem mers vin vii vine venim venit duc duci duce ducem dus
+nu da ba mai foarte prea tot toată toți toate totul tocmai chiar doar numai decât cam așa aşa atât atâta atâția atâtea
+aici acolo acum atunci apoi încă deja iar iarăși mereu niciodată vreodată cândva undeva oriunde nicăieri
+bine rău mult multă mulți multe puțin puțină puțini puține alt altă alți alte altul alta altceva altcineva
+ceva cineva nimic nimeni fiecare câteva câțiva vreun vreo unii unele
+adică deci practic efectiv oricum totuși măcar probabil poate sigur normal gen cumva exact fix
+măi mă bă băi ăă ăăă aaa păi no hm mmm ok okay ah oh eh uau wow
+lucru lucruri dată oară ori fel mod caz timp zi zile an ani
+ziua cumva însă pentru că de ce cel puțin
+unde-i n-am n-ai n-are n-a n-au m-am m-a m-au te-ai te-am s-a s-au l-am l-a i-am i-a ți-am ți-a mi-a mi-am v-am v-a ne-am ne-a
+dintr-o într-o printr-o că-i să-i să-ți să-mi nu-i nu-mi nu-ți ce-i de-asta de-aia d-asta
+deci eram fost fiind avea avut
+
+# Romanian: fillers that dominated the first topic labels
+stai stați cred crezi credeți pare părea luat iau iei ia luăm place plăcut plac nici stau stă uitați lasă lăsați vină
+pui pune puneți pus punem frate gata vedem haideți înțeles înțeleg înțelegi vorba începe început ajung ajuns ajunge
+dragi dragii bună salut mulțumesc mulțumim astăzi azi mâine ieri acuma acu numi vreți zici ziceți spuneți arăt arată
+rog scuze aproape destul sincer serios adevărat super mișto fain tare vine veni vină cumva tău
+yeah just like know let got gonna really okay don
+gotta wanna hey
+
+# French (one account in the list posts in French)
+le la les un une des du de au aux et ou mais donc car ni que qui quoi dont où ce cet cette ces
+je tu il elle on nous vous ils elles me te se moi toi lui leur mon ma mes ton ta tes son sa ses notre votre nos vos leurs
+est sont suis es sommes êtes était étaient été être ai as a avons avez ont avait avoir
+ne pas plus très bien tout tous toute toutes dans sur sous avec sans pour par en vers chez entre
+c'est j'ai n'est qu'il qu'elle d'un d'une y oui non ça cela comme si quand alors aussi encore
+fait faire vais vas va allez vont peut peux veux veut dit dire

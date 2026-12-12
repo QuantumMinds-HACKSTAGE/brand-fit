@@ -18,8 +18,8 @@ export default function CampaignsPage() {
         {fetching && !data && <Loading />}
         <ul className="space-y-2">
           {data?.campaigns.map((c) => (
-            <li key={c.id}>
-              <Link href={`/campaigns/${c.id}`} className="block rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:border-slate-300 hover:shadow-sm">
+            <li key={c.id} className="rounded-xl border border-slate-200 bg-white transition hover:border-slate-300 hover:shadow-sm">
+              <Link href={`/campaigns/${c.id}`} className="block px-4 pt-3">
                 <div className="flex items-center gap-2">
                   <span className="font-medium text-slate-900">{c.name}</span>
                   <Pill tone={c.active ? "emerald" : "slate"}>{c.active ? "activă" : "inactivă"}</Pill>
@@ -29,6 +29,14 @@ export default function CampaignsPage() {
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm text-slate-600">{c.brief}</p>
               </Link>
+              <div className="flex gap-3 px-4 pb-3 pt-1.5 text-xs">
+                <Link href={`/campaigns/${c.id}`} className="text-sky-700 hover:underline">
+                  Brief și clasament
+                </Link>
+                <Link href={`/campaigns/${c.id}/graf`} className="text-sky-700 hover:underline">
+                  Graf
+                </Link>
+              </div>
             </li>
           ))}
           {data && !data.campaigns.length && <li className="text-sm text-slate-500">Nicio campanie încă.</li>}

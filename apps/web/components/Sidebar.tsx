@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 import { DATA_MODE } from "@/lib/urql";
 import { ActivityPanel } from "./activity/ActivityPanel";
 
+// Graful nu mai e o pagină separată: se deschide din fiecare campanie (06-frontend.md).
 const NAV = [
-  { href: "/", label: "Graf", match: (p: string) => p === "/" },
+  { href: "/", label: "Influenceri", match: (p: string) => p === "/" || p.startsWith("/influencer") },
   { href: "/campaigns", label: "Campanii", match: (p: string) => p.startsWith("/campaigns") },
   { href: "/monitoring", label: "Monitorizare", match: (p: string) => p.startsWith("/monitoring") },
 ];

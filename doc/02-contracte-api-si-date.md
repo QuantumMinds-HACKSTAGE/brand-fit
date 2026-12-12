@@ -14,9 +14,13 @@ CREATE TABLE influencers (
   is_analyzed   BOOLEAN NOT NULL DEFAULT false,  -- are dosar construit
   followers     BIGINT,
   aliases       TEXT[] DEFAULT '{}',        -- nume confirmate de un om (seeds-draft.csv); vezi „Potrivirea identității”
+  tracked       BOOLEAN NOT NULL DEFAULT false,  -- în lista conturilor descărcate și analizate; false = nod extern
+  watch_brief   TEXT,                       -- ce urmărește echipa la contul acesta, scris la adăugare (addInfluencer)
+  added_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (platform, handle)
 );
 -- in_roster: îl aleg utilizatorii platformei; implicit false, procesarea nu îl deduce.
+-- tracked = true și is_analyzed = false: contul a fost adăugat și așteaptă descărcarea sau procesarea.
 -- display_name vine din câmpul `channel` al metadatelor; e folosit și la potrivirea „@Nume” din descrieri.
 
 CREATE TABLE videos (
@@ -416,7 +420,7 @@ Un nume (din `mentions`, dintr-un `@Nume` din descriere sau dintr-un `Interactio
 
 Excluderile sunt scrise liber de brand (04). Cu `criterion_id: null`, condiția se caută în clipurile fiecărui influencer analizat, cu mecanismul din `14-cautare-clipuri.md`, iar rezultatul se păstrează în `condition_checks`. Singurul `criterion_id` permis în `excluded` este un criteriu calculat cu `is_risk = true` (azi doar `autenticitate`), pentru care se folosește scorul calculat. O condiție despre convingeri sau atribute personale se reformulează sau se refuză, ca în `14`.
 
-**DE ACTUALIZAT în cod la faza de scorare:** `packages/shared/src/schemas/brief.ts` (câmpul `criterion_id` devine opțional) și mock-urile site-ului.
+În `packages/shared/src/schemas/brief.ts`, `criterion_id` din `excluded` acceptă `null`, iar `own_risk` din `ScoreResult.explanation` are `condition`.
 
 ### ScoreResult (scorare → API → UI)
 
@@ -467,6 +471,17 @@ Primul pas al unei căutări în clipuri: întrebarea omului devine o întrebare
 
 Un clip intră în rezultat doar dacă are `quote`, iar `video_id` trebuie să fie unul dintre clipurile trimise. `evidence_type` folosește lista de la DossierDiff; din ea se calculează încrederea când căutarea servește unei excluderi din brief. Numărul de clipuri găsite și de clipuri căutate vine din cod.
 
+### Adăugarea unui influencer (site → API)
+
+Mutația `addInfluencer` pune un cont în coadă pentru descărcare și analiză:
+
+1. `handle` se normalizează (fără `@`, litere mici). Dacă `(platform, handle)` există deja, rândul se refolosește (de exemplu un nod extern devine urmărit) și `created = false`.
+2. Se setează `tracked = true`, `watch_brief`, `display_name` și `in_roster` din input.
+3. Fiecare element din `questions` trece prin planul din `14` (`ClipQueryPlan`). Cele `ok` sau `reframed` devin `custom_criteria`; cele `declined` nu se salvează și se întorc în `declined`, cu motivul. Site-ul împarte brief-ul în întrebări și le arată omului înainte de trimitere.
+4. Cât timp contul nu are clipuri procesate, `lastSearch` al criteriilor lui e `null`. Prima căutare rulează după procesare, ca la orice criteriu urmărit.
+
+**DE LEGAT:** descărcarea (`tools/download`) citește azi `accounts.txt`; trebuie să preia și conturile cu `tracked = true`.
+
 ## API GraphQL
 
 Un singur endpoint, `/graphql`, servit de Mercurius peste Fastify. Query-urile și mutațiile merg prin HTTP, subscriptions prin WebSocket pe aceeași cale. În afară de GraphQL, API-ul mai are doar `GET /health`, pentru verificarea serverului.
@@ -491,6 +506,7 @@ enum InteractionType { CO_APPEARANCE DUET_STITCH MENTION SHARED_SOUND SHARED_BRA
 enum Severity { MARE MEDIE INFORMATIV }
 enum RunTrigger { SCHEDULE MANUAL_ALL MANUAL_ONE }
 enum RunStatus { RUNNING DONE FAILED }
+enum EvidenceType { RECLAMA_MARCATA MENTIUNE_EXPLICITA FRAME AMBIGUU }
 
 type Criterion {
   id: ID!
@@ -509,10 +525,16 @@ type Influencer {
   displayName: String
   inRoster: Boolean!
   isAnalyzed: Boolean!
+  tracked: Boolean!             # în lista conturilor descărcate și analizate; false = nod extern
+  watchBrief: String            # ce urmărește echipa la acest influencer, scris la adăugare
+  addedAt: DateTime!
+  videoCount: Int!
+  processedCount: Int!
   followers: Float
   metrics: InfluencerMetrics
   dossier: [DossierEntry!]!
-  dossierSummary: String        # paragraful de sinteză din 05
+  profile: [ProfileSentence!]!  # ProfileDescription din 05, propoziție cu propoziție
+  dossierSummary: String        # propozițiile din profile, una după alta
   neighbors(minWeight: Float = 0.1): [Edge!]!
   videos(limit: Int = 30): [Video!]!
   alerts(unread: Boolean): [Alert!]!
@@ -542,6 +564,14 @@ type Video {
 type Evidence {
   video: Video!
   quote: String!
+  item: String                  # elementul din listă (criteriile list); null la criteriile text
+  evidenceType: EvidenceType    # null la criteriile calculate
+}
+
+type ProfileSentence {
+  theme: String!                # vorbire | teme | formate | campanii | audienta | muzica_limba
+  text: String!
+  videos: [Video!]!
 }
 
 type DossierEntry {
@@ -619,6 +649,7 @@ enum ClipSearchStatus { FOUND NOT_FOUND REFRAMED DECLINED }
 type ClipMatch {
   video: Video!
   quote: String!
+  evidenceType: EvidenceType!
 }
 
 type ClipSearch {
@@ -699,6 +730,27 @@ type RunFinished { run: MonitoringRun! }
 
 union MonitoringEvent = RunStarted | RunProgress | AlertCreated | ScoreChange | RunFinished
 
+input AddInfluencerInput {
+  platform: Platform!
+  handle: String!               # fără @
+  displayName: String
+  inRoster: Boolean! = false
+  watchBrief: String            # textul liber: ce să urmărim la acest influencer
+  questions: [String!]! = []    # întrebările din brief; fiecare devine un criteriu urmărit (14)
+}
+
+type DeclinedQuestion {
+  question: String!
+  reason: String!
+}
+
+type AddInfluencerResult {
+  influencer: Influencer!
+  created: Boolean!             # false dacă exista deja, de exemplu ca nod extern
+  trackedCriteria: [CustomCriterion!]!
+  declined: [DeclinedQuestion!]!   # întrebările refuzate de plan (14), nesalvate
+}
+
 input CriterionInput {
   name: String!
   question: String!
@@ -722,6 +774,7 @@ type Query {
 }
 
 type Mutation {
+  addInfluencer(input: AddInfluencerInput!): AddInfluencerResult!   # pune contul în coadă pentru descărcare și analiză
   updateCriterion(id: ID!, input: CriterionInput!): Criterion!
   createCampaign(name: String!, brief: String!): Campaign!      # parsează brief-ul cu LLM
   updateCampaignParsed(id: ID!, parsed: JSON!): Campaign!       # corectura omului, validată cu zod

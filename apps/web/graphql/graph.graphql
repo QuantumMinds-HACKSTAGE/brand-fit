@@ -1,4 +1,4 @@
-# Pagina cu graful și campania (02-contracte-api-si-date.md)
+# Graful unei campanii (02-contracte-api-si-date.md). Față de 02: graful se deschide doar dintr-o campanie.
 query GraphPage($campaignId: ID) {
   graph(minWeight: 0.1, campaignId: $campaignId) {
     nodes { id handle platform inRoster isAnalyzed followers score risk unreadAlerts }
@@ -10,7 +10,7 @@ query GraphPage($campaignId: ID) {
 # Panoul de campanie din dreapta grafului
 query CampaignPanel($id: ID!) {
   campaign(id: $id) {
-    id name lambda active
+    id name lambda active parsed
     scores(limit: 50) {
       influencer { id handle displayName inRoster }
       fit risk penalty score unverified explanation
@@ -33,8 +33,9 @@ query CampaignTeam($id: ID!, $k: Int!) {
 # Click pe nod
 query NodePanel($id: ID!, $campaignId: ID!, $hasCampaign: Boolean!) {
   influencer(id: $id) {
-    id handle displayName platform followers inRoster isAnalyzed dossierSummary
-    dossier { criterion { id name isRisk } status confidence }
+    id handle displayName platform followers inRoster isAnalyzed tracked processedCount
+    profile { theme text videos { id url } }
+    dossier { criterion { id name source } status confidence }
     score(campaignId: $campaignId) @include(if: $hasCampaign) {
       fit risk penalty score unverified explanation
     }
