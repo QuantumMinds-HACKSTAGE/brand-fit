@@ -539,6 +539,25 @@ def detect_clip(frames: list[Path], feat: dict, step: float, cache: dict) -> tup
     return kept, checks
 
 
+def read_text_boxes(frame: Path) -> list[dict]:
+    """Each line of text the OCR model reads, with its rectangle [x1, y1, x2, y2] as fractions of the frame."""
+    try:
+        from PIL import Image
+        w, h = Image.open(frame).size
+        res = M["ocr"](str(frame))
+        if res.txts is None:
+            return []
+        out = []
+        for t, c, q in zip(res.txts, res.scores, res.boxes):
+            if c >= 0.6 and len(t.strip()) >= 2:
+                xs, ys = [float(pt[0]) for pt in q], [float(pt[1]) for pt in q]
+                out.append({"text": t.strip(), "box": [round(min(xs) / w, 4), round(min(ys) / h, 4),
+                                                       round(max(xs) / w, 4), round(max(ys) / h, 4)]})
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def read_text(frame: Path) -> str:
     """Words an OCR model reads in the frame. Captions come along with labels."""
     try:
@@ -626,6 +645,7 @@ def do_clip(job: tuple) -> tuple[str, str, str]:
                 text = read_text(fdir / name)   # helps the labelers name the brand
                 if text:
                     d["text"] = text
+                    d["text_boxes"] = read_text_boxes(fdir / name)   # where each line is, for drawing
             d["id"] = f"{vid}_{round(d['start']):03d}_{d['category']}"
             d["frame"] = f"frames/{platform}/{handle}/{vid}/{name}"
             d["status"] = "candidate"

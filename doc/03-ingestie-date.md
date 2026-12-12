@@ -100,6 +100,21 @@ Fiecare element din `detections/tiktok/<handle>/<video_id>.json` are un `status`
 3. La 2026-12-12, din 308 candidați trecuți prin evaluare: 52 confirmați, 189 respinși, 67 neevaluați.
 4. Detectorul al doilea (`tools/detect2`) scrie separat, în `detections_v2/`, și marchează verdictul verificatorului său automat într-un câmp propriu, nu ca `confirmed`. Până nu sunt mutate în `detections/` cu `status = confirmed`, rezultatele lui nu se văd în demo. Dacă verdictul automat ajunge să conteze drept confirmare e decizia celor care construiesc aplicația.
 
+### Dreptunghiul unei detecții
+
+O detecție poate avea trei câmpuri în plus față de contractul din `02` (adăugate de `tools/detect/add_boxes.py` și, la scanări noi, de `detect.py`):
+
+| Câmp | Ce conține |
+| --- | --- |
+| `box` | `[x1, y1, x2, y2]`, fracții din cadru (0–1, originea stânga-sus): unde e în cadru lucrul confirmat. Se desenează peste imaginea din `frame` sau peste video, la momentul `peak` |
+| `box_source` | `ocr_label`: dreptunghiul din jurul textului citit în cadru care se potrivește cu `label` (numele brandului) |
+| `text_boxes` | toate rândurile de text citite în cadru, fiecare cu `text` și `box` |
+
+1. La 2026-12-12: 130 din cele 206 logo-uri confirmate au `box`. Restul de 76 au brandul recunoscut după siglă sau formă, fără text citit, deci nu au dreptunghi.
+2. Celelalte categorii (alcool, simboluri, pariuri) sunt găsite de un clasificator pe tot cadrul și nu au dreptunghi: detecția se referă la cadrul întreg.
+3. Lipsa câmpului `box` înseamnă „fără poziție”, nu „tot cadrul e brandul”. Interfața arată atunci cadrul fără dreptunghi.
+4. Dreptunghiul e pe cadrul salvat (448 px pe latura mare), dar fiind în fracții se aplică la orice mărime.
+
 ## 3. Validarea unei înregistrări
 
 `package.ts` validează metadatele cu zod. O înregistrare invalidă nu se ignoră: se notează în `ingest_rejects` (`02`) cu etapa, un cod de motiv și câmpul vinovat, fără descriere, transcript sau nume. La o rulare ulterioară, dacă înregistrarea a devenit validă, rândul primește `resolved_at`.
