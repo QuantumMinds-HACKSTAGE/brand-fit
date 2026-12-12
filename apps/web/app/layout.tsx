@@ -5,7 +5,7 @@ import { Sidebar } from "@/components/Sidebar";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "brand-fit",
+  title: "Brand-Fit",
   description: "Compatibilitatea influencerilor cu campaniile, cu dovezi din clipuri",
 };
 

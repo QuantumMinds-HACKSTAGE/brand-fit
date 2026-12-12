@@ -12,6 +12,9 @@
   --color-muted: #6a7290;
   --color-line: #e1e6f0;
   --color-cobalt: #2e5bff;
+  /* culorile din logo: violet → albastru */
+  --color-brand-violet: #9b4dff;
+  --color-brand-blue: #4aa8ff;
   --animate-flash: flash 1.2s ease-in-out 3;
 }
 
@@ -64,4 +67,9 @@ h2,
 .animate-grow {
   transform-origin: bottom;
   animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* gradientul din logo, pentru acțiunile principale */
+.bg-brand {
+  background-image: linear-gradient(110deg, var(--color-brand-violet), #6a5cff 55%, var(--color-brand-blue));
 }

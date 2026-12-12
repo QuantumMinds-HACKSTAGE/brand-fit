@@ -23,12 +23,13 @@ export function Sidebar() {
   const badge = MODE_BADGE[DATA_MODE];
   return (
     <aside className="flex w-80 shrink-0 flex-col border-r border-line bg-white">
-      <div className="flex items-center justify-between px-4 pb-3 pt-4">
-        <Link href="/" className="flex items-center gap-2 font-display text-xl font-semibold tracking-tight text-ink">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-cobalt text-sm text-white shadow-sm shadow-cobalt/40">bf</span>
-          brand-fit
+      {/* logo-ul are textul alb: stă pe banda închisă (brand) */}
+      <div className="m-3 mb-3 flex items-center justify-between rounded-2xl bg-ink px-3 py-3">
+        <Link href="/" aria-label="Brand-Fit, pagina principală">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/logo.png" alt="Brand-Fit" width={688} height={160} className="h-9 w-auto" />
         </Link>
-        {badge && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${badge.cls}`}>{badge.label}</span>}
+        {badge && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>{badge.label}</span>}
       </div>
       <nav className="flex gap-1 px-3">
         {NAV.map((n) => (

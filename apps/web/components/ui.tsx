@@ -22,7 +22,7 @@ export function Card({ title, actions, children, className = "" }: { title?: Rea
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-cobalt text-white shadow-sm shadow-cobalt/30 hover:bg-[#1f47e0] disabled:bg-slate-300 disabled:shadow-none",
+  primary: "bg-brand text-white shadow-sm shadow-[#6a5cff]/30 hover:brightness-110 disabled:bg-none disabled:bg-slate-300 disabled:shadow-none",
   secondary: "border border-line bg-white text-ink hover:border-slate-300 hover:bg-canvas disabled:text-slate-400",
   danger: "bg-rose-600 text-white hover:bg-rose-500 disabled:bg-rose-300",
   ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",

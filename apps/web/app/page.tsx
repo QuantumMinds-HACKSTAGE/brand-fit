@@ -5,13 +5,12 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo } from "react";
 import { useQuery } from "urql";
 import { InfluencersPageDocument, type InfluencersPageQuery } from "@/gql/graphql";
 import { useRefetchOnActivity } from "@/components/activity/ActivityContext";
-import { AddInfluencerForm } from "@/components/influencers/AddInfluencerForm";
-import { Button, ErrorBox, Loading } from "@/components/ui";
-import { Avatar, Drawer, FLAG_KEYS, FLAG_META, FlagDots, SegmentBar, Sparkline, foundFlags, type AvatarState } from "@/components/visual";
+import { ErrorBox, Loading } from "@/components/ui";
+import { Avatar, FLAG_KEYS, FLAG_META, FlagDots, SegmentBar, Sparkline, foundFlags, type AvatarState } from "@/components/visual";
 import { PLATFORM_LABEL, accountStatus, fmtAgo, fmtCount, fmtPct, fmtScore } from "@/lib/format";
 
 type Row = InfluencersPageQuery["influencers"][number];
@@ -75,7 +74,6 @@ function InfluencersPage() {
   const view = sp.get("vedere") === "tabel" ? "tabel" : "carduri";
   const sort = (sp.get("sort") ?? "alerts") as SortKey;
   const dir = sp.get("dir") === "asc" ? 1 : -1;
-  const [adding, setAdding] = useState(false);
 
   const setParams = (patch: Record<string, string | null>) => {
     const p = new URLSearchParams(sp.toString());
@@ -135,9 +133,12 @@ function InfluencersPage() {
             {overview.tracked} conturi urmărite, {overview.checked} verificate
           </p>
         </div>
-        <Button onClick={() => setAdding(true)} className="px-5 py-2.5 text-[15px]">
+        <Link
+          href="/influencer/nou"
+          className="bg-brand inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-medium text-white shadow-sm shadow-[#6a5cff]/30 hover:brightness-110"
+        >
           <span className="text-lg leading-none">+</span> Adaugă influencer
-        </Button>
+        </Link>
       </header>
 
       {data && (
@@ -275,9 +276,9 @@ function InfluencersPage() {
         (rows.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-line bg-white/60 p-10 text-center">
             <p className="text-sm text-muted">Niciun cont pentru filtrele alese.</p>
-            <Button variant="secondary" className="mt-3" onClick={() => setAdding(true)}>
+            <Link href="/influencer/nou" className="mt-3 inline-block text-sm font-medium text-cobalt hover:underline">
               Adaugă un influencer
-            </Button>
+            </Link>
           </div>
         ) : view === "carduri" ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-4">
@@ -289,14 +290,6 @@ function InfluencersPage() {
           <Table rows={rows} />
         ))}
 
-      <Drawer open={adding} onClose={() => setAdding(false)} title="Adaugă influencer">
-        <AddInfluencerForm
-          onAdded={() => {
-            refetch({ requestPolicy: "network-only" });
-            setAdding(false);
-          }}
-        />
-      </Drawer>
     </div>
   );
 }

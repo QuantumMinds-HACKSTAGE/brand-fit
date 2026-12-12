@@ -10,6 +10,7 @@ Utilizatorii sunt profesioniști (brand partnerships), deci ecranele arată toat
 
 | Ecran | Rută | Operații GraphQL | Ce arată |
 | --- | --- | --- | --- |
+| Adaugă influencer | `/influencer/nou` | `addInfluencer`, `backgroundFlags` | Contul, întrebările în limbaj natural, flag-urile standard |
 | Influenceri | `/` | `influencers`, `addInfluencer`, `backgroundFlags` | Tabelul conturilor (stare, followeri, clipuri procesate, views, ER, anomalii, acoperirea dosarului, criterii urmărite, semnalele găsite de verificarea de fond, alerte), cu filtre și sortare; secțiunea „Adaugă influencer” |
 | Dosar influencer | `/influencer/[id]` | `InfluencerPage`, `BackgroundCheck`, `runBackgroundCheck`, `refreshInfluencer`, `searchClips`, `addCustomCriterion` | Verificarea de fond, brief-ul de urmărire și criteriile urmărite, profilul pe propoziții, secțiunile pe criterii cu dovezi, scorul pentru o campanie, metricile, vecinii. Pentru un cont în coadă: etapele analizei |
 | Campanii | `/campaigns` | `campaigns`, `createCampaign` | Lista și formularul de brief nou |
@@ -26,7 +27,7 @@ Adăugarea are două efecte, separate de campanii:
 1. **Graf.** Contul apare imediat ca nod „în coadă” (contur punctat albastru), iar legăturile lui se completează pe măsură ce clipurile sunt procesate.
 2. **Verificare de fond** (`04`, „Verificarea de fond”). Se caută în clipuri semnalele standard (`backgroundFlags`) și întrebările din brief-ul de urmărire. Rezultatul e descris în limbaj natural, într-un rezumat de 3–6 propoziții, plus un tabel pe semnale: găsit sau negăsit, n/N clipuri, încrederea și „de verificat” sub 0.8. Se pot deschide citatele, cu tipul dovezii și link spre clip. Cât timp contul e în coadă, cardul arată `PENDING` și lista a ce se va căuta. Butonul „Rulează din nou” apelează `runBackgroundCheck`. Verificarea nu schimbă niciun scor.
 
-Formularul de pe `/` cere platforma, handle-ul sau link-ul profilului (din link se recunoaște și platforma), numele afișat opțional, „în roster” și brief-ul de urmărire: ce vrea echipa să afle despre cont. Site-ul împarte brief-ul în întrebări, câte una pe rând, și le arată înainte de trimitere; omul poate scoate oricare. Fiecare întrebare păstrată devine un criteriu urmărit (`14`). Întrebările refuzate de plan se afișează cu motivul. Detaliile mutației sunt în `02`, „Adăugarea unui influencer”.
+Pagina `/influencer/nou` cere platforma, handle-ul sau link-ul profilului (din link se recunoaște și platforma), numele afișat opțional, „în roster” și brief-ul de urmărire: ce vrea echipa să afle despre cont. Site-ul împarte brief-ul în întrebări, câte una pe rând, și le arată înainte de trimitere; omul poate scoate oricare. Fiecare întrebare păstrată devine un criteriu urmărit (`14`). Întrebările refuzate de plan se afișează cu motivul. Detaliile mutației sunt în `02`, „Adăugarea unui influencer”.
 
 Un cont adăugat are starea „în coadă” până la descărcare, apoi „în procesare”, apoi „analizat”. Pagina lui arată etapele și criteriile urmărite „în așteptare”; dosarul și scorurile apar după procesare. Un nod extern din graf poate fi trecut în lista conturilor urmărite din pagina lui.
 
@@ -41,9 +42,11 @@ Panouri care se deschid peste graf, fără schimbarea paginii:
 
 Stilul e „casting board”: fundal alb-rece, text bleumarin, accent cobalt. Titlurile și cifrele mari folosesc Bricolage Grotesque, instalat local (`@fontsource-variable`), deci site-ul merge și fără internet. Textul lung (rezumate, explicații, citate) se deschide la click. Implicit se văd graficele și cifrele cheie.
 
+- **Logo:** originalul e în `doc/brand/logo-brand-fit.png`. Site-ul folosește varianta decupată (`apps/web/public/brand/logo.png`) pe banda închisă din bara laterală, pentru că textul logo-ului e alb. Favicon-ul (`apps/web/app/icon.png`) e litera B pe fundal bleumarin. Acțiunile principale folosesc gradientul din logo, violet spre albastru (`.bg-brand`).
 - **Avatare:** generate din handle (inițiale pe un gradient stabil), fără poze reale. Contur punctat albastru = în coadă, gri = extern, steluță = roster.
 - **Culoarea fiecărui flag** al verificării de fond e aceeași peste tot (`components/visual.tsx`, `FLAG_META`): în punctele de pe carduri, în plăcuțele verificării, în banda de clipuri și în filtrul de pe prima pagină.
-- **Prima pagină:** carduri, cu panouri de sumar deasupra (stările conturilor, conturi per flag cu filtru la click, alerte). Tabelul complet rămâne la „Tabel”. „Adaugă influencer” se deschide într-un panou lateral.
+- **Prima pagină:** carduri, cu panouri de sumar deasupra (stările conturilor, conturi per flag cu filtru la click, alerte). Tabelul complet rămâne la „Tabel”.
+- **Adaugă influencer** are pagina ei, `/influencer/nou`. Centrul paginii e căutarea în limbaj natural: întrebările se scriu una câte una sau se lipește un brief întreg, care se împarte singur. Întrebările se pot edita, iar cele care se suprapun cu un flag standard sunt semnalate. În dreapta stau flag-urile căutate oricum și pașii de după trimitere.
 - **Pagina influencerului:**
   - hero cu avatar și cifre (sparkline de views, indicatorul de anomalii);
   - banda de clipuri: o coloană per clip, înălțimea dată de views, iar dedesubt flag-urile găsite pe fiecare clip; click pe o coloană arată clipul și citatele;
