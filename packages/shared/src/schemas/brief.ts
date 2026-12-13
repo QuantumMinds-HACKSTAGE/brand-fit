@@ -40,6 +40,8 @@ export const ParsedBrief = z.object({
   excluded: z.array(ExcludedCriterion),
   sensitivity: Sensitivity,
   lambda: z.number().min(0).max(1),
+  // cine a făcut parsarea: modelul, regulile din cod (fără model) sau omul care a corectat-o
+  parsed_by: z.enum(["model", "euristic", "om"]).optional(),
 });
 
 export type RequiredCriterion = z.infer<typeof RequiredCriterion>;

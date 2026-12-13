@@ -449,6 +449,8 @@ Un nume (din `mentions`, dintr-un `@Nume` din descriere sau dintr-un `Interactio
 
 `sensitivity` este `mica` (λ = 0.3), `medie` (λ = 0.6) sau `mare` (λ = 0.9).
 
+`parsed_by` (opțional) spune cine a făcut parsarea: `model`, `euristic` (regulile din cod, când modelul e oprit sau a eșuat) sau `om` (după `updateCampaignParsed`). Interfața arată un avertisment când e `euristic`.
+
 Excluderile sunt scrise liber de brand (04). Cu `criterion_id: null`, condiția se caută în clipurile fiecărui influencer analizat, cu mecanismul din `14-cautare-clipuri.md`, iar rezultatul se păstrează în `condition_checks`. Singurul `criterion_id` permis în `excluded` este un criteriu calculat cu `is_risk = true` (azi doar `autenticitate`), pentru care se folosește scorul calculat. O condiție despre convingeri sau atribute personale se reformulează sau se refuză, ca în `14`.
 
 În `packages/shared/src/schemas/brief.ts`, `criterion_id` din `excluded` acceptă `null`, iar `own_risk` din `ScoreResult.explanation` are `condition`.

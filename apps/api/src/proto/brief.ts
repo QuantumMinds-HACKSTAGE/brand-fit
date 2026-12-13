@@ -4,6 +4,7 @@
 import { LAMBDA_BY_SENSITIVITY, ParsedBrief } from "@brand-fit/shared";
 import { CRITERIA } from "./data";
 import { ask } from "./llm";
+import { THEMES, dossierThemes } from "./themes";
 
 const SYSTEM = `Transformi brief-ul unei campanii de brand într-o specificație structurată pentru selecția de influenceri TikTok din România.
 Reguli:
@@ -13,7 +14,8 @@ Reguli:
 4. "hard": true doar când brief-ul spune explicit că e interzis (concurenți, alcool pentru un produs de familie). "severity" între 0 și 1.
 5. Nu scrii condiții despre persoană (religie, orientare sexuală, sănătate, convingeri politice, etnie, vârstă); le reformulezi ca un lucru care apare în clipuri ("conținut politic") sau le lași deoparte.
 6. "sensitivity": "mare" pentru produse pentru copii sau familii, educație, finanțe, sănătate; "mica" pentru produse de nișă cu public adult tânăr; altfel "medie".
-7. Dacă brief-ul nu spune ceva, nu inventezi: "brand" și câmpurile din "audience" rămân null.`;
+7. Dacă brief-ul nu spune ceva, nu inventezi: "brand" și câmpurile din "audience" rămân null.
+8. Pentru "nisa_teme", "desired" începe cu etichetele din lista ETICHETE DE TEME care se potrivesc cu brief-ul, despărțite prin virgulă, apoi „: ” și detaliile în cuvintele brief-ului (de exemplu „mâncare și gătit: rețete, review-uri de restaurante”). Dacă nicio etichetă nu se potrivește, scrii doar temele din brief. Nu adaugi o temă pe care brief-ul nu o cere (de exemplu „lifestyle”).`;
 
 const SCHEMA = {
   type: "object",
@@ -58,15 +60,35 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
+// pe site-ul public (PROTO_PUBLIC) oricine poate crea campanii: cel mult PROTO_BRIEF_PER_HOUR brief-uri pe oră merg la model,
+// restul primesc parsarea euristică (createCampaign)
+const PER_HOUR = Number(process.env.PROTO_BRIEF_PER_HOUR ?? 30);
+const recent: number[] = [];
+
 export async function parseBrief(name: string, brief: string): Promise<ParsedBrief> {
+  if (process.env.PROTO_PUBLIC) {
+    const now = Date.now();
+    while (recent.length && now - recent[0] > 3_600_000) recent.shift();
+    if (recent.length >= PER_HOUR) throw new Error(`Limita de ${PER_HOUR} brief-uri pe oră citite cu modelul a fost atinsă.`);
+    recent.push(now);
+  }
   const criteria = CRITERIA.map((c) => ({ id: c.id, name: c.name, source: c.source, is_risk: c.is_risk }));
-  const prompt = `CRITERII\n${JSON.stringify(criteria)}\n\nBRIEF\n${brief}`;
+  const labels = [...new Set([...THEMES.map((t) => t.label), ...dossierThemes()])];
+  const prompt = `CRITERII\n${JSON.stringify(criteria)}\n\nETICHETE DE TEME\n${labels.join("; ")}\n\nBRIEF\n${brief}`;
   return ask("brief", SYSTEM, prompt, SCHEMA, (raw) => {
-    const r = raw as { sensitivity: keyof typeof LAMBDA_BY_SENSITIVITY } & Record<string, unknown>;
+    const r = raw as { sensitivity: keyof typeof LAMBDA_BY_SENSITIVITY; required?: { weight: number }[]; excluded?: { severity: number }[] } & Record<string, unknown>;
     const known = new Set(CRITERIA.map((c) => c.id));
-    const parsed = ParsedBrief.parse({ ...r, campaign_name: name, lambda: LAMBDA_BY_SENSITIVITY[r.sensitivity] });
+    // ponderile și severitățile se aduc în interval înainte de zod, care altfel ar respinge tot răspunsul
+    const clamp = (x: number, lo: number) => (Number.isFinite(x) ? Math.min(1, Math.max(lo, x)) : 1);
+    const parsed = ParsedBrief.parse({
+      ...r,
+      required: r.required?.map((x) => ({ ...x, weight: clamp(x.weight, 0.2) })),
+      excluded: r.excluded?.map((x) => ({ ...x, severity: clamp(x.severity, 0) })),
+      campaign_name: name,
+      lambda: LAMBDA_BY_SENSITIVITY[r.sensitivity],
+    });
     // criteriile necunoscute și excluderile pe alt criteriu decât autenticitate se resping (02)
-    parsed.required = parsed.required.filter((x) => known.has(x.criterion_id)).map((x) => ({ ...x, weight: Math.min(1, Math.max(0.2, x.weight)) }));
+    parsed.required = parsed.required.filter((x) => known.has(x.criterion_id));
     parsed.excluded = parsed.excluded.filter((x) => x.criterion_id === null || x.criterion_id === "autenticitate");
     return parsed;
   });

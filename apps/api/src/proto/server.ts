@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LAMBDA_BY_SENSITIVITY, ParsedBrief, type Sensitivity } from "@brand-fit/shared";
 import { parseBrief } from "./brief";
+import { dossierThemes, themesIn } from "./themes";
 import { DATA_DIR } from "./paths";
 import { type AlertRow, type CampaignRow, type CriterionRow, type DossierRow, type EdgeRow, type InfluencerRow, type InteractionRow, type RunRow, type ScoreRow, type VideoRow } from "./data";
 import {
@@ -517,9 +518,17 @@ function startRun(trigger: RunRow["trigger"], ids: number[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Parsarea brief-ului (în API o face LLM-ul după prompts/parsare-brief.md; aici, euristic)
+// Parsarea euristică a brief-ului, când modelul e oprit sau a eșuat (cu modelul: brief.ts)
 
-const KNOWN_BRANDS = ["Red Bull", "Monster", "Superbet", "Betano", "Nike", "Sephora", "Absolut", "Logitech", "Glovo", "Decathlon", "Razer", "Lidl", "Booking"];
+const NEGATION = /\b(?:fara|exclud\w*|nu vrem|nu dorim|nu ne|evit\w*|interzis\w*|without|avoid\w*|except\w*|not|no)\b/;
+const BRIEF_STOP = new Set(
+  ("cautam creatori creator creatorii influenceri influencer campanie campania campaniei brand brandul brandului pentru " +
+    "despre sunt suntem vrem dorim avem care produs produsul produse lansare lansam lansarea romania tiktok continut continutul clipuri " +
+    "publicul public tineri tinerii looking creators campaign product products launch content audience should which their about with " +
+    "from that this have will young people want facem cunoscut cunoscuta noastra noastre nostru nostri").split(" "),
+);
+
+const KNOWN_BRANDS = ["Red Bull", "Monster", "Superbet", "Betano", "Nike", "Sephora", "Absolut", "Logitech", "Glovo", "Decathlon", "Razer", "Lidl", "Kaufland", "Booking"];
 
 function fakeParse(name: string, brief: string): ParsedBrief {
   const b = norm(brief);
@@ -528,25 +537,38 @@ function fakeParse(name: string, brief: string): ParsedBrief {
     : /(energizant|gaming|bere|festival)/.test(b)
       ? "mica"
       : "medie";
-  const themes = ["lifestyle", "sport", "gaming", "fashion", "beauty", "muzica", "familie", "educatie", "travel", "umor", "tech", "fitness"].filter((t) => b.includes(t));
-  const required: ParsedBrief["required"] = [{ criterion_id: "nisa_teme", desired: themes.join(", ") || "lifestyle", weight: 1 }];
+  // temele se caută doar în ce se cere: fiecare propoziție se taie la primul „fără”, „exclude”, „nu vrem” etc.
+  const wanted = b
+    .split(/[.;!?\n]/)
+    .map((x) => x.split(NEGATION)[0])
+    .join(". ");
+  const themes = themesIn(wanted, dossierThemes());
+  // dacă nu se potrivește nicio temă cunoscută, rămân cuvintele brief-ului, nu o nișă inventată
+  const keep = new Set(wanted.split(/[^a-z0-9]+/).filter((w) => w.length >= 5 && !BRIEF_STOP.has(w)));
+  const own = [...new Set(brief.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => keep.has(norm(w))))];
+  const desired = themes.length ? themes.join(", ") : own.slice(0, 5).join(", ");
+  const required: ParsedBrief["required"] = [{ criterion_id: "nisa_teme", desired, weight: 1 }];
   const tone = ["energic", "umor", "cald", "calm"].filter((t) => b.includes(t));
   if (tone.length || b.includes("vulgar")) required.push({ criterion_id: "ton_limbaj", desired: [...tone, ...(b.includes("vulgar") ? ["fără limbaj vulgar"] : [])].join(", "), weight: 0.6 });
   // excluderile rămân text liber (04): fiecare condiție se caută în clipuri; doar „autenticitate” folosește scorul calculat
   const topics = [
     ["alcool", "alcool"],
+    ["alcohol", "alcool"],
     ["pariuri", "pariuri"],
+    ["gambl", "pariuri"],
+    ["betting", "pariuri"],
     ["violen", "violență"],
     ["politic", "conținut politic"],
     ["controvers", "controverse"],
     ["fast-food", "fast-food"],
     ["tutun", "tutun sau vape"],
+    ["tobacco", "tutun sau vape"],
   ].filter(([k]) => b.includes(k));
   const excluded: ParsedBrief["excluded"] = [];
-  if (topics.length) excluded.push({ criterion_id: null, condition: topics.map(([, l]) => l).join(" sau "), severity: sensitivity === "mare" ? 1 : 0.8, hard: false });
+  if (topics.length) excluded.push({ criterion_id: null, condition: [...new Set(topics.map(([, l]) => l))].join(" sau "), severity: sensitivity === "mare" ? 1 : 0.8, hard: false });
   const brands = KNOWN_BRANDS.filter((x) => b.includes(norm(x)));
   if (brands.length) excluded.push({ criterion_id: null, condition: `promovează ${brands.join(" sau ")} în ultimele 90 de zile`, severity: 1, hard: true });
-  if (/(engagement (suspect|cumparat|fals)|engagementul real|followeri falsi|boti)/.test(b))
+  if (/(engagement (suspect|cumparat|fals)|engagementul real|followeri falsi|boti|(fake|bought) (engagement|followers)|bots)/.test(b))
     excluded.push({ criterion_id: "autenticitate", condition: "anomalii de engagement", severity: 0.6, hard: false });
   const age = /(\d{2})\s*[–-]\s*(\d{2})/.exec(brief);
   return {
@@ -557,6 +579,7 @@ function fakeParse(name: string, brief: string): ParsedBrief {
     excluded,
     sensitivity,
     lambda: LAMBDA_BY_SENSITIVITY[sensitivity],
+    parsed_by: "euristic",
   };
 }
 
@@ -706,7 +729,7 @@ export const rootValue = {
   createCampaign: async ({ name, brief }: { name: string; brief: string }) => {
     let parsed: ParsedBrief;
     try {
-      parsed = await parseBrief(name, brief);
+      parsed = { ...(await parseBrief(name, brief)), parsed_by: "model" };
     } catch (e) {
       console.error(`[brief] parsarea cu modelul a eșuat, folosesc parsarea euristică: ${(e as Error).message}`);
       parsed = fakeParse(name, brief);
@@ -722,7 +745,7 @@ export const rootValue = {
     const c = campaignOrThrow(id);
     const r = ParsedBrief.safeParse(parsed);
     if (!r.success) throw new Error(`ParsedBrief invalid: ${r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-    c.parsed = r.data;
+    c.parsed = { ...r.data, parsed_by: "om" };
     c.lambda = LAMBDA_BY_SENSITIVITY[r.data.sensitivity];
     scoreCampaign(c);
     saveState();
