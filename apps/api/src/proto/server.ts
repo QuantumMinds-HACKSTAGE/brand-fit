@@ -624,8 +624,6 @@ function fakeParse(name: string, brief: string): ParsedBrief {
     const days = /ultimele\s+(\d+)\s*(?:de\s*)?zile/.exec(b)?.[1] ?? "90";
     excluded.push({ criterion_id: null, condition: `promovează ${brands.join(" sau ")} în ultimele ${days} de zile`, severity: 1, hard: true, flag_key: null, brands });
   }
-  if (/(engagement (suspect|cumparat|fals)|followeri falsi|urmaritori falsi|boti)/.test(b))
-    excluded.push({ criterion_id: "autenticitate", condition: "anomalii de engagement", severity: 0.6, hard: false, flag_key: null, brands: [] });
 
   const age = /(\d{2})\s*[–-]\s*(\d{2})/.exec(brief);
   const team = /(?:top|primii|primele|cei mai \p{L}+|cele mai \p{L}+)\s+(\d{1,2})\b/u.exec(b) ?? /\b(\d{1,2})\s+(?:de\s+)?(?:influenceri|creatori|conturi)/.exec(b);
@@ -1118,6 +1116,8 @@ async function summarize(c: CampaignRow): Promise<string | null> {
 
 loadState();
 for (const c of db.campaigns) {
+  // „anomalii de engagement” nu mai e o excludere (scoring.ts): dispare și din campaniile create înainte
+  c.parsed.excluded = c.parsed.excluded.filter((x) => x.criterion_id !== "autenticitate");
   scoreCampaign(c);
   // o analiză întreruptă de o repornire se reia (ce era gata vine din cache)
   if (c.status === "analyzing") void analyzeCampaign(c, { parse: true });

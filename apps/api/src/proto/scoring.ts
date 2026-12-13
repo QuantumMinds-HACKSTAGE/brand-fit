@@ -295,11 +295,10 @@ export function riskOf(c: CampaignRow, influencerId: number): RiskInfo {
     if (risk > best.risk) best = { risk: round(risk), own };
   };
   for (const ex of c.parsed.excluded) {
-    if (ex.criterion_id === "autenticitate") {
-      const anomaly = db.metrics.get(influencerId)?.anomalyScore ?? 0;
-      consider(ex.severity * anomaly, { criterion_id: "autenticitate", condition: ex.condition, severity: ex.severity, confidence: anomaly, video_ids: [], hard: false });
-      continue;
-    }
+    // „engagement suspect” nu mai e un risc: scorul de anomalie compară doar comentariile cu views față de mediana setului,
+    // deci jumătate dintre creatori ies „neobișnuiți” prin construcție, iar clipurile de umor (multe like-uri, puține
+    // comentarii) sunt pedepsite; un avertisment despre un om real cere o dovadă mai bună
+    if (ex.criterion_id === "autenticitate") continue;
     if (ex.criterion_id) continue; // alt criteriu nu e permis în excluded (02)
     // steagul standard (alcool, pariuri, ...) și mărcile numite întregi, din parsare: clipSearch le caută mai precis decât condiția brută
     const r = conditionMatches(influencerId, ex.condition, { flagKey: ex.flag_key ?? null, brands: ex.brands ?? [] });
@@ -487,11 +486,14 @@ export function scoreCampaign(c: CampaignRow): ScoreRow[] {
   });
   const kept = included ? rows : rows.filter((r) => (r.explanation.fit_breakdown.find((f) => f.criterion_id === "nisa_teme")?.match ?? 1) >= NICHE_MIN);
   db.scores = db.scores.filter((s) => s.campaign_id !== c.id).concat(kept);
-  return kept.sort((a, b) => b.score - a.score);
+  return kept.sort(byRelevance);
 }
 
-export const scoresOf = (campaignId: number) =>
-  db.scores.filter((s) => s.campaign_id === campaignId).sort((a, b) => b.score - a.score);
+const nicheOf = (s: ScoreRow) => s.explanation.fit_breakdown.find((f) => f.criterion_id === "nisa_teme")?.match ?? 0;
+/** Ordinea clasamentului: întâi cei mai legați de tema brief-ului (potrivirea pe nișă), apoi scorul; cei excluși (scor 0) la final. */
+const byRelevance = (a: ScoreRow, b: ScoreRow) => Number(b.score > 0) - Number(a.score > 0) || nicheOf(b) - nicheOf(a) || b.score - a.score;
+
+export const scoresOf = (campaignId: number) => db.scores.filter((s) => s.campaign_id === campaignId).sort(byRelevance);
 
 export const scoreOf = (campaignId: number, influencerId: number) =>
   db.scores.find((s) => s.campaign_id === campaignId && s.influencer_id === influencerId);

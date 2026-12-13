@@ -116,7 +116,8 @@ export async function parseBrief(name: string, brief: string): Promise<ParsedBri
     // criteriile necunoscute și excluderile pe alt criteriu decât autenticitate se resping (02)
     parsed.required = parsed.required.filter((x) => known.has(x.criterion_id)).map((x) => ({ ...x, weight: Math.min(1, Math.max(0.2, x.weight)) }));
     parsed.excluded = parsed.excluded
-      .filter((x) => x.criterion_id === null || x.criterion_id === "autenticitate")
+      // „anomalii de engagement” (autenticitate) nu mai e o excludere: nu se arată și nu intră în risc (scoring.ts)
+      .filter((x) => x.criterion_id === null)
       .map((x) => ({
         ...x,
         flag_key: x.flag_key && FLAG_KEYS.includes(x.flag_key) && !x.brands?.length ? x.flag_key : null,
