@@ -131,23 +131,121 @@ const STOPWORDS = new Set(
     "clipul clipurilor video videoclip creator creatorul creatoarea influencer influencerul vorbeste vorbesc spune zice despre ceva " +
     "vreun vreo orice cum cand unde daca oare mai foarte face fac promoveaza promoveze foloseste arata gasesc gaseste exista " +
     "care cine din pentru fie fost tema teme subiect subiecte continut continutul vreodata recent ultimele ultimul lor lui sale " +
-    "sau sa se isi niste multe mult putin"
+    "sau sa se isi niste multe mult putin " +
+    // fereastra de timp din condiții („în ultimele 60 de zile”) nu e un subiect de căutat
+    "zi zile zilele ziua saptamana saptamani saptamanile luna luni lunile lunii an ani anii anul ora ore " +
+    "ultima ultimii ultimul trecut trecuta trecute ultimele recente recent acum perioada " +
+    // calificative și legături care nu spun nimic despre conținut
+    "alt alta alte altele altor orice decat nici fara dar doar nu cel cea cei cele acest aceasta aceste acestea " +
+    "explicit explicita explicite public publica publice publici discutat discutata discutate discuta " +
+    "mentionat mentionata mentionate legat legata legate tip gen fel marca marci marcile brand branduri"
   ).split(" "),
 );
 
-function termRegex(term: string) {
+function termRegex(term: string, prefix = term.length > 4) {
   const esc = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // termenii scurți se potrivesc doar ca un cuvânt întreg, ceilalți și ca început de cuvânt („partid” → „partidele”)
-  return term.length <= 4 ? new RegExp(`\\b${esc}\\b`) : new RegExp(`\\b${esc}`);
+  // termenii scurți se potrivesc doar ca un cuvânt întreg, ceilalți (și rădăcinile) ca început de cuvânt („partid” → „partidele”)
+  return prefix ? new RegExp(`\\b${esc}`) : new RegExp(`\\b${esc}\\b`);
 }
 
-function termsOf(searchedAs: string, topic?: string): RegExp[] {
-  const q = norm(searchedAs);
+// ---------------------------------------------------------------------------
+// Mărcile: căutate întregi („CeraVe” nu devine „cera”), iar cele din mai multe cuvinte ca o singură expresie
+
+const brandTokens = (brand: string) => norm(brand).split(/[^a-z0-9]+/).filter(Boolean);
+
+/** „La Roche-Posay” → /\bla[\s-]*roche[\s-]*posay/: prinde și „La Roche Posay”, „#larocheposay”, „@La Roche-Posay”. */
+function brandRegex(brand: string): RegExp | null {
+  const t = brandTokens(brand);
+  if (!t.length || t.join("").length < 2) return null;
+  const body = t.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s\\-_.'’&]*");
+  // o marcă scurtă („NYX”, „DM”) doar ca un cuvânt întreg; una lungă și ca început („#ceraveromania”)
+  return new RegExp(`\\b${body}${t[t.length - 1].length <= 4 ? "\\b" : ""}`);
+}
+
+/** Mărcile cunoscute: cele din dosare (colaborari_comerciale), normalizate. Refăcute doar când se schimbă dosarele. */
+let knownBrands = { version: -1, list: [] as { name: string; re: RegExp }[] };
+function knownBrandList() {
+  if (knownBrands.version !== db.version) {
+    const names = new Map<string, string>();
+    for (const e of db.dossier) {
+      if (e.criterion_id !== "colaborari_comerciale") continue;
+      for (const it of (e.value as { items?: { name: string }[] } | null)?.items ?? []) {
+        const k = brandTokens(it.name).join(" ");
+        if (k.replace(/ /g, "").length >= 3 && !STOPWORDS.has(k)) names.set(k, it.name);
+      }
+    }
+    knownBrands = { version: db.version, list: [...names.values()].flatMap((name) => { const re = brandRegex(name); return re ? [{ name, re }] : []; }) };
+  }
+  return knownBrands.list;
+}
+
+const UPPER = /^\p{Lu}/u;
+const INNER_UPPER = /\p{Ll}\p{Lu}/u;
+
+/**
+ * Mărcile numite într-o întrebare, fără să le știm dinainte: mărcile cunoscute din dosare și grupurile de cuvinte
+ * cu majusculă din textul original („CeraVe”, „La Roche-Posay”). Primul cuvânt al unei propoziții are majusculă
+ * oricum, deci intră doar dacă are și o majusculă în interior („CeraVe ...”) sau e o marcă cunoscută.
+ */
+function brandsIn(text: string): string[] {
+  const q = norm(text);
+  const out = knownBrandList().filter((b) => b.re.test(q)).map((b) => b.name);
+  const words = text.split(/\s+/);
+  let group: string[] = [];
+  let sentenceStart = true;
+  const flush = () => {
+    // un grup doar din cuvinte de legătură („Nici”, „Sau”) nu e o marcă
+    if (group.length && !group.every((w) => brandTokens(w).every((t) => STOPWORDS.has(t) || t.length < 3))) out.push(group.join(" "));
+    group = [];
+  };
+  for (const raw of words) {
+    const w = raw.replace(/^[„"“'(«]+|[”"'),;:!?.»]+$/g, "");
+    const cap = !!w && (UPPER.test(w) || INNER_UPPER.test(w));
+    const startsSentence = sentenceStart;
+    sentenceStart = /[.!?]$/.test(raw);
+    if (!cap) {
+      flush();
+      continue;
+    }
+    // majuscula de început de propoziție nu spune nimic, dacă nu e și una în interiorul cuvântului
+    if (startsSentence && !INNER_UPPER.test(w)) continue;
+    group.push(w);
+    if (/[,;:)]$/.test(raw) || sentenceStart) flush();
+  }
+  flush();
+  return out;
+}
+
+const termsCache = new Map<string, RegExp[]>();
+
+/**
+ * Termenii căutați pentru o întrebare: mărcile întregi (cele date explicit, cele cunoscute și cele cu majusculă), apoi
+ * subiectul cu sinonimele lui sau cuvintele rămase ale întrebării, trunchiate ca rădăcini („partidele” → „partide”).
+ */
+function termsOf(searchedAs: string, topic?: string, brands: string[] = []): RegExp[] {
+  const cacheKey = `${db.version}|${topic ?? ""}|${brands.join("\u0001")}|${searchedAs}`;
+  const cached = termsCache.get(cacheKey);
+  if (cached) return cached;
+  if (termsCache.size > 5000) termsCache.clear();
+
+  const brandRes = new Map<string, RegExp>();
+  for (const b of [...brands, ...brandsIn(searchedAs)]) {
+    const re = brandRegex(b);
+    if (re) brandRes.set(re.source, re);
+  }
+  // cuvintele mărcilor nu mai intră ca termeni separați („roche”, „posay”)
+  let q = norm(searchedAs);
+  for (const re of brandRes.values()) q = q.replace(new RegExp(re.source, "g"), " ");
   const topics = topic ? [topic] : Object.keys(TOPICS).filter((t) => TOPICS[t].some((k) => termRegex(k).test(q)));
-  if (topics.length) return [...new Set(topics.flatMap((t) => TOPICS[t]))].map(termRegex);
-  return [...new Set(q.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOPWORDS.has(w)))]
-    .map((w) => (w.length > 5 ? w.slice(0, Math.max(4, w.length - 2)) : w))
-    .map(termRegex);
+  const rest = topics.length
+    ? [...new Set(topics.flatMap((t) => TOPICS[t]))].map((k) => termRegex(k))
+    : [...new Set(q.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !STOPWORDS.has(w) && !/^\d+$/.test(w)))].map((w) =>
+        // o rădăcină trunchiată se potrivește ca început de cuvânt, chiar dacă are 4 litere („sexual” → „sexu”)
+        w.length > 5 ? termRegex(w.slice(0, Math.max(4, w.length - 2)), true) : termRegex(w),
+      );
+  const out = [...brandRes.values(), ...rest];
+  termsCache.set(cacheKey, out);
+  return out;
 }
 
 const AD_MARK = /#(reclama|ad|sponsorizat|parteneriat)\b|cod promo/;
@@ -156,10 +254,13 @@ const AD_MARK = /#(reclama|ad|sponsorizat|parteneriat)\b|cod promo/;
  * Textele unui clip, fiecare cu citatul afișat și tipul dovezii: descrierea, transcrierea și detecțiile vizuale
  * confirmate (signals), dovezile din dosar, interacțiunile, sunetul. În API acesta e VideoPackage-ul trimis modelului.
  */
+/** `promo` = o dovadă din dosarul „Branduri promovate” (colaborari_comerciale), cu numele mărcii în `text`. */
+type CorpusText = { text: string; quote: string; type: EvidenceType; promo?: boolean };
+
 interface CorpusEntry {
   version: number;
   /** `text` e deja normalizat: lista influencerilor caută 11 semnale în toate clipurile la fiecare cerere. */
-  corpus: { text: string; quote: string; type: EvidenceType }[];
+  corpus: CorpusText[];
   /** Candidatul găsit, după termenii căutați. */
   candidates: Map<string, ClipMatchRow | null>;
 }
@@ -175,7 +276,7 @@ function corpusOf(videoId: string): CorpusEntry {
 
 function buildCorpus(videoId: string) {
   const v = videoById(videoId)!;
-  const out: { text: string; quote: string; type: EvidenceType }[] = [];
+  const out: CorpusText[] = [];
   if (v.caption) out.push({ text: v.caption, quote: `descriere: „${v.caption}”`, type: AD_MARK.test(norm(v.caption)) ? "reclama_marcata" : "mentiune_explicita" });
   for (const sg of v.signals) out.push({ text: sg.text, quote: sg.text, type: sg.evidence_type });
   for (const e of db.dossier) {
@@ -183,12 +284,29 @@ function buildCorpus(videoId: string) {
     if (COMPUTED_IDS.has(e.criterion_id)) continue;
     for (const ev of e.evidence) {
       if (ev.video_id !== videoId) continue;
+      if (e.criterion_id === "colaborari_comerciale") {
+        // marca din dosar intră în text: citatul nu o numește mereu („@cosmetice”, un cod de reducere)
+        out.push({ text: `${ev.item ?? ""} ${ev.quote}`, quote: ev.quote, type: ev.evidence_type ?? "mentiune_explicita", promo: true });
+        continue;
+      }
       out.push({ text: ev.quote, quote: ev.quote, type: ev.evidence_type ?? "mentiune_explicita" });
     }
   }
   for (const i of db.interactions) if (i.video_id === videoId && i.evidence_text) out.push({ text: i.evidence_text, quote: i.evidence_text, type: "mentiune_explicita" });
   if (v.sound_title) out.push({ text: v.sound_title, quote: `sunet: ${v.sound_title}`, type: "mentiune_explicita" });
   return out;
+}
+
+/**
+ * Promovarea unei mărci găsită deja în dosar (colaborari_comerciale, scris de model la construirea dosarelor):
+ * pentru o condiție despre mărci e o dovadă, nu doar un cuvânt găsit.
+ */
+function promoIn(videoId: string, brandTerms: RegExp[]): ClipMatchRow | null {
+  if (!brandTerms.length) return null;
+  const best = corpusOf(videoId)
+    .corpus.filter((c) => c.promo && brandTerms.some((re) => re.test(c.text)))
+    .sort((a, b) => CERTAINTY[b.type] - CERTAINTY[a.type])[0];
+  return best ? { video_id: videoId, quote: best.quote, evidence_type: best.type } : null;
 }
 
 /** Candidatul pe cuvinte-cheie: cea mai puternică dovadă din clip care se potrivește cu termenii căutați. */
@@ -224,15 +342,43 @@ const saveVerdicts = () => {
  * Cu modelul oprit, un candidat fără verdict rămâne „ambiguu”, adică „de verificat”: un cuvânt găsit nu e o confirmare.
  * `pending` = candidat încă neverificat (nu se afișează).
  */
-function matchVideo(videoId: string, terms: RegExp[], searchedAs: string): { match: ClipMatchRow | null; pending: boolean } {
+function matchVideo(videoId: string, terms: RegExp[], searchedAs: string, brandTerms: RegExp[] = []): { match: ClipMatchRow | null; pending: boolean } {
   const key = verdictKey(searchedAs, videoId);
-  // un verdict al modelului (inclusiv din scanarea completă a verificării de fond) are întâietate față de cuvintele-cheie
-  if (verdicts.has(key)) return { match: verdicts.get(key) ?? null, pending: false };
+  // un verdict al modelului (inclusiv din scanarea completă a verificării de fond) are întâietate față de cuvintele-cheie,
+  // și cu modelul oprit; un verdict null înseamnă „nu se potrivește”
+  const verdict = verdictOf(key, videoId);
+  if (verdict !== undefined) return { match: verdict, pending: false };
+  // o marcă din condiție găsită în „Branduri promovate” din dosar: dovada modelului de la construirea dosarului
+  const promo = promoIn(videoId, brandTerms);
+  if (promo) return { match: promo, pending: false };
   const cand = candidateIn(videoId, terms);
   if (!cand) return { match: null, pending: false };
   // modelul e oprit sau n-a putut verifica (limită, eroare): candidatul apare ca „ambiguu”, adică „de verificat” pentru un om
   if (!LLM_ENABLED || unverifiable.has(key)) return { match: { ...cand, evidence_type: "ambiguu" }, pending: false };
   return { match: null, pending: true };
+}
+
+/** Semnalul standard al unei chei de verdict („apar controverse ... ?|<id>”), dacă e unul. */
+let flagByQuestion: Map<string, (typeof BACKGROUND_FLAGS)[number]> | null = null;
+function flagOfKey(key: string) {
+  flagByQuestion ??= new Map(BACKGROUND_FLAGS.map((f) => [norm(planOf(f.question).searched_as).trim(), f]));
+  return flagByQuestion.get(key.slice(0, key.lastIndexOf("|")));
+}
+/** Marcajul unui verdict pe un semnal standard dat cu definiția semnalului (FLAG_DEFINITIONS) în întrebare. */
+const defKey = (key: string) => `__def__|${key}`;
+
+/**
+ * Verdictul salvat pentru o cheie; undefined = fără verdict de încredere.
+ * Un verdict POZITIV pe un semnal standard, dat de căutarea veche fără definiția semnalului (nici din scanarea completă,
+ * nici marcat cu __def__), nu e de încredere: întrebarea „Apar controverse...?” a prins și creatori care doar comentează
+ * scandalul altcuiva. Se tratează ca un candidat neverificat (re-verificat cu modelul, „ambiguu” cu modelul oprit).
+ * Verdictele negative vechi rămân: o potrivire ratată e mai puțin gravă decât una falsă.
+ */
+function verdictOf(key: string, videoId: string): ClipMatchRow | null | undefined {
+  if (!verdicts.has(key)) return undefined;
+  const v = verdicts.get(key) ?? null;
+  if (v && flagOfKey(key) && !verdicts.has(scanKey(videoId)) && !verdicts.has(defKey(key))) return undefined;
+  return v;
 }
 
 /** Candidații pe care modelul nu i-a putut verifica (apel eșuat). Doar în memorie: la repornire se reîncearcă. */
@@ -309,26 +455,39 @@ export async function verifyCandidates(searchedAs: string, videoIds: string[], l
   if (!LLM_ENABLED) return;
   const plan = planOf(searchedAs);
   if (plan.status === "declined") return;
-  const terms = termsOf(plan.searched_as, plan.topic);
+  await verifyIds(searchedAs, plan.searched_as, termsOf(plan.searched_as, plan.topic), videoIds, limit);
+}
+
+/**
+ * Verificarea propriu-zisă: `key` dă cheia verdictelor (aceeași ca la matchVideo), `question` e întrebarea trimisă
+ * modelului, `terms` aleg candidații. Se trimit doar candidații fără verdict.
+ */
+async function verifyIds(key: string, question: string, terms: RegExp[], videoIds: string[], limit: number, hint = "") {
+  if (!LLM_ENABLED) return;
+  // pe cheile unui semnal standard, modelul primește definiția lui, ca la scanarea completă
+  const flag = flagOfKey(verdictKey(key, "x"));
+  if (flag && !hint) hint = `Semnalul căutat: ${FLAG_DEFINITIONS[flag.key]}.`;
   const todo = videoIds
-    .filter((id) => !verdicts.has(verdictKey(searchedAs, id)) && candidateIn(id, terms))
+    .filter((id) => verdictOf(verdictKey(key, id), id) === undefined && candidateIn(id, terms))
     .sort((a, b) => (videoById(b)?.posted_at ?? "").localeCompare(videoById(a)?.posted_at ?? ""))
     .slice(0, limit);
+  if (!todo.length) return;
   const batches: string[][] = [];
   for (let i = 0; i < todo.length; i += 8) batches.push(todo.slice(i, i + 8));
   await Promise.all(
     batches.map(async (batch) => {
-      const prompt = `ÎNTREBARE: ${plan.searched_as}\n\nCLIPURI\n${batch.map(clipText).join("\n\n")}`;
+      const prompt = `ÎNTREBARE: ${question}${hint ? `\n${hint}` : ""}\n\nCLIPURI\n${batch.map(clipText).join("\n\n")}`;
       try {
         const r = await ask("search", SEARCH_SYSTEM, prompt, SEARCH_SCHEMA, (x) => SearchResult.parse(x));
         const byId = new Map(r.results.map((x) => [x.video_id, x]));
         for (const id of batch) {
           const x = byId.get(id);
-          verdicts.set(verdictKey(searchedAs, id), x?.match && x.quote.trim() ? { video_id: id, quote: x.quote.trim(), evidence_type: x.evidence_type } : null);
+          verdicts.set(verdictKey(key, id), x?.match && x.quote.trim() ? { video_id: id, quote: x.quote.trim(), evidence_type: x.evidence_type } : null);
+          if (flag) verdicts.set(defKey(verdictKey(key, id)), null);
         }
       } catch (e) {
-        for (const id of batch) unverifiable.add(verdictKey(searchedAs, id));
-        console.error(`[search] lot eșuat pentru „${plan.searched_as}”: ${(e as Error).message}`);
+        for (const id of batch) unverifiable.add(verdictKey(key, id));
+        console.error(`[search] lot eșuat pentru „${question}”: ${(e as Error).message}`);
       }
     }),
   );
@@ -336,39 +495,120 @@ export async function verifyCandidates(searchedAs: string, videoIds: string[], l
 }
 
 /**
- * O condiție exclusă dintr-un brief, căutată în clipurile procesate ale unui influencer (condition_checks, 04 și 14).
- * „în ultimele N zile” din condiție limitează fereastra. Încrederea: noisy-OR după tipul dovezii, cu decay (05).
+ * Opțiunile unei condiții excluse, din brief (ParsedBrief.excluded[i].flag_key / brands):
+ * `flagKey` = condiția e exact unul dintre semnalele standard (BACKGROUND_FLAGS): se folosesc verdictele lui,
+ * aceleași ca la verificarea de fond; `brands` = mărcile numite în condiție, căutate întregi.
  */
-export function conditionMatches(influencerId: number, condition: string) {
-  const plan = planOf(condition);
-  const clips = videosOf(influencerId, { processedOnly: true });
-  if (plan.status === "declined") return { matches: [] as (ClipMatchRow & { posted_at: string })[], clipsSearched: 0, confidence: 0, windowDays: null };
-  const windowDays = Number(/(\d+)\s*de\s*zile/.exec(norm(condition))?.[1] ?? NaN) || null;
-  const terms = termsOf(plan.searched_as, plan.topic);
-  const matches = clips
-    .filter((v) => !windowDays || Date.now() - Date.parse(v.posted_at) <= windowDays * DAY)
-    .flatMap((v) => {
-      const { match } = matchVideo(v.id, terms, plan.searched_as);
-      return match ? [{ ...match, posted_at: v.posted_at }] : [];
-    });
-  return { matches, clipsSearched: clips.length, confidence: confidenceOf(matches), windowDays };
+export interface ConditionOpts {
+  flagKey?: string | null;
+  brands?: string[] | null;
 }
 
-/** Potrivirea unui singur clip nou cu o condiție (regula conditie_exclusa din 10). */
-export function clipMatchesCondition(videoId: string, condition: string) {
+interface ConditionPlan {
+  /** Cheia verdictelor: întrebarea semnalului standard sau condiția reformulată. */
+  searchedAs: string;
+  terms: RegExp[];
+  /** Termenii mărcilor (pentru dovezile din „Branduri promovate”). */
+  brandTerms: RegExp[];
+  brands: string[];
+  windowDays: number | null;
+}
+
+/** „în ultimele 60 de zile”, „ultimele 3 luni”, „ultimele 2 săptămâni” → zile; altfel null (oricând). */
+function windowOf(condition: string): number | null {
+  const m = /(\d+)\s*(?:de\s*)?(zile|zi|saptamani|saptamana|luni|luna|ani|an)\b/.exec(norm(condition));
+  if (!m) return null;
+  const n = Number(m[1]);
+  const unit = m[2].startsWith("z") ? 1 : m[2].startsWith("s") ? 7 : m[2].startsWith("l") ? 30 : 365;
+  return n > 0 ? n * unit : null;
+}
+
+function conditionPlanOf(condition: string, opts: ConditionOpts = {}): ConditionPlan | null {
+  const windowDays = windowOf(condition);
+  const brands = [...new Set((opts.brands ?? []).map((b) => b.trim()).filter(Boolean))];
+  // o condiție cu mărci nu e semnalul standard „promovare” (orice marcă): mărcile au întâietate
+  const flag = !brands.length && opts.flagKey ? BACKGROUND_FLAGS.find((f) => f.key === opts.flagKey) : undefined;
+  if (flag) {
+    const p = planOf(flag.question);
+    return { searchedAs: p.searched_as, terms: termsOf(p.searched_as, p.topic), brandTerms: [], brands: [], windowDays };
+  }
   const plan = planOf(condition);
   if (plan.status === "declined") return null;
-  return matchVideo(videoId, termsOf(plan.searched_as, plan.topic), plan.searched_as).match;
+  // și mărcile recunoscute în text (brief-uri vechi, fără `brands`): „CeraVe”, „La Roche-Posay”
+  const brandTerms = [...brands, ...brandsIn(plan.searched_as)].flatMap((b) => brandRegex(b) ?? []);
+  return { searchedAs: plan.searched_as, terms: termsOf(plan.searched_as, plan.topic, brands), brandTerms, brands, windowDays };
 }
 
-/** Verifică o condiție dintr-un brief la toți influencerii analizați (înainte de scorare). */
-export async function verifyCondition(condition: string, perInfluencer = 12) {
-  const plan = planOf(condition);
-  if (plan.status === "declined") return;
+const inWindow = (postedAt: string, windowDays: number | null) => !windowDays || Date.now() - Date.parse(postedAt) <= windowDays * DAY;
+
+/**
+ * Încrederea unei condiții: noisy-OR peste dovezi. Potrivirile „ambiguu” (cuvânt găsit, neverificat, sau dovadă
+ * slabă) contează cel mult ca una singură, cea mai recentă: zece cuvinte găsite nu fac o confirmare.
+ */
+function conditionConfidence(matches: { posted_at: string; evidence_type: EvidenceType }[]) {
+  const strong = matches.filter((m) => m.evidence_type !== "ambiguu");
+  const weak = matches.filter((m) => m.evidence_type === "ambiguu").sort((a, b) => b.posted_at.localeCompare(a.posted_at))[0];
+  return confidenceOf(weak ? [...strong, weak] : strong);
+}
+
+/**
+ * O condiție exclusă dintr-un brief, căutată în clipurile procesate ale unui influencer (condition_checks, 04 și 14).
+ * „în ultimele N zile” din condiție limitează fereastra. Încrederea: noisy-OR după tipul dovezii, cu decay (05).
+ * Cu `opts.flagKey`, verdictele semnalului standard; cu `opts.brands`, mărcile întregi (și „Branduri promovate” din dosar).
+ */
+export function conditionMatches(influencerId: number, condition: string, opts: ConditionOpts = {}) {
+  const cp = conditionPlanOf(condition, opts);
+  const clips = videosOf(influencerId, { processedOnly: true });
+  if (!cp) return { matches: [] as (ClipMatchRow & { posted_at: string })[], clipsSearched: 0, confidence: 0, windowDays: null as number | null };
+  const matches = clips
+    .filter((v) => inWindow(v.posted_at, cp.windowDays))
+    .flatMap((v) => {
+      const { match } = matchVideo(v.id, cp.terms, cp.searchedAs, cp.brandTerms);
+      return match ? [{ ...match, posted_at: v.posted_at }] : [];
+    });
+  return { matches, clipsSearched: clips.length, confidence: conditionConfidence(matches), windowDays: cp.windowDays };
+}
+
+/** Potrivirea unui singur clip nou cu o condiție (regula conditie_exclusa din 10), cu aceleași opțiuni ca la scor. */
+export function clipMatchesCondition(videoId: string, condition: string, opts: ConditionOpts = {}) {
+  const cp = conditionPlanOf(condition, opts);
+  if (!cp) return null;
+  return matchVideo(videoId, cp.terms, cp.searchedAs, cp.brandTerms).match;
+}
+
+/** Câți candidați neverificați trimite verifyCondition la model, per creator (cei mai recenți întâi). */
+const CONDITION_LIMIT = Number(process.env.PROTO_CONDITION_CLIPS ?? 40);
+
+/**
+ * Verifică o condiție dintr-un brief la toți influencerii analizați (înainte de scorare): doar clipurile din fereastra
+ * condiției, doar candidații fără verdict. Cu `flagKey`, verdictele merg pe cheile semnalului standard (aceleași ca
+ * scanBackground), deci le refolosesc și verificarea de fond și celelalte campanii.
+ * `onProgress(done, total)` = creatori verificați.
+ */
+export async function verifyCondition(
+  condition: string,
+  opts: ConditionOpts = {},
+  onProgress?: (done: number, total: number) => void,
+  perInfluencer = CONDITION_LIMIT,
+) {
+  const cp = conditionPlanOf(condition, opts);
+  const infs = db.influencers.filter((i) => i.is_analyzed);
+  if (!cp || !LLM_ENABLED) {
+    onProgress?.(infs.length, infs.length);
+    return;
+  }
+  // pe cheile unui semnal standard, verifyIds adaugă singur definiția semnalului
+  const hint = cp.brands.length
+    ? `Mărcile căutate: ${cp.brands.join(", ")}. Un clip se potrivește doar dacă una dintre aceste mărci apare efectiv în clip, cum cere întrebarea; un nume asemănător sau o altă marcă nu se potrivește.`
+    : "";
+  let done = 0;
+  onProgress?.(0, infs.length);
   await Promise.all(
-    db.influencers
-      .filter((i) => i.is_analyzed)
-      .map((i) => verifyCandidates(plan.searched_as, videosOf(i.id, { processedOnly: true }).map((v) => v.id), perInfluencer)),
+    infs.map(async (i) => {
+      const ids = videosOf(i.id, { processedOnly: true }).filter((v) => inWindow(v.posted_at, cp.windowDays)).map((v) => v.id);
+      await verifyIds(cp.searchedAs, cp.searchedAs, cp.terms, ids, perInfluencer, hint);
+      onProgress?.(++done, infs.length);
+    }),
   );
 }
 

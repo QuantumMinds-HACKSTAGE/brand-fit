@@ -50,7 +50,7 @@ function CampaignGraph() {
 
   const [{ data: panel, fetching: panelLoading, error: panelError }, refetchPanel] = useQuery({ query: CampaignPanelDocument, variables: { id: campaignId } });
   useRefetchOnActivity(refetchPanel);
-  const [{ data: team }] = useQuery({ query: CampaignTeamDocument, variables: { id: campaignId, k: 4 }, pause: !showTeam });
+  const [{ data: team }] = useQuery({ query: CampaignTeamDocument, variables: { id: campaignId }, pause: !showTeam });
   const [scoring, scoreCampaign] = useMutation(ScoreCampaignDocument);
 
   const [selection, setSelection] = useState<Selection>(null);

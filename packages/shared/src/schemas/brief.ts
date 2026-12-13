@@ -24,7 +24,24 @@ export const ExcludedCriterion = z.object({
   condition: z.string(),
   severity: z.number().min(0).max(1),
   hard: z.boolean(),
+  /** Cheia din BACKGROUND_FLAGS când condiția e exact unul dintre semnalele standard (alcool, pariuri, ...); altfel null. */
+  flag_key: z.string().nullish(),
+  /** Mărcile numite în condiție (concurenți), întregi: ["CeraVe", "La Roche-Posay"]; gol altfel. */
+  brands: z.array(z.string()).nullish(),
 });
+
+/** Publicul țintă al brandului (nu al creatorului). */
+export const AudienceGender = z.enum(["feminin", "masculin", "mixt"]);
+export type AudienceGender = z.infer<typeof AudienceGender>;
+
+/** Mărimea contului după followeri: nano < 10k, micro 10k–100k, mediu 100k–500k, mare > 500k. */
+export const FollowerTier = z.enum(["nano", "micro", "mediu", "mare"]);
+export type FollowerTier = z.infer<typeof FollowerTier>;
+
+/** Pragurile mărimilor, aceleași în parsare, scorare și site. */
+export function followerTierOf(followers: number): FollowerTier {
+  return followers < 10_000 ? "nano" : followers < 100_000 ? "micro" : followers < 500_000 ? "mediu" : "mare";
+}
 
 export const ParsedBrief = z.object({
   campaign_name: z.string(),
@@ -34,10 +51,16 @@ export const ParsedBrief = z.object({
       age_range: z.string().nullish(),
       countries: z.array(z.string()).nullish(),
       language: z.string().nullish(),
+      gender: AudienceGender.nullish(),
+      interests: z.array(z.string()).nullish(),
     })
     .nullish(),
   required: z.array(RequiredCriterion),
   excluded: z.array(ExcludedCriterion),
+  /** Câți creatori cere brief-ul („top 10” → 10); null = nespecificat (echipa implicită are 4). */
+  team_size: z.number().int().min(1).max(50).nullish(),
+  /** Mărimile de cont acceptate; gol sau lipsă = oricare. */
+  follower_tiers: z.array(FollowerTier).nullish(),
   sensitivity: Sensitivity,
   lambda: z.number().min(0).max(1),
 });

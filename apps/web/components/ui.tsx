@@ -255,8 +255,11 @@ export function Hint({ text }: { text: string }) {
   );
 }
 
+/** Componentele potrivirii care nu sunt criterii din dosar (scoring.ts, PSEUDO_CRITERIA). */
+const PSEUDO_CRITERIA: Record<string, string> = { public_tinta: "Public țintă", marime_cont: "Mărimea contului" };
+
 /** Numele criteriilor după ID (criteriile sunt dinamice). */
 export function useCriteriaNames() {
   const [{ data }] = useQuery({ query: CriteriaNamesDocument });
-  return (id: string) => data?.criteria.find((c) => c.id === id)?.name ?? id;
+  return (id: string) => data?.criteria.find((c) => c.id === id)?.name ?? PSEUDO_CRITERIA[id] ?? id;
 }

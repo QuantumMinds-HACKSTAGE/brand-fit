@@ -318,8 +318,24 @@ type Campaign {
   lambda: Float!
   active: Boolean!
   createdAt: DateTime!
+  status: CampaignStatus!       # ANALYZING cât rulează analiza în fundal după creare sau corectură
+  progress: CampaignProgress    # etapa curentă a analizei; null când e gata
+  summary: String               # rezumatul scris de model (echipa, scoruri, riscuri); null fără model
+  error: String                 # motivul, când status = FAILED
   scores(limit: Int = 50): [ScoreResult!]!   # sortate descrescător după score
-  team(k: Int = 4): Team
+  team(k: Int): Team            # k implicit = mărimea cerută în brief (parsed.team_size), altfel 4
+}
+
+enum CampaignStatus {
+  ANALYZING
+  READY
+  FAILED
+}
+
+type CampaignProgress {
+  stage: String!                # brief, fit, riscuri, scor, rezumat
+  done: Int!
+  total: Int!
 }
 
 type MonitoringRun {

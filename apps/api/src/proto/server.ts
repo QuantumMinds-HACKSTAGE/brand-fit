@@ -5,6 +5,8 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LAMBDA_BY_SENSITIVITY, ParsedBrief, type Sensitivity } from "@brand-fit/shared";
 import { parseBrief } from "./brief";
+import { computeFits, creatorCard } from "./fit";
+import { LLM_ENABLED, ask } from "./llm";
 import { DATA_DIR } from "./paths";
 import { type AlertRow, type CampaignRow, type CriterionRow, type DossierRow, type EdgeRow, type InfluencerRow, type InteractionRow, type RunRow, type ScoreRow, type VideoRow } from "./data";
 import {
@@ -25,11 +27,12 @@ import {
   verifyCandidates,
   verifyCondition,
   type ClipSearchRow,
+  type ConditionOpts,
   type CustomCriterionRow,
 } from "./clipSearch";
 import { clipFields, influencerFields, orderedVideos, setLegalName } from "./clips";
 import { collectionOf, pressCreators, startCollection } from "./press";
-import { isPenalizing, scoreCampaign, scoreOf, scoresOf, teamOf } from "./scoring";
+import { PSEUDO_CRITERIA, isPenalizing, scoreCampaign, scoreOf, scoresOf, teamOf } from "./scoring";
 import {
   COMPUTED_IDS,
   DAY,
@@ -241,9 +244,13 @@ const campaign = (c: CampaignRow) => ({
   lambda: c.lambda,
   active: c.active,
   createdAt: c.created_at,
+  status: up(c.status ?? "ready"),
+  progress: c.progress ?? null,
+  summary: c.summary ?? null,
+  error: c.error ?? null,
   scores: ({ limit }: { limit: number }) => scoresOf(c.id).slice(0, limit).map(scoreResult),
-  team: ({ k }: { k: number }) => {
-    const t = teamOf(c.id, k);
+  team: ({ k }: { k?: number | null }) => {
+    const t = teamOf(c.id, teamSize(c, k));
     return t && { members: t.members.map(scoreResult), internalEdges: t.internal.map((e) => graphEdge(e, c.id)), objective: t.objective };
   },
 });
@@ -299,12 +306,13 @@ interface Processed {
 
 /** Condițiile campaniilor active fără potrivire recentă la influencer, înainte de procesarea clipului. */
 function quietConditions(influencerId: number) {
-  const out: { campaignId: number; condition: string }[] = [];
+  const out: { campaignId: number; condition: string; opts: ConditionOpts }[] = [];
   for (const c of db.campaigns.filter((x) => x.active)) {
     for (const ex of c.parsed.excluded) {
       if (ex.criterion_id) continue;
-      const recent = conditionMatches(influencerId, ex.condition).matches.some((m) => Date.now() - Date.parse(m.posted_at) <= 90 * DAY);
-      if (!recent) out.push({ campaignId: c.id, condition: ex.condition });
+      const opts: ConditionOpts = { flagKey: ex.flag_key ?? null, brands: ex.brands ?? [] };
+      const recent = conditionMatches(influencerId, ex.condition, opts).matches.some((m) => Date.now() - Date.parse(m.posted_at) <= 90 * DAY);
+      if (!recent) out.push({ campaignId: c.id, condition: ex.condition, opts });
     }
   }
   return out;
@@ -347,8 +355,8 @@ function processOne(videoId: string): Processed {
   backgroundCheckedAt.set(infId, nowIso());
   out.customHits = checkNewClip(infId, v.id).map((h) => ({ criterionId: h.criterion.id, question: h.criterion.question, quote: h.quote }));
   for (const q of quiet) {
-    const m = clipMatchesCondition(v.id, q.condition);
-    if (m) out.conditionHits.push({ ...q, quote: m.quote, evidence_type: m.evidence_type });
+    const m = clipMatchesCondition(v.id, q.condition, q.opts);
+    if (m) out.conditionHits.push({ campaignId: q.campaignId, condition: q.condition, quote: m.quote, evidence_type: m.evidence_type });
   }
   return out;
 }
@@ -357,7 +365,8 @@ type ScoreChange = { campaignId: number; influencerId: number; before: number; a
 
 function rescoreActive(): ScoreChange[] {
   const changes: ScoreChange[] = [];
-  for (const c of db.campaigns.filter((x) => x.active)) {
+  // o campanie în analiză își face singură scorul la sfârșitul analizei
+  for (const c of db.campaigns.filter((x) => x.active && x.status !== "analyzing")) {
     const before = new Map(scoresOf(c.id).map((s) => [s.influencer_id, s.score]));
     for (const s of scoreCampaign(c)) {
       const b = before.get(s.influencer_id);
@@ -517,9 +526,58 @@ function startRun(trigger: RunRow["trigger"], ids: number[]) {
 }
 
 // ---------------------------------------------------------------------------
-// Parsarea brief-ului (în API o face LLM-ul după prompts/parsare-brief.md; aici, euristic)
+// Parsarea brief-ului fără model (PROTO_LLM=off sau modelul a eșuat): euristic, pe cuvinte și sinonime
 
-const KNOWN_BRANDS = ["Red Bull", "Monster", "Superbet", "Betano", "Nike", "Sephora", "Absolut", "Logitech", "Glovo", "Decathlon", "Razer", "Lidl", "Booking"];
+const KNOWN_BRANDS = ["Red Bull", "Monster", "Superbet", "Betano", "Nike", "Sephora", "Absolut", "Logitech", "Glovo", "Decathlon", "Razer", "Lidl", "Booking", "CeraVe", "La Roche-Posay"];
+
+/** Temele, cu sinonimele RO/EN după care le recunoaștem în brief (forma normalizată, fără diacritice). */
+const THEMES: [string, string[]][] = [
+  ["modă", ["fashion", "moda", "haine", "vestimentar", "streetwear", "outfit", "designer", "imbracaminte", "stil vestimentar"]],
+  ["frumusețe", ["beauty", "frumusete", "machiaj", "makeup", "cosmetic"]],
+  ["skincare", ["skincare", "ingrijire", "piele", "dermato"]],
+  ["gaming", ["gaming", "gamer", "jocuri video", "esports", "streaming"]],
+  ["tehnologie", ["tech", "tehnologie", "gadget", "periferice", "telefoane", "laptop"]],
+  ["muzică", ["muzica", "piesa", "artist", "concert"]],
+  ["dans", ["dans", "coregrafi"]],
+  ["sport", ["sport", "fotbal", "alergare"]],
+  ["fitness", ["fitness", "sala", "antrenament", "gym"]],
+  ["mâncare", ["food", "mancare", "gatit", "retete", "restaurant"]],
+  ["călătorii", ["travel", "calatori", "vacanta"]],
+  ["umor", ["umor", "comedie", "skit", "amuzant"]],
+  ["familie", ["familie", "parinti", "copii", "mamici"]],
+  ["educație", ["educati", "invatare", "scoala"]],
+  ["lifestyle", ["lifestyle", "viata de zi cu zi", "vlog"]],
+];
+
+/** Excluderile care sunt exact un semnal standard (BACKGROUND_FLAGS): cuvintele după care le recunoaștem și condiția scrisă. */
+const FLAG_TOPICS: [RegExp, string, string][] = [
+  [/alcool|bauturi alcoolice|bere\b/, "alcool", "alcool"],
+  [/pariuri|cazino|casino|jocuri de noroc/, "pariuri", "pariuri sau cazinouri"],
+  [/tutun|vape|tigar/, "tutun_vape", "tutun sau vape"],
+  [/droguri/, "droguri", "droguri"],
+  [/violen/, "violenta", "violență"],
+  [/continut sexual|sexual explicit/, "continut_sexual", "conținut sexual explicit"],
+  [/politic/, "continut_politic", "conținut politic"],
+  [/controvers|scandal/, "controversa", "controverse sau scandaluri"],
+  [/gesturi obscene/, "gest_obscen", "gesturi obscene"],
+];
+
+const CAP = /^\p{Lu}[\p{L}\p{N}'’&.-]*(?:\s+\p{Lu}[\p{L}\p{N}'’&.-]*)*/u;
+
+/** Mărcile scrise cu majusculă după „promovat/promovează/promovării” (ex. „promovat CeraVe sau La Roche-Posay”), întregi. */
+function promotedBrands(brief: string): string[] {
+  const out: string[] = [];
+  for (const m of brief.matchAll(/promov\p{L}*\s+([^.;:!?\n]{1,160})/giu)) {
+    const tail = m[1].split(/\s+(?:în|in)\s+ultim/i)[0];
+    for (const part of tail.split(/,|\s+(?:sau|și|si|ori|nici)\s+/i)) {
+      const b = CAP.exec(part.trim().replace(/^(?:pe|de|cu)\s+/i, ""))?.[0];
+      if (b) out.push(b.replace(/[.-]+$/, ""));
+    }
+  }
+  for (const k of KNOWN_BRANDS) if (norm(brief).includes(norm(k))) out.push(k);
+  const seen = new Set<string>();
+  return out.filter((b) => !seen.has(norm(b)) && seen.add(norm(b)));
+}
 
 function fakeParse(name: string, brief: string): ParsedBrief {
   const b = norm(brief);
@@ -528,33 +586,58 @@ function fakeParse(name: string, brief: string): ParsedBrief {
     : /(energizant|gaming|bere|festival)/.test(b)
       ? "mica"
       : "medie";
-  const themes = ["lifestyle", "sport", "gaming", "fashion", "beauty", "muzica", "familie", "educatie", "travel", "umor", "tech", "fitness"].filter((t) => b.includes(t));
-  const required: ParsedBrief["required"] = [{ criterion_id: "nisa_teme", desired: themes.join(", ") || "lifestyle", weight: 1 }];
+  const themes = THEMES.filter(([, syn]) => syn.some((w) => b.includes(w))).map(([t]) => t);
+  // „desired” păstrează și sinonimele găsite, ca potrivirea pe cuvinte (fără model) să le aibă la îndemână
+  const said = THEMES.flatMap(([, syn]) => syn.filter((w) => b.includes(w) && !/\s/.test(w)));
+  const required: ParsedBrief["required"] = [
+    { criterion_id: "nisa_teme", desired: [...new Set([...themes, ...said])].join(", ") || "lifestyle", weight: 1 },
+  ];
   const tone = ["energic", "umor", "cald", "calm"].filter((t) => b.includes(t));
   if (tone.length || b.includes("vulgar")) required.push({ criterion_id: "ton_limbaj", desired: [...tone, ...(b.includes("vulgar") ? ["fără limbaj vulgar"] : [])].join(", "), weight: 0.6 });
-  // excluderile rămân text liber (04): fiecare condiție se caută în clipuri; doar „autenticitate” folosește scorul calculat
-  const topics = [
-    ["alcool", "alcool"],
-    ["pariuri", "pariuri"],
-    ["violen", "violență"],
-    ["politic", "conținut politic"],
-    ["controvers", "controverse"],
-    ["fast-food", "fast-food"],
-    ["tutun", "tutun sau vape"],
-  ].filter(([k]) => b.includes(k));
-  const excluded: ParsedBrief["excluded"] = [];
-  if (topics.length) excluded.push({ criterion_id: null, condition: topics.map(([, l]) => l).join(" sau "), severity: sensitivity === "mare" ? 1 : 0.8, hard: false });
-  const brands = KNOWN_BRANDS.filter((x) => b.includes(norm(x)));
-  if (brands.length) excluded.push({ criterion_id: null, condition: `promovează ${brands.join(" sau ")} în ultimele 90 de zile`, severity: 1, hard: true });
-  if (/(engagement (suspect|cumparat|fals)|engagementul real|followeri falsi|boti)/.test(b))
-    excluded.push({ criterion_id: "autenticitate", condition: "anomalii de engagement", severity: 0.6, hard: false });
+  if (/(engagement ridicat|engagement mare|engagement bun|performant|vizualizari mari|multe vizualizari)/.test(b))
+    required.push({ criterion_id: "performanta", desired: /engagement/.test(b) ? "engagement ridicat" : "vizualizări mari", weight: 0.7 });
+  if (/(comunitate autentica|audienta autentica|engagement real|engagement autentic|urmaritori reali)/.test(b))
+    required.push({ criterion_id: "autenticitate", desired: "comunitate autentică, fără anomalii de engagement", weight: 0.4 });
+  if (/(rutin|recenzi|review|tutorial|haul)/.test(b)) required.push({ criterion_id: "format_stil", desired: ["rutine", "recenzii", "tutoriale", "haul"].filter((w) => b.includes(norm(w).slice(0, 5))).join(", ") || "recenzii", weight: 0.6 });
+
+  // excluderile: câte una pe semnal standard (flag_key), una pentru mărcile numite (brands), plus „autenticitate”
+  const sev = sensitivity === "mare" ? 1 : 0.8;
+  const excluded: ParsedBrief["excluded"] = FLAG_TOPICS.filter(([re]) => re.test(b)).map(([, key, condition]) => ({
+    criterion_id: null,
+    condition,
+    severity: sev,
+    hard: false,
+    flag_key: key,
+    brands: [],
+  }));
+  if (b.includes("fast-food") || b.includes("fast food")) excluded.push({ criterion_id: null, condition: "fast-food", severity: sev, hard: false, flag_key: null, brands: [] });
+  const brands = promotedBrands(brief);
+  if (brands.length) {
+    const days = /ultimele\s+(\d+)\s*(?:de\s*)?zile/.exec(b)?.[1] ?? "90";
+    excluded.push({ criterion_id: null, condition: `promovează ${brands.join(" sau ")} în ultimele ${days} de zile`, severity: 1, hard: true, flag_key: null, brands });
+  }
+  if (/(engagement (suspect|cumparat|fals)|followeri falsi|urmaritori falsi|boti)/.test(b))
+    excluded.push({ criterion_id: "autenticitate", condition: "anomalii de engagement", severity: 0.6, hard: false, flag_key: null, brands: [] });
+
   const age = /(\d{2})\s*[–-]\s*(\d{2})/.exec(brief);
+  const team = /(?:top|primii|primele|cei mai \p{L}+|cele mai \p{L}+)\s+(\d{1,2})\b/u.exec(b) ?? /\b(\d{1,2})\s+(?:de\s+)?(?:influenceri|creatori|conturi)/.exec(b);
+  // mărimile de cont, doar din propozițiile care vorbesc despre ele („micro-influenceri, audiențe medii și mari”)
+  const tiers = new Set<NonNullable<ParsedBrief["follower_tiers"]>[number]>();
+  for (const sent of b.split(/[.!?\n]/).filter((x) => /(nano|micro|macro|audient)/.test(x))) {
+    if (/nano/.test(sent)) tiers.add("nano");
+    if (/micro/.test(sent)) tiers.add("micro");
+    if (/\bmedi[ie]\b|\bmedii\b/.test(sent)) tiers.add("mediu");
+    if (/\bmari\b|\bmare\b|macro/.test(sent)) tiers.add("mare");
+  }
+  const gender = /(femei|feminin|fete\b|mamici)/.test(b) ? "feminin" : /(barbati|masculin|baieti)/.test(b) ? "masculin" : null;
   return {
     campaign_name: name,
     brand: null,
-    audience: { age_range: age ? `${age[1]}-${age[2]}` : null, countries: ["RO"], language: "ro" },
+    audience: { age_range: age ? `${age[1]}-${age[2]}` : null, countries: ["RO"], language: "ro", gender, interests: themes },
     required,
     excluded,
+    team_size: team ? Math.max(1, Math.min(50, Number(team[1]))) : null,
+    follower_tiers: [...tiers],
     sensitivity,
     lambda: LAMBDA_BY_SENSITIVITY[sensitivity],
   };
@@ -704,29 +787,36 @@ export const rootValue = {
     return criterion(c);
   },
   createCampaign: async ({ name, brief }: { name: string; brief: string }) => {
-    let parsed: ParsedBrief;
-    try {
-      parsed = await parseBrief(name, brief);
-    } catch (e) {
-      console.error(`[brief] parsarea cu modelul a eșuat, folosesc parsarea euristică: ${(e as Error).message}`);
-      parsed = fakeParse(name, brief);
-    }
-    const c: CampaignRow = { id: db.seq.campaign++, name, brief, parsed, lambda: parsed.lambda, active: true, created_at: nowIso() };
+    // până răspunde modelul, campania are parsarea euristică; pagina arată „în analiză” până la ready
+    const parsed = fakeParse(name, brief);
+    const c: CampaignRow = {
+      id: db.seq.campaign++,
+      name,
+      brief,
+      parsed,
+      lambda: parsed.lambda,
+      active: true,
+      created_at: nowIso(),
+      status: "analyzing",
+      progress: { stage: "brief", done: 0, total: 1 },
+      summary: null,
+    };
     db.campaigns.push(c);
-    scoreCampaign(c);
     saveState();
-    void verifyCampaign(c);
+    const job = analyzeCampaign(c, { parse: true });
+    // fără model totul e local și rapid: campania se întoarce gata
+    if (!LLM_ENABLED) await job;
     return campaign(c);
   },
-  updateCampaignParsed: ({ id, parsed }: { id: string; parsed: unknown }) => {
+  updateCampaignParsed: async ({ id, parsed }: { id: string; parsed: unknown }) => {
     const c = campaignOrThrow(id);
     const r = ParsedBrief.safeParse(parsed);
     if (!r.success) throw new Error(`ParsedBrief invalid: ${r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
     c.parsed = r.data;
     c.lambda = LAMBDA_BY_SENSITIVITY[r.data.sensitivity];
-    scoreCampaign(c);
-    saveState();
-    void verifyCampaign(c);
+    // corectura omului nu se mai trece prin model; fit-ul se reface doar unde cerințele s-au schimbat (fits.json)
+    const job = analyzeCampaign(c, { parse: false });
+    if (!LLM_ENABLED) await job;
     return campaign(c);
   },
   setCampaignActive: ({ id, active }: { id: string; active: boolean }) => {
@@ -737,7 +827,9 @@ export const rootValue = {
   },
   scoreCampaign: async ({ id }: { id: string }) => {
     const c = campaignOrThrow(id);
-    await verifyCampaign(c);
+    // „Recalculează”: refacem analiza fără parsare; tot ce nu s-a schimbat vine din cache (fits.json, verdicte, llm-cache)
+    const job = analyzeCampaign(c, { parse: false });
+    if (!LLM_ENABLED) await job;
     return scoresOf(c.id).map(scoreResult);
   },
   processVideo: async ({ id }: { id: string }) => {
@@ -856,16 +948,28 @@ function loadState() {
 }
 
 /**
- * Verifică cu modelul condițiile excluse ale unei campanii (în fundal, la creare), apoi recalculează scorurile
+ * Verifică cu modelul condițiile excluse ale unei campanii, apoi recalculează scorurile
  * și anunță schimbările pe subscription, ca site-ul să se reîmprospăteze.
  */
 const verifying = new Map<number, Promise<void>>();
-function verifyCampaign(c: CampaignRow): Promise<void> {
+function verifyCampaign(c: CampaignRow, onProgress?: (done: number, total: number) => void): Promise<void> {
   const running = verifying.get(c.id);
   if (running) return running;
   const p = (async () => {
     const before = new Map(scoresOf(c.id).map((s) => [s.influencer_id, s.score]));
-    await Promise.all(c.parsed.excluded.filter((ex) => !ex.criterion_id).map((ex) => verifyCondition(ex.condition)));
+    const conditions = c.parsed.excluded.filter((ex) => !ex.criterion_id);
+    // progresul: creatori verificați, însumați peste condiții (fiecare condiție raportează done/total pe creatori)
+    const parts = conditions.map(() => ({ done: 0, total: 0 }));
+    const report = () => onProgress?.(parts.reduce((a, x) => a + x.done, 0), parts.reduce((a, x) => a + x.total, 0));
+    report();
+    await Promise.all(
+      conditions.map((ex, i) =>
+        verifyCondition(ex.condition, { flagKey: ex.flag_key ?? null, brands: ex.brands ?? [] }, (done, total) => {
+          parts[i] = { done, total };
+          report();
+        }),
+      ),
+    );
     for (const s of scoreCampaign(c)) {
       const b = before.get(s.influencer_id);
       if (b !== undefined && Math.abs(b - s.score) >= 0.005) bus.publish(scoreChangeEvent({ campaignId: c.id, influencerId: s.influencer_id, before: b, after: s.score }));
@@ -875,7 +979,136 @@ function verifyCampaign(c: CampaignRow): Promise<void> {
   return p;
 }
 
+// ---------------------------------------------------------------------------
+// Analiza unei campanii în fundal: brief → fit → riscuri → scor → rezumat (status analyzing → ready / failed)
+
+/** Echipa cerută: argumentul din GraphQL, altfel mărimea din brief, altfel 4. */
+const teamSize = (c: CampaignRow, k?: number | null) => Math.max(1, Math.min(50, k ?? c.parsed.team_size ?? 4));
+
+const analyses = new Map<number, { job: Promise<void>; again: { parse: boolean } | null }>();
+
+/**
+ * Pornește analiza; dacă una rulează deja pentru campanie, o programează după ea (cu cererea cea mai largă),
+ * ca o corectură venită în timpul analizei să nu se piardă și două analize să nu scrie peste aceeași campanie.
+ */
+function analyzeCampaign(c: CampaignRow, opts: { parse: boolean }): Promise<void> {
+  const cur = analyses.get(c.id);
+  if (cur) {
+    cur.again = { parse: opts.parse || (cur.again?.parse ?? false) };
+    c.status = "analyzing";
+    return cur.job;
+  }
+  const entry: { job: Promise<void>; again: { parse: boolean } | null } = { job: Promise.resolve(), again: null };
+  entry.job = (async () => {
+    let next: { parse: boolean } | null = opts;
+    while (next) {
+      entry.again = null;
+      await runAnalysis(c, next);
+      next = entry.again;
+    }
+  })().finally(() => analyses.delete(c.id));
+  analyses.set(c.id, entry);
+  return entry.job;
+}
+
+async function runAnalysis(c: CampaignRow, opts: { parse: boolean }) {
+  const step = (stage: string, done = 0, total = 1) => {
+    c.progress = { stage, done, total };
+  };
+  c.status = "analyzing";
+  c.error = undefined;
+  try {
+    if (opts.parse) {
+      step("brief");
+      try {
+        // cu modelul oprit, parseBrief răspunde doar din cache; altfel rămâne parsarea euristică de la creare
+        c.parsed = await parseBrief(c.name, c.brief);
+      } catch (e) {
+        if (LLM_ENABLED) console.error(`[brief] parsarea cu modelul a eșuat, folosesc parsarea euristică: ${(e as Error).message}`);
+        c.parsed = fakeParse(c.name, c.brief);
+      }
+      c.lambda = c.parsed.lambda;
+      saveState();
+    }
+    step("fit", 0, 0);
+    await computeFits(c, (done, total) => step("fit", done, total));
+    step("riscuri", 0, 0);
+    await verifyCampaign(c, (done, total) => step("riscuri", done, total));
+    step("scor");
+    scoreCampaign(c);
+    step("rezumat");
+    c.summary = await summarize(c);
+    c.status = "ready";
+  } catch (e) {
+    console.error(`[campanie ${c.id}] analiza a eșuat: ${(e as Error).message}`);
+    c.status = "failed";
+    c.error = (e as Error).message.slice(0, 300);
+    // un clasament din ce există e mai util decât niciunul
+    try {
+      scoreCampaign(c);
+    } catch {}
+  } finally {
+    c.progress = null;
+    saveState();
+  }
+}
+
+const SUMMARY_SYSTEM = `Scrii rezumatul unei campanii de selecție a influencerilor TikTok din România, pentru omul de marketing care a scris brief-ul.
+Reguli:
+1. Între 4 și 6 propoziții scurte, în total cel mult 120 de cuvinte, în română, text simplu, fără liste, titluri sau markdown.
+2. Spui cine e cel mai potrivit și de ce (un fapt concret din fișă: teme, formate, colaborări, public), ce au în comun ceilalți din echipa propusă (numești cel mult 4 conturi în total) și ce riscuri sau semne de întrebare au rămas. Nu repeți toate cifrele: alegi una-două care contează.
+3. Folosești doar ce apare în datele primite (fișe, scoruri, motive, riscuri). Nu inventezi cifre, colaborări sau fapte; numele conturilor le scrii cu @.
+4. Riscurile marcate „de verificat” le spui ca de verificat, nu ca fapte. Nu scrii nimic despre persoană (religie, orientare, sănătate, etnie, convingeri politice).
+5. Dacă potrivirea e slabă la toți (scoruri sub 0.5), spui asta direct.`;
+
+const SUMMARY_SCHEMA = {
+  type: "object",
+  properties: { summary: { type: "string" } },
+  required: ["summary"],
+  additionalProperties: false,
+};
+
+/** Rezumatul scris de model din echipa propusă, scoruri, motive și riscuri; null fără model sau la eroare. */
+async function summarize(c: CampaignRow): Promise<string | null> {
+  if (!LLM_ENABLED) return c.summary ?? null;
+  const team = teamOf(c.id, teamSize(c));
+  const top = scoresOf(c.id).slice(0, Math.max(10, teamSize(c)));
+  if (!top.length) return null;
+  const inTeam = new Set(team?.members.map((m) => m.influencer_id));
+  const name = (id: string) => PSEUDO_CRITERIA[id] ?? criterionById(id)?.name ?? id;
+  const line = (s: ScoreRow, i: number) => {
+    const ex = s.explanation;
+    const reasons = ex.fit_breakdown.map((f) => `${name(f.criterion_id)} ${f.match.toFixed(2)}${f.reason ? `: ${f.reason}` : ""}`).join("; ");
+    const risk = ex.own_risk ? `risc ${s.risk.toFixed(2)} „${ex.own_risk.condition}” în ${ex.own_risk.video_ids.length} clipuri` : "fără risc găsit";
+    const unverified = s.unverified.length ? `; de verificat: ${s.unverified.map(name).join(", ")}` : "";
+    return `${i + 1}. @${handle(s.influencer_id)}${inTeam.has(s.influencer_id) ? " (în echipă)" : ""}: scor ${s.score.toFixed(2)}, potrivire ${s.fit.toFixed(2)}, ${risk}, penalizare legături ${s.penalty.toFixed(2)}. Motive: ${reasons}${unverified}. ${ex.text}`;
+  };
+  const cards = (team?.members ?? top.slice(0, 4)).map((m) => creatorCard(m.influencer_id)).join("\n\n");
+  const prompt = [
+    `CAMPANIA: ${c.name}`,
+    `BRIEF\n${c.brief}`,
+    `CE AM ÎNȚELES\n${JSON.stringify({ required: c.parsed.required, excluded: c.parsed.excluded.map((x) => x.condition), audience: c.parsed.audience, team_size: c.parsed.team_size, follower_tiers: c.parsed.follower_tiers })}`,
+    `CLASAMENT (primii ${top.length} din ${scoresOf(c.id).length})\n${top.map(line).join("\n")}`,
+    `FIȘELE ECHIPEI PROPUSE\n${cards}`,
+  ].join("\n\n");
+  try {
+    const r = await ask("summary", SUMMARY_SYSTEM, prompt, SUMMARY_SCHEMA, (x) => {
+      const t = (x as { summary?: unknown }).summary;
+      if (typeof t !== "string" || t.trim().length < 40) throw new Error("rezumat gol");
+      return t.trim();
+    });
+    return r;
+  } catch (e) {
+    console.error(`[campanie ${c.id}] rezumatul a eșuat: ${(e as Error).message}`);
+    return null;
+  }
+}
+
 loadState();
-for (const c of db.campaigns) scoreCampaign(c);
+for (const c of db.campaigns) {
+  scoreCampaign(c);
+  // o analiză întreruptă de o repornire se reia (ce era gata vine din cache)
+  if (c.status === "analyzing") void analyzeCampaign(c, { parse: true });
+}
 
 export { verifyCampaign, verifyCandidates };

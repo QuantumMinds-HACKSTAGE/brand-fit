@@ -103,6 +103,14 @@ export interface CampaignRow {
   excluded_influencers?: number[];
   /** Lista aleasă de un om: dacă există, doar acești influenceri se scorează pentru campanie. */
   included_influencers?: number[];
+  /** Analiza în fundal după creare (parsare → fit → riscuri → scor → rezumat); lipsă în state.json vechi = "ready". */
+  status?: "analyzing" | "ready" | "failed";
+  /** Etapa curentă a analizei: „brief”, „fit” (done/total creatori), „riscuri”, „scor”, „rezumat”; null când e gata. */
+  progress?: { stage: string; done: number; total: number } | null;
+  /** Rezumatul campaniei scris de model (echipa propusă, scoruri, riscuri); null fără model sau încă necalculat. */
+  summary?: string | null;
+  /** Motivul eșecului analizei, când status = "failed". */
+  error?: string;
 }
 
 export interface ScoreRow {
@@ -114,7 +122,8 @@ export interface ScoreRow {
   score: number;
   unverified: string[];
   explanation: {
-    fit_breakdown: { criterion_id: string; match: number; weight: number; video_ids: string[] }[];
+    /** reason: de ce are criteriul potrivirea asta (din fit.ts sau, fără model, din dosar); lipsă în scorurile vechi. */
+    fit_breakdown: { criterion_id: string; match: number; weight: number; video_ids: string[]; reason?: string }[];
     own_risk: { criterion_id: string | null; condition: string; severity: number; confidence: number; video_ids: string[] } | null;
     penalties: {
       neighbor_id: number;

@@ -2,7 +2,7 @@
 
 // Brief-ul unei campanii pe înțeles: textul, ce se caută și ce se exclude, cu oamenii la care s-a găsit fiecare condiție.
 
-import { ParsedBrief } from "@brand-fit/shared";
+import { type FollowerTier, ParsedBrief } from "@brand-fit/shared";
 import Link from "next/link";
 import { CreatorPhoto } from "@/components/home/CreatorPhoto";
 import { count } from "@/components/home/signals";
@@ -11,6 +11,16 @@ import { Avatar } from "../visual";
 import type { CriterionOption } from "./ParsedBriefEditor";
 import type { RankingRow } from "./Ranking";
 import { explain } from "./risk";
+
+const TIER_LABEL: Record<FollowerTier, string> = { nano: "nano (sub 10 mii)", micro: "micro (10–100 mii)", mediu: "medii (100–500 mii)", mare: "mari (peste 500 mii)" };
+
+/** Publicul țintă într-o frază: „18–30 ani, femei, interesați de skincare, frumusețe”. */
+function audienceText(p: ParsedBrief) {
+  const a = p.audience;
+  if (!a) return "";
+  const gender = a.gender === "feminin" ? "femei" : a.gender === "masculin" ? "bărbați" : null;
+  return [a.age_range ? `${a.age_range.replace("-", "–")} ani` : null, gender, a.interests?.length ? `interesați de ${a.interests.join(", ")}` : null].filter(Boolean).join(", ");
+}
 
 const severityLabel = (x: number) => (x >= 0.75 ? "Scade mult scorul" : x >= 0.45 ? "Scade scorul" : "Scade puțin scorul");
 
@@ -35,10 +45,22 @@ export function BriefSummary({ brief, parsed, criteria, scores, onEdit }: { brie
                   <dd className="text-ink">{r.desired || "orice"}</dd>
                 </div>
               ))}
-              {p.data.audience?.age_range && (
+              {audienceText(p.data) && (
                 <div>
                   <dt className="text-muted">Publicul campaniei</dt>
-                  <dd className="text-ink">{p.data.audience.age_range.replace("-", "–")} ani</dd>
+                  <dd className="text-ink">{audienceText(p.data)}</dd>
+                </div>
+              )}
+              {!!p.data.follower_tiers?.length && (
+                <div>
+                  <dt className="text-muted">Mărimea conturilor</dt>
+                  <dd className="text-ink">{p.data.follower_tiers.map((t) => TIER_LABEL[t]).join(", ")}</dd>
+                </div>
+              )}
+              {p.data.team_size != null && (
+                <div>
+                  <dt className="text-muted">Câți creatori</dt>
+                  <dd className="text-ink">{p.data.team_size}</dd>
                 </div>
               )}
               {!p.data.required.length && <p className="text-muted">Nimic anume. Toți pornesc de la aceeași potrivire.</p>}

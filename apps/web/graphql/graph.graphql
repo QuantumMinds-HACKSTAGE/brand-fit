@@ -19,7 +19,7 @@ query CampaignPanel($id: ID!) {
 }
 
 # Echipa propusă, evidențiată în graf
-query CampaignTeam($id: ID!, $k: Int!) {
+query CampaignTeam($id: ID!, $k: Int) {
   campaign(id: $id) {
     id
     team(k: $k) {

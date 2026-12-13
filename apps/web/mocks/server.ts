@@ -241,9 +241,14 @@ const campaign = (c: CampaignRow) => ({
   lambda: c.lambda,
   active: c.active,
   createdAt: c.created_at,
+  // în mock-uri analiza e sincronă: campania e gata imediat, fără rezumat scris de model
+  status: "READY",
+  progress: null,
+  summary: null,
+  error: null,
   scores: ({ limit }: { limit: number }) => scoresOf(c.id).slice(0, limit).map(scoreResult),
-  team: ({ k }: { k: number }) => {
-    const t = teamOf(c.id, k);
+  team: ({ k }: { k?: number | null }) => {
+    const t = teamOf(c.id, k ?? 4);
     return t && { members: t.members.map(scoreResult), internalEdges: t.internal.map((e) => graphEdge(e, c.id)), objective: t.objective };
   },
 });

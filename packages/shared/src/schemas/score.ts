@@ -9,6 +9,8 @@ export const FitBreakdownItem = z.object({
   match: z.number(),
   weight: z.number(),
   video_ids: z.array(z.string()).default([]),
+  /** De ce potrivirea are valoarea asta (motivul modelului sau al calculului); lipsește în scorurile vechi. */
+  reason: z.string().nullish(),
 });
 
 export const OwnRisk = z.object({

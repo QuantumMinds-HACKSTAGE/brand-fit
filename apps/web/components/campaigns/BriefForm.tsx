@@ -15,7 +15,10 @@ const EXAMPLE = {
 // 16px pe telefon: sub atât, Safari mărește pagina la focus
 const field = "w-full rounded-xl bg-wash px-4 text-base text-ink placeholder:text-muted md:text-sm";
 
-/** Brief nou: textul liber e împărțit de model în cerințe și excluderi (createCampaign), apoi omul îl poate corecta. */
+/**
+ * Brief nou: textul liber e împărțit de model în cerințe și excluderi (createCampaign), apoi omul îl poate corecta.
+ * Serverul răspunde imediat și analizează în fundal; pagina campaniei arată progresul.
+ */
 export function BriefForm() {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -64,7 +67,7 @@ export function BriefForm() {
           Pune un exemplu
         </button>
         <Button type="submit" loading={state.fetching} disabled={!name.trim() || !brief.trim()} className="h-12 md:h-11 md:px-6">
-          {state.fetching ? "Citesc brief-ul…" : "Creează campania"}
+          {state.fetching ? "Se creează…" : "Creează campania"}
         </Button>
       </div>
     </form>

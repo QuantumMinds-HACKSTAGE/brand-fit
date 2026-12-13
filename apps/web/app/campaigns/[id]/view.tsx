@@ -4,7 +4,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "urql";
 import { CampaignDetailDocument, ScoreCampaignDocument, SetCampaignActiveDocument, UpdateCampaignParsedDocument } from "@/gql/graphql";
 import { useRefetchOnActivity } from "@/components/activity/ActivityContext";
@@ -13,18 +13,29 @@ import { CampaignHeader } from "@/components/campaigns/CampaignHeader";
 import { Modal } from "@/components/campaigns/Modal";
 import { ParsedBriefEditor } from "@/components/campaigns/ParsedBriefEditor";
 import { Ranking } from "@/components/campaigns/Ranking";
-import { CANDIDATE_MIN, TEAM_SIZE, isExcluded } from "@/components/campaigns/risk";
+import { CANDIDATE_MIN, isExcluded } from "@/components/campaigns/risk";
 import { CreatorPhoto } from "@/components/home/CreatorPhoto";
 import { count } from "@/components/home/signals";
-import { Button, ErrorBox, LiveScore } from "@/components/ui";
+import { Button, ErrorBox, LiveScore, Spinner } from "@/components/ui";
 import { fmtDate, fmtScore } from "@/lib/format";
 
 const FRAME = "mx-auto max-w-[1440px] px-4 pt-4 pb-12 md:px-6 md:pt-6";
 
+/** Cât de des întrebăm serverul cât a avansat analiza. */
+const POLL_MS = 2500;
+
 export default function CampaignPage() {
   const { id } = useParams<{ id: string }>();
-  const [{ data, fetching, error }, refetch] = useQuery({ query: CampaignDetailDocument, variables: { id, k: TEAM_SIZE } });
+  // fără k: echipa are mărimea cerută în brief („top 10”), altfel 4
+  const [{ data, fetching, error }, refetch] = useQuery({ query: CampaignDetailDocument, variables: { id } });
   useRefetchOnActivity(refetch);
+  const analyzing = data?.campaign?.status === "ANALYZING";
+  // cât timp analiza rulează în fundal, pagina se reîmprospătează singură până la „ready”
+  useEffect(() => {
+    if (!analyzing) return;
+    const t = setInterval(() => refetch({ requestPolicy: "network-only" }), POLL_MS);
+    return () => clearInterval(t);
+  }, [analyzing, refetch]);
   const [saving, save] = useMutation(UpdateCampaignParsedDocument);
   const [scoring, score] = useMutation(ScoreCampaignDocument);
   const [toggling, setActive] = useMutation(SetCampaignActiveDocument);
@@ -50,10 +61,14 @@ export default function CampaignPage() {
         name={c.name}
         active={c.active}
         tab="detalii"
-        meta={`Creată pe ${fmtDate(c.createdAt)}. ${count(c.scores.length, "cont comparat", "conturi comparate")}: ${candidates} cu scor bun, ${excluded} ${excluded === 1 ? "exclus" : "excluse"} de brief.`}
+        meta={
+          analyzing
+            ? `Creată pe ${fmtDate(c.createdAt)}. În analiză.`
+            : `Creată pe ${fmtDate(c.createdAt)}. ${count(c.scores.length, "cont comparat", "conturi comparate")}: ${candidates} cu scor bun, ${excluded} ${excluded === 1 ? "exclus" : "excluse"} de brief.`
+        }
         actions={
           <>
-            <Button loading={scoring.fetching} onClick={rescore} title="Reface scorurile după ultimele corecturi și clipuri" className="h-11 md:h-10">
+            <Button loading={scoring.fetching || analyzing} disabled={analyzing} onClick={rescore} title="Reface scorurile după ultimele corecturi și clipuri" className="h-11 md:h-10">
               Recalculează
             </Button>
             <Button
@@ -74,8 +89,21 @@ export default function CampaignPage() {
 
       <div className="mt-6 grid gap-x-12 gap-y-12 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-10">
-          <Team campaignId={c.id} team={c.team} />
-          <section>
+          {analyzing ? (
+            <Analyzing progress={c.progress} />
+          ) : (
+            <>
+              {c.status === "FAILED" && (
+                <p role="alert" className="rounded-xl bg-wash px-4 py-3 text-sm text-ink">
+                  <span className="font-medium text-flag">Analiza nu s-a terminat.</span> Clasamentul de mai jos e calculat din ce exista deja. Apasă „Recalculează” ca s-o reiei.
+                  {c.error && <span className="mt-1 block text-muted">{c.error}</span>}
+                </p>
+              )}
+              {c.summary && <Summary text={c.summary} />}
+              <Team campaignId={c.id} team={c.team} />
+            </>
+          )}
+          <section hidden={analyzing}>
             <h2 className="text-lg font-semibold text-ink">Clasament</h2>
             <p className="mb-4 text-sm text-muted">
               Scorul pornește de la potrivirea cu brief-ul și scade dacă apare ceva exclus, în clipurile lui sau la conturile cu care apare des. Apasă pe un rând ca să vezi de ce.
@@ -97,7 +125,8 @@ export default function CampaignPage() {
             const r = await save({ id: c.id, parsed });
             if (r.error) return;
             setEditing(false);
-            await rescore();
+            // corectura pornește singură analiza (fit doar pentru ce s-a schimbat, riscuri, scor, rezumat)
+            await reload();
           }}
         />
         <div className="mt-3 empty:hidden">
@@ -126,7 +155,7 @@ function Team({ campaignId, team }: { campaignId: string; team: TeamData }) {
           Vezi în graf
         </Link>
       </div>
-      <ul className="grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-4 md:gap-x-5">
+      <ul className={`grid grid-cols-2 gap-x-3 gap-y-5 md:gap-x-5 ${team.members.length > 4 ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
         {team.members.map((m) => (
           <li key={m.influencer.id} className="min-w-0">
             <Link href={`/influencer/${m.influencer.id}?campaign=${campaignId}`} className="group block">
@@ -140,6 +169,66 @@ function Team({ campaignId, team }: { campaignId: string; team: TeamData }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Etapele analizei, în ordinea din server.ts (runAnalysis). */
+const STAGES: { key: string; label: string }[] = [
+  { key: "brief", label: "Citesc brief-ul" },
+  { key: "fit", label: "Compar fiecare creator cu brief-ul" },
+  { key: "riscuri", label: "Caut în clipuri ce exclude brief-ul" },
+  { key: "scor", label: "Calculez scorurile și echipa" },
+  { key: "rezumat", label: "Scriu rezumatul" },
+];
+
+function Analyzing({ progress }: { progress?: { stage: string; done: number; total: number } | null }) {
+  const at = Math.max(0, STAGES.findIndex((s) => s.key === progress?.stage));
+  return (
+    <section aria-live="polite" className="rounded-xl bg-wash px-5 py-5 md:px-6">
+      <h2 className="flex items-center gap-2.5 text-lg font-semibold text-ink">
+        <Spinner className="h-4 w-4" /> Campania e în analiză
+      </h2>
+      <p className="mt-1 text-sm text-muted">Durează câteva minute. Pagina se actualizează singură; poți pleca și reveni.</p>
+      <ol className="mt-4 space-y-2.5 text-sm">
+        {STAGES.map((s, i) => {
+          const state = i < at ? "done" : i === at ? "now" : "next";
+          const counted = state === "now" && progress && progress.total > 1;
+          return (
+            <li key={s.key} className={state === "next" ? "text-muted" : "text-ink"}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className={state === "now" ? "font-medium" : ""}>
+                  <span aria-hidden className="mr-2 inline-block w-4 text-center">
+                    {state === "done" ? "✓" : state === "now" ? "•" : ""}
+                  </span>
+                  {s.label}
+                </span>
+                {counted && (
+                  <span className="text-muted tabular-nums">
+                    {progress.done} din {progress.total}
+                  </span>
+                )}
+              </div>
+              {counted && (
+                <div className="mt-1.5 ml-6 h-1.5 rounded-sm bg-line" aria-hidden>
+                  <div className="h-full rounded-sm bg-cobalt transition-[width] duration-500" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** Rezumatul scris de model: echipa, de ce, ce rămâne de verificat. */
+function Summary({ text }: { text: string }) {
+  return (
+    <section>
+      <h2 className="text-lg font-semibold text-ink">Pe scurt</h2>
+      <p className="mt-2 max-w-3xl text-base leading-relaxed whitespace-pre-line text-ink">{text}</p>
+      <p className="mt-1.5 text-xs text-muted">Scris automat din fișele creatorilor și din scoruri. Verifică clipurile înainte de o decizie.</p>
     </section>
   );
 }

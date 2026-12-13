@@ -77,7 +77,7 @@ function Faces({ people }: { people?: { handle: string; displayName?: string | n
 
 function CampaignItem({ c }: { c: CampaignsQuery["campaigns"][number] }) {
   // aceeași interogare ca pe pagina campaniei, deci pagina se deschide apoi din cache
-  const [{ data }] = useQuery({ query: CampaignDetailDocument, variables: { id: c.id, k: TEAM_SIZE } });
+  const [{ data }] = useQuery({ query: CampaignDetailDocument, variables: { id: c.id } });
   const d = data?.campaign;
   const excluded = d?.scores.filter(isExcluded).length ?? 0;
   return (
@@ -89,7 +89,7 @@ function CampaignItem({ c }: { c: CampaignsQuery["campaigns"][number] }) {
           <span className="mt-1 line-clamp-2 block text-sm text-muted">{c.brief}</span>
           <span className="mt-2 block text-sm text-ink">
             {!c.active && <span className="text-check">Inactivă. </span>}
-            {d ? (d.scores.length ? `${count(d.scores.length, "cont comparat", "conturi comparate")}${excluded ? `, ${excluded} ${excluded === 1 ? "exclus" : "excluse"} de brief` : ""}` : "Fără scoruri încă") : "Se calculează"}
+            {c.status === "ANALYZING" ? "În analiză: citesc brief-ul și compar creatorii…" : c.status === "FAILED" ? <span className="text-flag">Analiza nu s-a terminat. Deschide campania ca s-o reiei.</span> : d ? (d.scores.length ? `${count(d.scores.length, "cont comparat", "conturi comparate")}${excluded ? `, ${excluded} ${excluded === 1 ? "exclus" : "excluse"} de brief` : ""}` : "Fără scoruri încă") : "Se calculează"}
           </span>
         </span>
       </Link>

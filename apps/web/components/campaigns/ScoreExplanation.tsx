@@ -80,9 +80,10 @@ export function ScoreExplanation({
                     </span>
                     <span className="tabular-nums">{fmtScore(f.match)}</span>
                   </div>
-                  {unknown ? (
-                    <p className="text-check">De verificat: clipurile nu spun nimic despre asta. Până atunci contează ca 0.50.</p>
-                  ) : (
+                  {/* motivul spune deja cazul: din model, din metrici, estimat din cuvinte sau fără informații */}
+                  {f.reason && <p className={`mt-0.5 ${unknown ? "text-check" : "text-muted"}`}>{unknown ? `De confirmat. ${f.reason}` : f.reason}</p>}
+                  {unknown && !f.reason && <p className="text-check">De confirmat: clipurile nu spun destul despre asta. Contează ca {fmtScore(f.match)}.</p>}
+                  {f.video_ids.length > 0 && (
                     <div className="mt-1.5">
                       <ClipThumbs ids={f.video_ids} />
                     </div>
