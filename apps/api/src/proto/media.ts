@@ -207,7 +207,9 @@ export async function serveMedia(url: URL, rangeHeader: string | undefined, res:
     const [, , kind, id = "", sub = ""] = url.pathname.split("/").map(decodeURIComponent);
     if (kind === "avatar") {
       const i = db.influencers.find((x) => x.handle === id);
-      return jpeg(i ? await image(`avatars/${i.platform}/${i.handle}.jpg`) : null);
+      if (i) return jpeg(await image(`avatars/${i.platform}/${i.handle}.jpg`));
+      // conturi neurmărite care apar în graf: poza există doar dacă a fost descărcată (tools/media); numele e verificat strict
+      return jpeg(/^[a-z0-9_][a-z0-9_.]{0,39}$/i.test(id) && !id.includes("..") ? await image(`avatars/tiktok/${id}.jpg`) : null);
     }
     const v = videoById(id);
     const i = v && influencerById(v.influencer_id);
