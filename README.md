@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://brandfit.algoritmus.ro"><img alt="Live demo" src="https://img.shields.io/badge/Live%20demo-brandfit.algoritmus.ro-2F5BFF?style=for-the-badge"></a>
-  <a href="docs/media/brand-fit.mp4"><img alt="Video" src="https://img.shields.io/badge/Video-60%20s-8B4DFF?style=for-the-badge"></a>
+  <a href="brand-fit.mp4"><img alt="Video" src="https://img.shields.io/badge/Video-60%20s-8B4DFF?style=for-the-badge"></a>
   <img alt="HACKSTAGE 2026" src="https://img.shields.io/badge/HACKSTAGE-Bucharest%202026-14213D?style=for-the-badge">
 </p>
 
@@ -125,7 +125,7 @@ Links come only from real mentions and appearances together, never from a shared
 ### 12. Press tone
 Tone of Romanian press coverage, from 1 to 10 (5.5 = neutral), only from stories where the creator is the subject and only from 3 stories up. It is the tone of the words, not a verdict, and every article links to its source.
 
-<img src=" /14-press.png" alt="Press tone" width="100%">
+<img src="/14-press.png" alt="Press tone" width="100%">
 
 ### 13. Monitoring and alerts
 All accounts are re-checked automatically once a week and on demand; numbers refresh hourly. New findings arrive live in the Activity panel (the bell), each with the clip that triggered it.
