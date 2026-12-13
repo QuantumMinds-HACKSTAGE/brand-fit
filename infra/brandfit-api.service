@@ -7,8 +7,10 @@ After=network.target
 User=www-data
 WorkingDirectory=/srv/brandfit/site/current/api
 Environment=PORT=4010 PROTO_HOST=127.0.0.1 PROTO_DATA=/srv/brandfit/site/data PROTO_PUBLIC=1 NODE_ENV=production
-# Modelul rulează cu abonamentul personal al celui logat pe server: vizitatorii anonimi nu îl pornesc.
-Environment=PROTO_LLM=off
+# Modelul (Opus) rulează cu contul Claude logat în CLAUDE_CONFIG_DIR (`sudo -u www-data CLAUDE_CONFIG_DIR=... claude`, apoi /login).
+# PROTO_LLM=campaign: brief, fit și rezumat cu modelul, fără căutări în clipuri (clipurile sunt deja procesate): o campanie
+# e gata în sub un minut. Cel mult PROTO_BRIEF_PER_HOUR brief-uri pe oră merg la model (site public).
+Environment=PROTO_LLM=campaign PROTO_EFFORT=low PROTO_LLM_PARALLEL=8 CLAUDE_CONFIG_DIR=/srv/brandfit/site/claude
 ExecStart=/usr/bin/node apps/api/src/proto/http.mjs
 Restart=always
 RestartSec=2
@@ -17,8 +19,9 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 InaccessiblePaths=/srv/brandfit/secrets
-ReadWritePaths=/srv/brandfit/site/data
-MemoryMax=3G
+ReadWritePaths=/srv/brandfit/site/data /srv/brandfit/site/claude
+# fiecare apel la model e un proces `claude` separat, până la 8 în paralel
+MemoryMax=8G
 CPUQuota=500%
 
 [Install]

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { backgroundOf } from "./clipSearch";
 import type { CampaignRow } from "./data";
-import { LLM_ENABLED, ask } from "./llm";
+import { ask, modelFor } from "./llm";
 import { DATA_DIR } from "./paths";
 import { criterionById, db, entryOf, influencerById, nowIso, processedCount, videoById, videosOf } from "./store";
 
@@ -19,9 +19,10 @@ export interface CreatorFit {
 }
 
 /** Crește la orice schimbare a promptului sau a schemei: rezultatele vechi nu se mai refolosesc. */
-const PROMPT_VERSION = 1;
+const PROMPT_VERSION = 2;
 const FILE = join(DATA_DIR, "fits.json");
-const BATCH = 5;
+// loturi mici, în paralel: timpul unei campanii e dat de cât text scrie modelul într-un apel
+const BATCH = 3;
 const CARD_MAX = 3500;
 
 // ---------------------------------------------------------------------------
@@ -270,10 +271,10 @@ export function fitOf(campaignId: number, influencerId: number): CreatorFit | nu
 
 const SYSTEM = `Evaluezi cât de potriviți sunt creatori TikTok din România pentru o campanie de brand. Primești criteriile cerute de brand, eventual publicul țintă, și fișele creatorilor: dosarul construit din clipurile lor, metrici, semnale găsite, descrierile clipurilor recente și comentarii ale publicului.
 Reguli:
-1. Pentru fiecare creator și fiecare criteriu cerut dai "match" între 0 și 1 și "reason": o singură propoziție în română, cu fapte concrete din fișă (teme cu numărul de clipuri, hashtag-uri, branduri, formate, citate scurte). Nu inventezi nimic ce nu e în fișă.
+1. Pentru fiecare creator și fiecare criteriu cerut dai "match" între 0 și 1 și "reason": o singură propoziție scurtă în română (cel mult 15 cuvinte), cu fapte concrete din fișă (teme cu numărul de clipuri, hashtag-uri, branduri, formate, citate scurte). Nu inventezi nimic ce nu e în fișă.
 2. Calibrare: 0.9 sau mai mult doar dacă nișa principală a creatorului (majoritatea clipurilor) e exact cea cerută; 0.5–0.7 dacă cerința e o nișă secundară, prezentă în câteva clipuri; 0.3–0.4 dacă apare doar tangențial; 0.2 sau mai puțin dacă nu se potrivește. Dacă fișa nu are informații pentru criteriu, 0.3 și spui asta în motiv. Folosește toată scala; nu da tuturor aceeași valoare.
 3. Judeci după sens, nu după cuvinte, și în română, și în engleză: „fashion” = „modă”, „outfit”, „haul”, „streetwear”; „beauty” = „frumusețe”, „makeup”, „skincare” = „îngrijirea pielii”, „rutină de seară” etc.
-4. "video_ids": doar id-uri de clipuri care apar între parantezele drepte din fișa ACELUI creator și susțin motivul; altfel listă goală.
+4. "video_ids": cel mult 2, doar id-uri de clipuri care apar între parantezele drepte din fișa ACELUI creator și susțin motivul; altfel listă goală.
 5. Publicul ("audience", doar dacă se cere): estimezi publicul APARENT din comentarii și din conținut (cum scriu cei care comentează, ce întreabă, la ce se raportează: școală, facultate, job, copii; ce interese arată), nu din persoana creatorului. Compari cu publicul țintă al brandului. "reason" e o propoziție care spune că e o estimare din comentarii și conținut. "evidence" = un citat scurt, copiat exact dintr-un comentariu din fișă, care susține estimarea; "" dacă nu există. Fără semnale clare: match 0.4.
 6. Nu deduci și nu scrii nimic despre vârsta, orientarea sexuală, etnia, religia sau sănătatea creatorului. Despre public vorbești doar ca estimare, fără a eticheta persoane.
 7. Semnalele de risc (alcool, pariuri, controverse) se evaluează separat de brand; nu le scazi din match decât dacă un criteriu cerut le privește direct (de ex. un ton potrivit pentru familie).
@@ -385,8 +386,8 @@ const running = new Map<string, Promise<void>>();
  * există), în loturi de câte 5 fișe, în paralel cât permite llm.ts. Creatorii deja calculați din aceeași fișă se
  * sar. Cu modelul oprit nu face nimic: fitOf citește ce s-a calculat înainte.
  */
-export async function computeFits(c: CampaignRow, onProgress?: (done: number, total: number) => void): Promise<void> {
-  if (!LLM_ENABLED) return;
+export async function computeFits(c: CampaignRow, onProgress?: (done: number, total: number) => void, only?: number[] | null): Promise<void> {
+  if (!modelFor("fit")) return;
   const key = keyOf(c);
   if (!key) {
     onProgress?.(0, 0);
@@ -397,7 +398,9 @@ export async function computeFits(c: CampaignRow, onProgress?: (done: number, to
   const p = (async () => {
     const excluded = new Set(c.excluded_influencers ?? []);
     const included = c.included_influencers?.length ? new Set(c.included_influencers) : null;
-    const creators = db.influencers.filter((i) => i.is_analyzed && !excluded.has(i.id) && (!included || included.has(i.id)));
+    // `only` = candidații aleși de cod după nișă (nicheCandidates): ceilalți nu au nimic pe temă și nu merită un apel
+    const pick = only ? new Set(only) : null;
+    const creators = db.influencers.filter((i) => i.is_analyzed && !excluded.has(i.id) && (!included || included.has(i.id)) && (!pick || pick.has(i.id)));
     const audience = audienceOf(c);
     const stored = (fits[key] ??= {});
     const todo = creators

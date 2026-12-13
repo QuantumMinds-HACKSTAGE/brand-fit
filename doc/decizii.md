@@ -4,6 +4,7 @@ O linie per decizie. Cea mai nouă sus. Înainte să redeschideți o discuție, 
 
 | Data | Decizie | Motiv | Cine |
 | --- | --- | --- | --- |
+| 2026-12-13 | Site-ul public rulează cu `PROTO_LLM=campaign`: Opus (efort low) citește brief-ul, evaluează cei cel mult 20 de candidați aleși de cod după nișă (loturi de 3, 8 în paralel) și scrie rezumatul; riscul vine din verdictele și detecțiile salvate, fără căutări noi în clipuri. Contul Claude e logat pe computebox în `/srv/brandfit/site/claude` | O campanie completă cu modelul dura ~9 minute (~150 de apeluri); acum ~9 apeluri și 30–50 s | Luca |
 | 2026-12-13 | Creatorii cu potrivirea pe nișă sub 0.45 nu intră în clasamentul campaniei (nișa nu apare nici ca temă secundară; fără dosar = 0.3); o listă aleasă de un om rămâne întreagă | Clasamentul arăta creatori fără nimic pe temă, cu scoruri „neutre” | Luca |
 | 2026-12-13 | În fit, nișa cântărește cel puțin cât toate celelalte criterii cerute la un loc; riscul format doar din potriviri „ambiguu” nu penalizează vecinii din graf | Un brief cu șase criterii punea primul un creator fără niciun clip pe temă, iar cuvinte neconfirmate la un vecin scădeau scorul unui creator potrivit cu până la 76% | Luca |
 | 2026-12-13 | În riscul din excluderi, potrivirile „ambiguu” (cuvânt găsit, fără verdict) dau cel mult încrederea uneia singure (0.3); doar dovezile verificate se adună | Cu modelul oprit, zeci de cuvinte neconfirmate („bere” la un creator de mâncare) ajungeau la încredere 0.8 și scoteau creatorii potriviți din clasament | Luca |

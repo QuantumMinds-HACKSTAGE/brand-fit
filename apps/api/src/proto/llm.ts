@@ -17,10 +17,20 @@ const TIMEOUT_MS = 180_000;
 
 const LLM_MODE = process.env.PROTO_LLM ?? "on";
 /**
- * Fără model (PROTO_LLM=off): căutările rămân doar pe cuvinte-cheie, iar parsarea brief-ului e euristică.
- * Cu PROTO_LLM=brief, modelul citește doar brief-urile; căutările în clipuri rămân ca la „off”.
+ * Ce apeluri pleacă la model, după PROTO_LLM:
+ * - off: niciunul (căutările rămân pe cuvinte-cheie, parsarea brief-ului e euristică);
+ * - brief: doar parsarea brief-ului;
+ * - campaign: campania (brief, fit, rezumat), fără căutări în clipuri: clipurile sunt deja procesate, riscul vine din
+ *   verdictele și detecțiile salvate; o campanie se termină în sub un minut;
+ * - on: tot, inclusiv verificarea în clipuri a condițiilor excluse.
  */
-export const LLM_ENABLED = LLM_MODE !== "off" && LLM_MODE !== "brief";
+const MODES: Record<string, string[] | "all"> = { off: [], brief: ["brief"], campaign: ["brief", "fit", "summary"], on: "all" };
+const allowed = MODES[LLM_MODE] ?? "all";
+export const modelFor = (name: string) => allowed === "all" || allowed.includes(name);
+/** Căutările în clipuri (search, scan) merg la model: doar cu PROTO_LLM=on. */
+export const LLM_ENABLED = allowed === "all";
+/** Măcar un tip de apel merge la model (altfel totul e local și rapid). */
+export const LLM_ANY = allowed === "all" || allowed.length > 0;
 
 let running = 0;
 const waiting: (() => void)[] = [];
@@ -90,7 +100,7 @@ export async function ask<T>(name: string, system: string, prompt: string, schem
   const key = createHash("sha256").update(JSON.stringify([MODEL, system, prompt, schema])).digest("hex").slice(0, 32);
   const file = join(CACHE_DIR, `${name}-${key}.json`);
   if (existsSync(file)) return check(JSON.parse(readFileSync(file, "utf8")));
-  if (!LLM_ENABLED && !(LLM_MODE === "brief" && name === "brief")) throw new Error(`Modelul e oprit (PROTO_LLM=${LLM_MODE}).`);
+  if (!modelFor(name)) throw new Error(`Modelul e oprit pentru „${name}” (PROTO_LLM=${LLM_MODE}).`);
   let last: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

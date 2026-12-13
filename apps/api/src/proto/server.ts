@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { LAMBDA_BY_SENSITIVITY, ParsedBrief, type Sensitivity } from "@brand-fit/shared";
 import { parseBrief } from "./brief";
 import { computeFits, creatorCard } from "./fit";
-import { LLM_ENABLED, ask } from "./llm";
+import { LLM_ANY, ask, modelFor } from "./llm";
 import { DATA_DIR } from "./paths";
 import { type AlertRow, type CampaignRow, type CriterionRow, type DossierRow, type EdgeRow, type InfluencerRow, type InteractionRow, type RunRow, type ScoreRow, type VideoRow } from "./data";
 import {
@@ -32,7 +32,7 @@ import {
 } from "./clipSearch";
 import { clipFields, influencerFields, orderedVideos, setLegalName } from "./clips";
 import { collectionOf, pressCreators, startCollection } from "./press";
-import { PSEUDO_CRITERIA, isPenalizing, scoreCampaign, scoreOf, scoresOf, teamOf } from "./scoring";
+import { PSEUDO_CRITERIA, isPenalizing, nicheCandidates, scoreCampaign, scoreOf, scoresOf, teamOf } from "./scoring";
 import {
   COMPUTED_IDS,
   DAY,
@@ -814,7 +814,7 @@ export const rootValue = {
     saveState();
     const job = analyzeCampaign(c, { parse: true });
     // fără model totul e local și rapid: campania se întoarce gata
-    if (!LLM_ENABLED) await job;
+    if (!LLM_ANY) await job;
     return campaign(c);
   },
   updateCampaignParsed: async ({ id, parsed }: { id: string; parsed: unknown }) => {
@@ -825,7 +825,7 @@ export const rootValue = {
     c.lambda = LAMBDA_BY_SENSITIVITY[r.data.sensitivity];
     // corectura omului nu se mai trece prin model; fit-ul se reface doar unde cerințele s-au schimbat (fits.json)
     const job = analyzeCampaign(c, { parse: false });
-    if (!LLM_ENABLED) await job;
+    if (!LLM_ANY) await job;
     return campaign(c);
   },
   setCampaignActive: ({ id, active }: { id: string; active: boolean }) => {
@@ -838,7 +838,7 @@ export const rootValue = {
     const c = campaignOrThrow(id);
     // „Recalculează”: refacem analiza fără parsare; tot ce nu s-a schimbat vine din cache (fits.json, verdicte, llm-cache)
     const job = analyzeCampaign(c, { parse: false });
-    if (!LLM_ENABLED) await job;
+    if (!LLM_ANY) await job;
     return scoresOf(c.id).map(scoreResult);
   },
   processVideo: async ({ id }: { id: string }) => {
@@ -1033,14 +1033,17 @@ async function runAnalysis(c: CampaignRow, opts: { parse: boolean }) {
         // cu modelul oprit, parseBrief răspunde doar din cache; altfel rămâne parsarea euristică de la creare
         c.parsed = { ...(await parseBrief(c.name, c.brief)), parsed_by: "model" };
       } catch (e) {
-        if (LLM_ENABLED) console.error(`[brief] parsarea cu modelul a eșuat, folosesc parsarea euristică: ${(e as Error).message}`);
+        if (modelFor("brief")) console.error(`[brief] parsarea cu modelul a eșuat, folosesc parsarea euristică: ${(e as Error).message}`);
         c.parsed = fakeParse(c.name, c.brief);
       }
       c.lambda = c.parsed.lambda;
       saveState();
     }
     step("fit", 0, 0);
-    await computeFits(c, (done, total) => step("fit", done, total));
+    // codul calculează întâi clasamentul (fără model), ca fit-ul cu modelul să meargă doar la creatorii cu ceva pe nișă
+    scoreCampaign(c);
+    // un brief citit fără model (limita pe oră atinsă sau modelul a eșuat) nu mai cheltuie apeluri nici pe fit
+    if (c.parsed.parsed_by !== "euristic") await computeFits(c, (done, total) => step("fit", done, total), nicheCandidates(c));
     step("riscuri", 0, 0);
     await verifyCampaign(c, (done, total) => step("riscuri", done, total));
     step("scor");
@@ -1079,7 +1082,7 @@ const SUMMARY_SCHEMA = {
 
 /** Rezumatul scris de model din echipa propusă, scoruri, motive și riscuri; null fără model sau la eroare. */
 async function summarize(c: CampaignRow): Promise<string | null> {
-  if (!LLM_ENABLED) return c.summary ?? null;
+  if (!modelFor("summary")) return c.summary ?? null;
   const team = teamOf(c.id, teamSize(c));
   const top = scoresOf(c.id).slice(0, Math.max(10, teamSize(c)));
   if (!top.length) return null;

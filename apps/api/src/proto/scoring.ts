@@ -371,6 +371,28 @@ function explanationText(
 // ---------------------------------------------------------------------------
 // Scorul
 
+/** Cel mult atâția creatori trec la fit-ul cu modelul, aleși după potrivirea pe nișă din cod. */
+const CANDIDATES_MAX = 20;
+/** Pragul pentru candidați: puțin sub NICHE_MIN, ca modelul să poată ridica un creator pe care cuvintele îl subestimează. */
+const CANDIDATE_MIN = 0.35;
+
+/**
+ * Creatorii care merită fit-ul cu modelul: potrivirea pe nișă din cod (fără model) de cel puțin CANDIDATE_MIN, cei mai
+ * buni CANDIDATES_MAX. null = toți (o listă aleasă de un om sau un brief fără nișă).
+ */
+export function nicheCandidates(c: CampaignRow): number[] | null {
+  const req = c.parsed.required.find((r) => r.criterion_id === "nisa_teme");
+  if (!req || c.included_influencers?.length) return null;
+  const excluded = new Set(c.excluded_influencers ?? []);
+  return db.influencers
+    .filter((i) => i.is_analyzed && !excluded.has(i.id))
+    .map((i) => ({ id: i.id, m: wordMatch(i.id, req)?.match ?? 0 }))
+    .filter((x) => x.m >= CANDIDATE_MIN)
+    .sort((a, b) => b.m - a.m)
+    .slice(0, CANDIDATES_MAX)
+    .map((x) => x.id);
+}
+
 /** Recalculează și salvează scorurile unei campanii (campaign_scores). */
 export function scoreCampaign(c: CampaignRow): ScoreRow[] {
   const excluded = new Set(c.excluded_influencers ?? []);
