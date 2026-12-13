@@ -11,7 +11,7 @@
 
 import { followerTierOf, type FollowerTier, type RequiredCriterion } from "@brand-fit/shared";
 import { conditionMatches } from "./clipSearch";
-import { CERTAINTY, type CampaignRow, type EdgeRow, type ScoreRow } from "./data";
+import { type CampaignRow, type EdgeRow, type ScoreRow } from "./data";
 import { fitOf } from "./fit";
 import {
   DAY,
@@ -286,7 +286,7 @@ function tierPart(c: CampaignRow, influencerId: number): { part: FitPart; basis:
 
 export interface RiskInfo {
   risk: number;
-  own: { criterion_id: string | null; condition: string; severity: number; confidence: number; video_ids: string[]; hard: boolean; verified: boolean } | null;
+  own: { criterion_id: string | null; condition: string; severity: number; confidence: number; video_ids: string[]; hard: boolean } | null;
 }
 
 export function riskOf(c: CampaignRow, influencerId: number): RiskInfo {
@@ -297,30 +297,28 @@ export function riskOf(c: CampaignRow, influencerId: number): RiskInfo {
   for (const ex of c.parsed.excluded) {
     if (ex.criterion_id === "autenticitate") {
       const anomaly = db.metrics.get(influencerId)?.anomalyScore ?? 0;
-      consider(ex.severity * anomaly, { criterion_id: "autenticitate", condition: ex.condition, severity: ex.severity, confidence: anomaly, video_ids: [], hard: false, verified: true });
+      consider(ex.severity * anomaly, { criterion_id: "autenticitate", condition: ex.condition, severity: ex.severity, confidence: anomaly, video_ids: [], hard: false });
       continue;
     }
     if (ex.criterion_id) continue; // alt criteriu nu e permis în excluded (02)
     // steagul standard (alcool, pariuri, ...) și mărcile numite întregi, din parsare: clipSearch le caută mai precis decât condiția brută
     const r = conditionMatches(influencerId, ex.condition, { flagKey: ex.flag_key ?? null, brands: ex.brands ?? [] });
     if (!r.matches.length) continue;
-    // excludere hard: o potrivire recentă (fereastra din condiție sau 90 de zile) pune scorul pe 0
-    // doar o dovadă verificată exclude: o potrivire „ambiguu” (cuvânt găsit, neconfirmat de model sau de un om) scade
-    // scorul după încredere, dar nu pune pe nimeni pe 0 pentru o acuzație neverificată
-    const recent = r.matches.some((m) => m.evidence_type !== "ambiguu" && Date.now() - Date.parse(m.posted_at) <= (r.windowDays ?? 90) * DAY);
-    const hard = ex.hard && recent;
-    // potrivirile „ambiguu” nu se adună până aproape de certitudine (5 cuvinte găsite ar da 0.83): neverificate, contează
-    // cel mult cât una singură; altfel creatorii care postează mult pe temă (mâncare → „bere”) coboară din clasament
+    // doar dovezile confirmate (verdict al modelului, detecție confirmată, reclamă marcată, mențiune explicită) intră în risc;
+    // o potrivire „ambiguu” e doar un cuvânt găsit („VIN” pentru „alcool la volan”): nu scade scorul și nu apare ca avertisment
     const verified = r.matches.filter((m) => m.evidence_type !== "ambiguu");
-    const confidence = Math.max(confidenceOf(verified), Math.min(CERTAINTY.ambiguu, r.confidence));
+    if (!verified.length) continue;
+    // excludere hard: o dovadă confirmată recentă (fereastra din condiție sau 90 de zile) pune scorul pe 0
+    const recent = verified.some((m) => Date.now() - Date.parse(m.posted_at) <= (r.windowDays ?? 90) * DAY);
+    const hard = ex.hard && recent;
+    const confidence = confidenceOf(verified);
     consider(hard ? 1 : ex.severity * confidence, {
       criterion_id: null,
       condition: ex.condition,
       severity: ex.severity,
       confidence,
-      video_ids: r.matches.map((m) => m.video_id),
+      video_ids: verified.map((m) => m.video_id),
       hard,
-      verified: verified.length > 0,
     });
   }
   return best;
@@ -452,8 +450,7 @@ export function scoreCampaign(c: CampaignRow): ScoreRow[] {
       if (other.id === inf.id) continue;
       const edge = edgeOf(inf.id, other.id);
       const r = risks.get(other.id)!;
-      // un risc doar din cuvinte neconfirmate („ambiguu”) nu se propagă la vecini: ar pedepsi un om pentru o acuzație neverificată despre altul
-      if (!edge || edge.weight < W_MIN || r.risk < RISK_MIN || !r.own?.verified) continue;
+      if (!edge || edge.weight < W_MIN || r.risk < RISK_MIN) continue;
       prod *= 1 - edge.weight * r.risk;
       neighbors.push({ id: other.id, w: edge.weight, r });
     }

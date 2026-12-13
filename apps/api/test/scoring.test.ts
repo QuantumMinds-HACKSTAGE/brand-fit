@@ -17,6 +17,8 @@ const handles = Object.keys(themes);
 // un snapshot minim, ca store.ts să nu încarce datele locale
 const dir = mkdtempSync(join(tmpdir(), "proto-"));
 writeFileSync(join(dir, "influencers.json"), JSON.stringify(handles.map((handle, k) => ({ id: 1 + k, handle, platform: "tiktok", display_name: null, in_roster: true, followers: 1000, aliases: [] }))));
+// un clip în care un cuvânt-cheie de alcool apare fără să fie confirmat de model sau de un om
+writeFileSync(join(dir, "videos.json"), JSON.stringify([{ id: "v1", influencer_id: 1, url: "", posted_at: new Date().toISOString(), duration_s: 30, caption: "Noroc! Bem o bere rece după gătit", sound_title: null, sound_author: null, metrics: { views: 1000 }, top_comments: [], deleted_at: null }]));
 process.env.PROTO_DATA = dir;
 process.env.PROTO_LLM = "off";
 const { db, entryOf } = await import("../src/proto/store");
@@ -32,10 +34,10 @@ handles.forEach((handle, k) => {
   });
 });
 
-const rank = (desired: string, included?: number[]) => {
-  const parsed: ParsedBrief = { campaign_name: "t", brand: null, audience: { age_range: null, countries: ["RO"], language: "ro" }, required: [{ criterion_id: "nisa_teme", desired, weight: 1 }], excluded: [], sensitivity: "medie", lambda: 0.6 };
+const rank = (desired: string, included?: number[], excluded: ParsedBrief["excluded"] = []) => {
+  const parsed: ParsedBrief = { campaign_name: "t", brand: null, audience: { age_range: null, countries: ["RO"], language: "ro" }, required: [{ criterion_id: "nisa_teme", desired, weight: 1 }], excluded, sensitivity: "medie", lambda: 0.6 };
   const rows = scoreCampaign({ id: 1, name: "t", brief: desired, parsed, lambda: 0.6, active: true, created_at: "2026-12-13T00:00:00Z", included_influencers: included });
-  return rows.map((r) => ({ handle: db.influencers.find((i) => i.id === r.influencer_id)!.handle, match: r.explanation.fit_breakdown[0].match, unverified: r.unverified }));
+  return rows.map((r) => ({ handle: db.influencers.find((i) => i.id === r.influencer_id)!.handle, match: r.explanation.fit_breakdown[0].match, unverified: r.unverified, risk: r.risk, own: r.explanation.own_risk }));
 };
 
 describe("scoreCampaign: nișa după clipuri", () => {
@@ -62,5 +64,12 @@ describe("scoreCampaign: nișa după clipuri", () => {
     const r = rank("mâncare și gătit", [1, 2, 3, 4]);
     expect(r).toHaveLength(4);
     expect(r.find((x) => x.handle === "fara_dosar")!.unverified).toEqual(["nisa_teme"]);
+  });
+
+  it("un cuvânt-cheie neconfirmat („bere”) nu e dovadă: fără risc și fără avertisment", () => {
+    const r = rank("mâncare și gătit", undefined, [{ criterion_id: null, condition: "alcool la volan", severity: 1, hard: true }]);
+    const b = r.find((x) => x.handle === "bucatar")!;
+    expect(b.risk).toBe(0);
+    expect(b.own).toBeNull();
   });
 });
