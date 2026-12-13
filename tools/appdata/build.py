@@ -346,10 +346,15 @@ def read_clip(key: tuple[str, str, str]) -> dict:
         meta_metrics[ours] = v
 
     desc = m.get("description") or ""
+    url = m.get("webpage_url") or f"https://www.tiktok.com/@{handle}/video/{vid}"
+    # A photo post has sound only (yt-dlp gives mp3/m4a, vcodec "none") but its webpage_url still says /video/.
+    # The site offers a player only when the url is not /photo/, so the real kind is written into the url.
+    if m.get("vcodec") == "none" and m.get("ext") in ("mp3", "m4a") and "/video/" in url:
+        url = url.replace("/video/", "/photo/", 1)
     out.update({
         "ok": True,
         "display_name": m.get("channel"),
-        "url": m.get("webpage_url") or f"https://www.tiktok.com/@{handle}/video/{vid}",
+        "url": url,
         "posted_at": iso(m["timestamp"]),
         "caption": desc,
         "hashtags": list(dict.fromkeys(h.lower() for h in HASHTAG.findall(desc))),
