@@ -31,6 +31,12 @@ const RISK_MIN = 0.3;
 const BETA = 0.25;
 /** Potrivirea unui criteriu despre care dosarul nu spune nimic: sub o potrivire medie, ca lipsa să nu fie răsplătită. */
 const MISSING = 0.3;
+/**
+ * Sub această potrivire pe nișă creatorul nu intră în clasament: nișa cerută nu apare nici ca temă secundară
+ * (pe scala din fit.ts: 0.5–0.7 secundară, 0.3–0.4 tangențială, 0.3 fără informații, 0.2 nepotrivită).
+ * O listă aleasă de un om (included_influencers) se păstrează întreagă.
+ */
+const NICHE_MIN = 0.45;
 /** Ponderea publicului țintă (fitOf(...).audience) și a mărimii contului (follower_tiers) în fit. */
 const AUDIENCE_W = 0.7;
 const TIER_W = 0.5;
@@ -460,8 +466,9 @@ export function scoreCampaign(c: CampaignRow): ScoreRow[] {
       },
     };
   });
-  db.scores = db.scores.filter((s) => s.campaign_id !== c.id).concat(rows);
-  return rows.sort((a, b) => b.score - a.score);
+  const kept = included ? rows : rows.filter((r) => (r.explanation.fit_breakdown.find((f) => f.criterion_id === "nisa_teme")?.match ?? 1) >= NICHE_MIN);
+  db.scores = db.scores.filter((s) => s.campaign_id !== c.id).concat(kept);
+  return kept.sort((a, b) => b.score - a.score);
 }
 
 export const scoresOf = (campaignId: number) =>

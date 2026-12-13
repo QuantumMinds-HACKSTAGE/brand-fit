@@ -32,9 +32,9 @@ handles.forEach((handle, k) => {
   });
 });
 
-const rank = (desired: string) => {
+const rank = (desired: string, included?: number[]) => {
   const parsed: ParsedBrief = { campaign_name: "t", brand: null, audience: { age_range: null, countries: ["RO"], language: "ro" }, required: [{ criterion_id: "nisa_teme", desired, weight: 1 }], excluded: [], sensitivity: "medie", lambda: 0.6 };
-  const rows = scoreCampaign({ id: 1, name: "t", brief: desired, parsed, lambda: 0.6, active: true, created_at: "2026-12-13T00:00:00Z" });
+  const rows = scoreCampaign({ id: 1, name: "t", brief: desired, parsed, lambda: 0.6, active: true, created_at: "2026-12-13T00:00:00Z", included_influencers: included });
   return rows.map((r) => ({ handle: db.influencers.find((i) => i.id === r.influencer_id)!.handle, match: r.explanation.fit_breakdown[0].match, unverified: r.unverified }));
 };
 
@@ -44,20 +44,23 @@ describe("scoreCampaign: nișa după clipuri", () => {
       const r = rank(desired);
       expect(r[0].handle).toBe("bucatar");
       expect(r[0].match).toBeGreaterThan(0.8);
-      // un singur clip din 21 pe temă e o potrivire slabă, nu una mare
-      expect(r.find((x) => x.handle === "vlogger")!.match).toBeLessThan(0.5);
+      // un singur clip din 21 pe temă nu e nici măcar o nișă secundară: nu intră în clasament
+      expect(r.map((x) => x.handle)).not.toContain("vlogger");
     }
   });
 
   it("clasamentul se schimbă cu brief-ul", () => {
     expect(rank("gaming, periferice")[0].handle).toBe("gamer");
-    expect(rank("gaming, periferice").find((x) => x.handle === "bucatar")!.match).toBeLessThan(0.3);
+    expect(rank("gaming, periferice").map((x) => x.handle)).not.toContain("bucatar");
   });
 
-  it("fără dosar: neverificat și sub o potrivire reală", () => {
-    const r = rank("mâncare și gătit");
-    const empty = r.find((x) => x.handle === "fara_dosar")!;
-    expect(empty.unverified).toEqual(["nisa_teme"]);
-    expect(r.findIndex((x) => x.handle === "fara_dosar")).toBeGreaterThan(r.findIndex((x) => x.handle === "bucatar"));
+  it("creatorii fără nimic pe nișă (și cei fără dosar) nu intră în clasament", () => {
+    expect(rank("mâncare și gătit").map((x) => x.handle)).toEqual(["bucatar"]);
+  });
+
+  it("o listă aleasă de un om rămâne întreagă, cu cei fără dosar marcați neverificat", () => {
+    const r = rank("mâncare și gătit", [1, 2, 3, 4]);
+    expect(r).toHaveLength(4);
+    expect(r.find((x) => x.handle === "fara_dosar")!.unverified).toEqual(["nisa_teme"]);
   });
 });

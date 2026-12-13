@@ -4,6 +4,7 @@ O linie per decizie. Cea mai nouă sus. Înainte să redeschideți o discuție, 
 
 | Data | Decizie | Motiv | Cine |
 | --- | --- | --- | --- |
+| 2026-12-13 | Creatorii cu potrivirea pe nișă sub 0.45 nu intră în clasamentul campaniei (nișa nu apare nici ca temă secundară; fără dosar = 0.3); o listă aleasă de un om rămâne întreagă | Clasamentul arăta creatori fără nimic pe temă, cu scoruri „neutre” | Luca |
 | 2026-12-13 | În fit, nișa cântărește cel puțin cât toate celelalte criterii cerute la un loc; riscul format doar din potriviri „ambiguu” nu penalizează vecinii din graf | Un brief cu șase criterii punea primul un creator fără niciun clip pe temă, iar cuvinte neconfirmate la un vecin scădeau scorul unui creator potrivit cu până la 76% | Luca |
 | 2026-12-13 | În riscul din excluderi, potrivirile „ambiguu” (cuvânt găsit, fără verdict) dau cel mult încrederea uneia singure (0.3); doar dovezile verificate se adună | Cu modelul oprit, zeci de cuvinte neconfirmate („bere” la un creator de mâncare) ajungeau la încredere 0.8 și scoteau creatorii potriviți din clasament | Luca |
 | 2026-12-13 | Lista de conturi are 100 de influenceri: 53 adăugați din conturile taguite de creatorii urmăriți, în ordinea followerilor, fără branduri, televiziuni, magazine, conturi din afara României, conturi secundare și conturi administrate de părinți. Pentru cele 53 se iau doar postările de la 2026-11-29 (`tools/download/accounts_since.txt`) | Mai mulți influenceri în demo; două săptămâni ajung pentru profil și costă puțin la transcriere și etichetare | David |
