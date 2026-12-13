@@ -103,3 +103,11 @@ Lista nu e completă: cuprinde doar ce au raportat agenții, nu o verificare a t
 - `7690128915653725473`
 - `7700926148745645344`
 - `7692527506942856481`
+
+## Adăugate pe 13 decembrie, după ultimele valuri (5)
+
+- `7710371099531332886`: un prieten, probabil persoană privată, e numit în fișă
+- `7713583124055215382`: persoană numită doar după eticheta din descriere
+- `7715106305005997334`: persoană numită ca sursă a unui produs
+- `7713980905441725698`: lăsat în afara lotului de agent, fără motiv dat
+- `7713762889181449494`: lăsat în afara lotului de agent, fără motiv dat

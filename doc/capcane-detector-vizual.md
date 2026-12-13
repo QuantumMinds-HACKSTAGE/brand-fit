@@ -73,6 +73,10 @@ Adăugat pe 13 decembrie, după evaluarea tuturor candidaților v1 (1.763 de ver
 - **26 de evaluatori porniți odată au dus încărcarea serverului la 133**, iar `fetch` (taie cadre mari din video) a depășit limita de 120 de secunde a agenților. Unii agenți au raportat greșit „nimic de etichetat” sau „lot expirat”. Se pornesc cel mult 6 odată, cu timp de așteptare de 10 minute la `fetch`.
 - **Numele lotului are ora în UTC**, nu ora locală; un agent a crezut că lotul lui a expirat cu două ore în urmă.
 - **Precizia v1 pe categorii, la final:** `logo_brand` 249 din 400, `simbol_religios` 98 din 112 (inclusiv exterioare de biserici), `alcool` 51 din 296, `gest_obscen` 8 din 233, `tutun_vape` 4 din 130, `violenta` 2 din 149 (ambele cadre de film), `continut_politic` 2 din 43, `continut_sexual` 0 din 227, `droguri` 0 din 127.
+- **`tools/detect3`, rezultatul evaluării complete:** din 1.152 de candidați ordonați, 63 confirmați (aproximativ 5%). 60 din 63 au venit din primele aproximativ 750 de poziții ale cozii; ultimele 400 au dat 3. Ordinea dată de modelul mic e utilă, pragul nu: dacă timpul e scurt, se evaluează doar capul cozii.
+- **Ce propune greșit `detect3`:** la alcool, băuturi răcoritoare, cafea, energizante, parfumuri, sticle decorative, pahare cu lichid neidentificabil; la tutun, obiecte subțiri albe lângă gură sau mână (unghii, produse de buze, pixuri, microfoane). La droguri 0 din 25, la violență 1 din 19.
+- **Evaluatorii nu aplică la fel regula „sticle pe raft în fundal”.** Unii au confirmat `alcool` pe rafturi de bar cu etichete lizibile, alții au respins același tip de cadru; la fel pentru pachetul TEREA pe masă (confirmat de doi evaluatori, respins de unul). Pentru o campanie strictă, confirmările `alcool` cu descriere de tip „sticle pe raft” trebuie revăzute de un om.
+- **O confirmare se poate sprijini pe transcriere, nu pe imagine** (de exemplu un pahar numit „tequila” doar în vorbire). Descrierea spune asta; cine citește doar `status` nu vede diferența.
 
 ## 6. Transcrieri și momentele din vorbire
 
