@@ -138,11 +138,14 @@ export function creatorCard(influencerId: number): string {
   const topTags = [...tags].filter(([, c]) => c >= 2).sort((a, b) => b[1] - a[1]).slice(0, 12);
   if (topTags.length) lines.push(`Hashtag-uri frecvente (ultimele ${Math.min(30, recent.length)} clipuri): ${topTags.map(([t, c]) => `${t} (${c})`).join(", ")}`);
 
-  // semnalele standard găsite la verificarea de fond (doar cele găsite)
+  // semnalele standard găsite la verificarea de fond, doar din dovezi confirmate: o potrivire „ambiguu” e doar un cuvânt
+  // găsit („absolut” pentru alcool) și ar ajunge în fit și în rezumat ca fapt despre creator
   const bg = backgroundOf(influencerId);
   const flags = bg.items
-    .filter((i) => i.source === "standard" && i.search && i.search.status !== "declined" && i.search.matches.length > 0)
-    .map((i) => `${i.label} (${i.search!.matches.length} ${i.search!.matches.length === 1 ? "clip" : "clipuri"})`);
+    .filter((i) => i.source === "standard" && i.search && i.search.status !== "declined")
+    .map((i) => ({ label: i.label, n: i.search!.matches.filter((m) => m.evidence_type !== "ambiguu").length }))
+    .filter((f) => f.n > 0)
+    .map((f) => `${f.label} (${f.n} ${f.n === 1 ? "clip" : "clipuri"})`);
   lines.push(flags.length ? `Semnale găsite: ${flags.join(", ")}` : "Semnale găsite: niciunul dintre semnalele standard.");
 
   const head = lines.join("\n");
