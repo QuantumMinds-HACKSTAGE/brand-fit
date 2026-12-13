@@ -36,6 +36,11 @@ export function BriefSummary({ brief, parsed, criteria, scores, onEdit }: { brie
 
       {p.success && (
         <>
+          {p.data.parsed_by === "euristic" && (
+            <p className="rounded-lg bg-check-soft px-3 py-2 text-sm text-check">
+              Brief-ul a fost citit fără model, după cuvinte-cheie. Verifică ce se caută și ce se exclude, apoi corectează dacă e nevoie.
+            </p>
+          )}
           <section>
             <h3 className="text-base font-semibold text-ink">Ce se caută</h3>
             <dl className="mt-2 space-y-2 text-sm">

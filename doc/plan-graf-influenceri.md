@@ -96,7 +96,7 @@ T se poate ajusta pe datele reale, uitându-ne la 5–10 perechi pe care le ști
 Fiecare nod are două valori separate pentru o campanie: fit (cât se potrivește) și risk (cât de periculos e pentru brand). Doar riscul se propagă prin graf. Un vecin nepotrivit din motive de nișă nu penalizează pe nimeni.
 
 1. Parsarea brief-ului. LLM-ul transformă brief-ul în JSON: criterii cerute cu valoarea dorită și pondere, criterii excluse (hard sau soft), și sensibilitatea λ. Omul poate corecta JSON-ul în UI înainte de scorare.
-2. Fit. Pentru fiecare criteriu cerut, LLM-ul compară intrarea din dosar cu cerința și dă m\_c între 0 și 1. Un criteriu fără informații primește 0.5 și e marcat „neverificat”, nu e tratat ca potrivire.
+2. Fit. Pentru fiecare criteriu cerut, LLM-ul compară intrarea din dosar cu cerința și dă m\_c între 0 și 1. Nișa cântărește cel puțin cât toate celelalte criterii la un loc. Un criteriu fără informații primește 0.3 și e marcat „neverificat”, nu e tratat ca potrivire.
 3. Risk. Pentru criteriile excluse, risk\_i este maximul peste criterii dintre severitate × încredere, unde încrederea crește cu numărul și noutatea clipurilor-dovadă. O excludere hard cu dovadă recentă (de exemplu concurent promovat luna asta) pune scorul direct pe 0.
 4. Penalizarea din vecini, noisy-OR peste vecinii cu w\_ij ≥ 0.2 și risk\_j ≥ 0.3.
 5. Scorul final.

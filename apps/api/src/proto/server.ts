@@ -528,7 +528,7 @@ function startRun(trigger: RunRow["trigger"], ids: number[]) {
 // ---------------------------------------------------------------------------
 // Parsarea brief-ului fără model (PROTO_LLM=off sau modelul a eșuat): euristic, pe cuvinte și sinonime
 
-const KNOWN_BRANDS = ["Red Bull", "Monster", "Superbet", "Betano", "Nike", "Sephora", "Absolut", "Logitech", "Glovo", "Decathlon", "Razer", "Lidl", "Booking", "CeraVe", "La Roche-Posay"];
+const KNOWN_BRANDS = ["Red Bull", "Monster", "Superbet", "Betano", "Nike", "Sephora", "Absolut", "Logitech", "Glovo", "Decathlon", "Razer", "Lidl", "Kaufland", "Booking", "CeraVe", "La Roche-Posay"];
 
 /** Temele, cu sinonimele RO/EN după care le recunoaștem în brief (forma normalizată, fără diacritice). */
 const THEMES: [string, string[]][] = [
@@ -541,7 +541,8 @@ const THEMES: [string, string[]][] = [
   ["dans", ["dans", "coregrafi"]],
   ["sport", ["sport", "fotbal", "alergare"]],
   ["fitness", ["fitness", "sala", "antrenament", "gym"]],
-  ["mâncare", ["food", "mancare", "gatit", "retete", "restaurant"]],
+  ["mâncare", ["food", "mancare", "gatit", "retete", "restaurant", "gustari", "snack", "culinar", "cooking", "recipe"]],
+  ["auto", ["auto-moto", " auto ", "dealer auto", "masini", "masina", "autoturism", "cars", "tuning"]],
   ["călătorii", ["travel", "calatori", "vacanta"]],
   ["umor", ["umor", "comedie", "skit", "amuzant"]],
   ["familie", ["familie", "parinti", "copii", "mamici"]],
@@ -579,6 +580,12 @@ function promotedBrands(brief: string): string[] {
   return out.filter((b) => !seen.has(norm(b)) && seen.add(norm(b)));
 }
 
+/** Propoziția din brief care spune ce se caută („Căutăm...”, „looking for...”), altfel prima. */
+function wantedSentence(brief: string) {
+  const sents = brief.split(/(?<=[.!?\n])\s+/).map((x) => x.trim()).filter(Boolean);
+  return (sents.find((x) => /(caut|cream|vrem|looking for|we want|seeking)/.test(norm(x))) ?? sents[0] ?? "").slice(0, 200);
+}
+
 function fakeParse(name: string, brief: string): ParsedBrief {
   const b = norm(brief);
   const sensitivity: Sensitivity = /(copii|familie|familii|educati|banc|financ|sanatate)/.test(b)
@@ -590,7 +597,8 @@ function fakeParse(name: string, brief: string): ParsedBrief {
   // „desired” păstrează și sinonimele găsite, ca potrivirea pe cuvinte (fără model) să le aibă la îndemână
   const said = THEMES.flatMap(([, syn]) => syn.filter((w) => b.includes(w) && !/\s/.test(w)));
   const required: ParsedBrief["required"] = [
-    { criterion_id: "nisa_teme", desired: [...new Set([...themes, ...said])].join(", ") || "lifestyle", weight: 1 },
+    // fără nicio temă recunoscută rămâne propoziția din brief cu ce se caută, nu o nișă inventată („lifestyle”)
+    { criterion_id: "nisa_teme", desired: [...new Set([...themes, ...said])].join(", ") || wantedSentence(brief), weight: 1 },
   ];
   const tone = ["energic", "umor", "cald", "calm"].filter((t) => b.includes(t));
   if (tone.length || b.includes("vulgar")) required.push({ criterion_id: "ton_limbaj", desired: [...tone, ...(b.includes("vulgar") ? ["fără limbaj vulgar"] : [])].join(", "), weight: 0.6 });
@@ -640,6 +648,7 @@ function fakeParse(name: string, brief: string): ParsedBrief {
     follower_tiers: [...tiers],
     sensitivity,
     lambda: LAMBDA_BY_SENSITIVITY[sensitivity],
+    parsed_by: "euristic",
   };
 }
 
@@ -812,7 +821,7 @@ export const rootValue = {
     const c = campaignOrThrow(id);
     const r = ParsedBrief.safeParse(parsed);
     if (!r.success) throw new Error(`ParsedBrief invalid: ${r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-    c.parsed = r.data;
+    c.parsed = { ...r.data, parsed_by: "om" };
     c.lambda = LAMBDA_BY_SENSITIVITY[r.data.sensitivity];
     // corectura omului nu se mai trece prin model; fit-ul se reface doar unde cerințele s-au schimbat (fits.json)
     const job = analyzeCampaign(c, { parse: false });
@@ -1022,7 +1031,7 @@ async function runAnalysis(c: CampaignRow, opts: { parse: boolean }) {
       step("brief");
       try {
         // cu modelul oprit, parseBrief răspunde doar din cache; altfel rămâne parsarea euristică de la creare
-        c.parsed = await parseBrief(c.name, c.brief);
+        c.parsed = { ...(await parseBrief(c.name, c.brief)), parsed_by: "model" };
       } catch (e) {
         if (LLM_ENABLED) console.error(`[brief] parsarea cu modelul a eșuat, folosesc parsarea euristică: ${(e as Error).message}`);
         c.parsed = fakeParse(c.name, c.brief);

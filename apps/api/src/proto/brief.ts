@@ -5,6 +5,7 @@ import { LAMBDA_BY_SENSITIVITY, ParsedBrief } from "@brand-fit/shared";
 import { BACKGROUND_FLAGS } from "./clipSearch";
 import { CRITERIA } from "./data";
 import { ask } from "./llm";
+import { db } from "./store";
 
 const FLAG_KEYS = BACKGROUND_FLAGS.map((f) => f.key);
 
@@ -21,7 +22,8 @@ Reguli:
 9. "team_size" = câți creatori cere brief-ul („top 10”, „5 influenceri”, „o echipă de 3”); null dacă nu spune.
 10. "follower_tiers" = mărimile de cont cerute explicit: "nano" (sub 10 mii de followeri), "micro" (10–100 mii), "mediu" (100–500 mii), "mare" (peste 500 mii). Gol dacă brief-ul nu spune.
 11. "flag_key" la o excludere: cheia semnalului standard doar dacă excluderea e exact unul dintre ele: ${FLAGS}. Altfel null. Dacă brief-ul exclude mai multe semnale standard, faci câte o excludere pentru fiecare.
-12. Concurenții sau mărcile numite („cine a promovat CeraVe sau La Roche-Posay”) devin o excludere separată cu condiția „promovează X sau Y în ultimele N de zile”, "brands" = numele mărcilor scrise întregi, ca în brief, și "flag_key": null. La celelalte excluderi "brands" e gol.`;
+12. Concurenții sau mărcile numite („cine a promovat CeraVe sau La Roche-Posay”) devin o excludere separată cu condiția „promovează X sau Y în ultimele N de zile”, "brands" = numele mărcilor scrise întregi, ca în brief, și "flag_key": null. La celelalte excluderi "brands" e gol.
+13. Pentru "nisa_teme", "desired" începe cu etichetele din lista ETICHETE DE TEME care se potrivesc cu brief-ul, despărțite prin virgulă, apoi „: ” și detaliile în cuvintele brief-ului (de exemplu „mâncare și gătit: rețete, review-uri de restaurante”). Dacă nicio etichetă nu se potrivește, scrii doar temele din brief. Nu adaugi o temă pe care brief-ul nu o cere (de exemplu „lifestyle”).`;
 
 const SCHEMA = {
   type: "object",
@@ -72,15 +74,45 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
+/** Etichetele de temă din dosarele încărcate (nisa_teme), cele mai frecvente primele: vocabularul în care se scrie nișa. */
+function dossierThemes(): string[] {
+  const n = new Map<string, number>();
+  for (const e of db.dossier) {
+    if (e.criterion_id !== "nisa_teme") continue;
+    for (const it of (e.value as { items?: { name: string }[] } | null)?.items ?? []) n.set(it.name, (n.get(it.name) ?? 0) + 1);
+  }
+  return [...n].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+}
+
+// pe site-ul public (PROTO_PUBLIC) oricine poate crea campanii: cel mult PROTO_BRIEF_PER_HOUR brief-uri pe oră merg la model,
+// restul rămân cu parsarea euristică
+const PER_HOUR = Number(process.env.PROTO_BRIEF_PER_HOUR ?? 30);
+const recent: number[] = [];
+
 export async function parseBrief(name: string, brief: string): Promise<ParsedBrief> {
+  if (process.env.PROTO_PUBLIC) {
+    const now = Date.now();
+    while (recent.length && now - recent[0] > 3_600_000) recent.shift();
+    if (recent.length >= PER_HOUR) throw new Error(`Limita de ${PER_HOUR} brief-uri pe oră citite cu modelul a fost atinsă.`);
+    recent.push(now);
+  }
   const criteria = CRITERIA.map((c) => ({ id: c.id, name: c.name, source: c.source, is_risk: c.is_risk }));
-  const prompt = `CRITERII\n${JSON.stringify(criteria)}\n\nBRIEF\n${brief}`;
+  const prompt = `CRITERII\n${JSON.stringify(criteria)}\n\nETICHETE DE TEME\n${dossierThemes().join("; ")}\n\nBRIEF\n${brief}`;
   const system = SYSTEM(BACKGROUND_FLAGS.map((f) => `${f.key} (${f.label.toLowerCase()})`).join(", "));
   return ask("brief", system, prompt, SCHEMA, (raw) => {
-    const r = raw as { sensitivity: keyof typeof LAMBDA_BY_SENSITIVITY } & Record<string, unknown>;
+    const r = raw as { sensitivity: keyof typeof LAMBDA_BY_SENSITIVITY; required?: { weight: number }[]; excluded?: { severity: number }[] } & Record<string, unknown>;
     const known = new Set(CRITERIA.map((c) => c.id));
     const team = typeof r.team_size === "number" && r.team_size >= 1 ? Math.min(50, Math.round(r.team_size)) : null;
-    const parsed = ParsedBrief.parse({ ...r, team_size: team, campaign_name: name, lambda: LAMBDA_BY_SENSITIVITY[r.sensitivity] });
+    // ponderile și severitățile se aduc în interval înainte de zod, care altfel ar respinge tot răspunsul
+    const clamp = (x: number, lo: number) => (Number.isFinite(x) ? Math.min(1, Math.max(lo, x)) : 1);
+    const parsed = ParsedBrief.parse({
+      ...r,
+      required: r.required?.map((x) => ({ ...x, weight: clamp(x.weight, 0.2) })),
+      excluded: r.excluded?.map((x) => ({ ...x, severity: clamp(x.severity, 0) })),
+      team_size: team,
+      campaign_name: name,
+      lambda: LAMBDA_BY_SENSITIVITY[r.sensitivity],
+    });
     // criteriile necunoscute și excluderile pe alt criteriu decât autenticitate se resping (02)
     parsed.required = parsed.required.filter((x) => known.has(x.criterion_id)).map((x) => ({ ...x, weight: Math.min(1, Math.max(0.2, x.weight)) }));
     parsed.excluded = parsed.excluded

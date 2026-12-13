@@ -15,8 +15,12 @@ const EFFORT = process.env.PROTO_EFFORT ?? "";
 const MAX_PARALLEL = Number(process.env.PROTO_LLM_PARALLEL ?? 4);
 const TIMEOUT_MS = 180_000;
 
-/** Fără model (PROTO_LLM=off): căutările rămân doar pe cuvinte-cheie, iar parsarea brief-ului e euristică. */
-export const LLM_ENABLED = process.env.PROTO_LLM !== "off";
+const LLM_MODE = process.env.PROTO_LLM ?? "on";
+/**
+ * Fără model (PROTO_LLM=off): căutările rămân doar pe cuvinte-cheie, iar parsarea brief-ului e euristică.
+ * Cu PROTO_LLM=brief, modelul citește doar brief-urile; căutările în clipuri rămân ca la „off”.
+ */
+export const LLM_ENABLED = LLM_MODE !== "off" && LLM_MODE !== "brief";
 
 let running = 0;
 const waiting: (() => void)[] = [];
@@ -86,7 +90,7 @@ export async function ask<T>(name: string, system: string, prompt: string, schem
   const key = createHash("sha256").update(JSON.stringify([MODEL, system, prompt, schema])).digest("hex").slice(0, 32);
   const file = join(CACHE_DIR, `${name}-${key}.json`);
   if (existsSync(file)) return check(JSON.parse(readFileSync(file, "utf8")));
-  if (!LLM_ENABLED) throw new Error("Modelul e oprit (PROTO_LLM=off).");
+  if (!LLM_ENABLED && !(LLM_MODE === "brief" && name === "brief")) throw new Error(`Modelul e oprit (PROTO_LLM=${LLM_MODE}).`);
   let last: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {

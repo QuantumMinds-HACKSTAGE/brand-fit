@@ -11,10 +11,11 @@
 
 import { followerTierOf, type FollowerTier, type RequiredCriterion } from "@brand-fit/shared";
 import { conditionMatches } from "./clipSearch";
-import { type CampaignRow, type EdgeRow, type ScoreRow } from "./data";
+import { CERTAINTY, type CampaignRow, type EdgeRow, type ScoreRow } from "./data";
 import { fitOf } from "./fit";
 import {
   DAY,
+  confidenceOf,
   criterionById,
   db,
   edgeOf,
@@ -33,6 +34,8 @@ const MISSING = 0.3;
 /** Ponderea publicului țintă (fitOf(...).audience) și a mărimii contului (follower_tiers) în fit. */
 const AUDIENCE_W = 0.7;
 const TIER_W = 0.5;
+/** Clipuri fără temă adăugate la numitorul acoperirii nișei (fără model), ca un eșantion mic să nu pară specializare. */
+const SHRINK_K = 10;
 /** Componentele fit-ului care nu sunt criterii din dosar (le arată site-ul cu numele de aici). */
 export const PSEUDO_CRITERIA: Record<string, string> = { public_tinta: "Public țintă", marime_cont: "Mărimea contului" };
 
@@ -158,7 +161,8 @@ function wordMatch(influencerId: number, req: RequiredCriterion): { match: numbe
     const total = itemConcepts.reduce((s, i) => s + i.count, 0);
     const scored = itemConcepts.map((i) => ({ ...i, s: Math.max(...wanted.map((w) => strength(w, i.concepts))) }));
     const hits = scored.reduce((s, i) => s + i.count * i.s, 0);
-    const coverage = total ? hits / total : 0;
+    // SHRINK_K clipuri „fictive” fără temă: 1 clip din 1 pe temă nu e o acoperire de 100% și nu trece de 94 din 109
+    const coverage = total ? hits / (total + SHRINK_K) : 0;
     const covered = wanted.filter((w) => scored.some((i) => i.concepts.has(w))).length / wanted.length;
     // ponderea temelor potrivite (plină de la 70%) și numărul de clipuri (plin de la 8), plus câte dintre conceptele cerute apar
     const f = 0.8 * (0.6 * Math.min(1, coverage / 0.7) + 0.4 * Math.min(1, hits / 8)) + 0.2 * covered;
@@ -276,7 +280,7 @@ function tierPart(c: CampaignRow, influencerId: number): { part: FitPart; basis:
 
 export interface RiskInfo {
   risk: number;
-  own: { criterion_id: string | null; condition: string; severity: number; confidence: number; video_ids: string[]; hard: boolean } | null;
+  own: { criterion_id: string | null; condition: string; severity: number; confidence: number; video_ids: string[]; hard: boolean; verified: boolean } | null;
 }
 
 export function riskOf(c: CampaignRow, influencerId: number): RiskInfo {
@@ -287,7 +291,7 @@ export function riskOf(c: CampaignRow, influencerId: number): RiskInfo {
   for (const ex of c.parsed.excluded) {
     if (ex.criterion_id === "autenticitate") {
       const anomaly = db.metrics.get(influencerId)?.anomalyScore ?? 0;
-      consider(ex.severity * anomaly, { criterion_id: "autenticitate", condition: ex.condition, severity: ex.severity, confidence: anomaly, video_ids: [], hard: false });
+      consider(ex.severity * anomaly, { criterion_id: "autenticitate", condition: ex.condition, severity: ex.severity, confidence: anomaly, video_ids: [], hard: false, verified: true });
       continue;
     }
     if (ex.criterion_id) continue; // alt criteriu nu e permis în excluded (02)
@@ -299,13 +303,18 @@ export function riskOf(c: CampaignRow, influencerId: number): RiskInfo {
     // scorul după încredere, dar nu pune pe nimeni pe 0 pentru o acuzație neverificată
     const recent = r.matches.some((m) => m.evidence_type !== "ambiguu" && Date.now() - Date.parse(m.posted_at) <= (r.windowDays ?? 90) * DAY);
     const hard = ex.hard && recent;
-    consider(hard ? 1 : ex.severity * r.confidence, {
+    // potrivirile „ambiguu” nu se adună până aproape de certitudine (5 cuvinte găsite ar da 0.83): neverificate, contează
+    // cel mult cât una singură; altfel creatorii care postează mult pe temă (mâncare → „bere”) coboară din clasament
+    const verified = r.matches.filter((m) => m.evidence_type !== "ambiguu");
+    const confidence = Math.max(confidenceOf(verified), Math.min(CERTAINTY.ambiguu, r.confidence));
+    consider(hard ? 1 : ex.severity * confidence, {
       criterion_id: null,
       condition: ex.condition,
       severity: ex.severity,
-      confidence: r.confidence,
+      confidence,
       video_ids: r.matches.map((m) => m.video_id),
       hard,
+      verified: verified.length > 0,
     });
   }
   return best;
@@ -400,6 +409,10 @@ export function scoreCampaign(c: CampaignRow): ScoreRow[] {
       fitBreakdown.push(tier.part);
     }
     const unverified = fitBreakdown.filter((f) => ["lipsa", "cuvinte"].includes(basis.get(f.criterion_id)!)).map((f) => f.criterion_id);
+    // nișa e ce cere brief-ul în primul rând: cântărește cel puțin cât toate celelalte componente la un loc, altfel un brief
+    // cu multe criterii (ton, performanță, frecvență, public) urcă primii creatori fără niciun clip pe temă
+    const niche = fitBreakdown.find((f) => f.criterion_id === "nisa_teme");
+    if (niche) niche.weight = round(Math.max(niche.weight, fitBreakdown.reduce((s, f) => s + (f === niche ? 0 : f.weight), 0)), 2);
 
     const wsum = fitBreakdown.reduce((s, f) => s + f.weight, 0);
     const fit = wsum ? round(fitBreakdown.reduce((s, f) => s + f.weight * f.match, 0) / wsum) : 0.5;
@@ -411,7 +424,8 @@ export function scoreCampaign(c: CampaignRow): ScoreRow[] {
       if (other.id === inf.id) continue;
       const edge = edgeOf(inf.id, other.id);
       const r = risks.get(other.id)!;
-      if (!edge || edge.weight < W_MIN || r.risk < RISK_MIN) continue;
+      // un risc doar din cuvinte neconfirmate („ambiguu”) nu se propagă la vecini: ar pedepsi un om pentru o acuzație neverificată despre altul
+      if (!edge || edge.weight < W_MIN || r.risk < RISK_MIN || !r.own?.verified) continue;
       prod *= 1 - edge.weight * r.risk;
       neighbors.push({ id: other.id, w: edge.weight, r });
     }
