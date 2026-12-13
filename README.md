@@ -43,3 +43,21 @@ npm run validate    # proves the contract holds, no network or API key needed
 Regulile de rezolvare pentru `news-ingestion/` (ce se păstrează, ce se
 regenerează, ce nu se atinge niciodată) sunt în
 [`news-ingestion/MERGING.md`](news-ingestion/MERGING.md).
+
+## License
+
+Copyright 2026 the Brand-Fit authors (DavidCurca, constantyn-silvian,
+Nistor-VladAndrei, AndreiYSF, ToWXP). Licensed under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md).
+
+- **Free for noncommercial use:** anyone may use, study, change and share the
+  code, documentation, prompts and tools in this repository for personal,
+  research, educational or other noncommercial purposes, as long as they keep
+  the `Required Notice` line from [LICENSE.md](LICENSE.md).
+- **Commercial use needs our written permission.** That includes selling the
+  product or a service built on it, or using it inside a business. Open an
+  issue in this repository to ask.
+- **Not covered:** third-party material keeps its own licence: dependencies,
+  the Poppins font (OFL), and content by others, such as TikTok videos and
+  their metadata, creators' names and images, press articles, and the AI models
+  the tools call.
